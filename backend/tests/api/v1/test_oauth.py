@@ -16,9 +16,11 @@ import pytest
 from dirty_equals import IsInstance, IsPartialDict, IsStr
 from fastapi.testclient import TestClient
 from jose import jwt
+from pytest_mock import MockerFixture
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.schemas.model_crud.credentials import OAuthState
 from app.utils.connect_token import create_connect_token
 from app.utils.security import create_access_token
 from tests.factories import ApiKeyFactory, DeveloperFactory, UserFactory
@@ -232,6 +234,35 @@ class TestConnectTokenEndpoint:
         token, _ = create_connect_token(user.id)
         response = client.get(f"/api/v1/users/{user.id}", headers={"Authorization": f"Bearer {token}"})
         assert response.status_code == 401
+
+
+class TestOAuthCallbackEndpoint:
+    """Test suite for OAuth callback endpoints."""
+
+    def test_compat_callback_routes_to_oauth_handler(
+        self, mocker: MockerFixture, client: TestClient, db: Session
+    ) -> None:
+        """The registered redirect URI path should dispatch to the OAuth callback handler."""
+        mock_get_oauth_strategy = mocker.patch("app.api.routes.v1.oauth.get_oauth_strategy", autospec=True)
+        mock_stamp_last_synced_at = mocker.patch(
+            "app.api.routes.v1.oauth.user_connection_service.stamp_last_synced_at", autospec=True
+        )
+        user_id = uuid4()
+        strategy = MagicMock()
+        strategy.oauth.handle_callback.return_value = OAuthState(user_id=user_id, provider="sensorbio")
+        strategy.capabilities.webhook_callback = False
+        strategy.capabilities.rest_pull = False
+        mock_get_oauth_strategy.return_value = strategy
+
+        response = client.get(
+            "/api/v1/oauth/callback/sensorbio",
+            params={"code": "synthetic-code", "state": "synthetic-state"},
+            follow_redirects=False,
+        )
+
+        assert response.status_code == 303
+        strategy.oauth.handle_callback.assert_called_once_with(db, "synthetic-code", "synthetic-state")
+        mock_stamp_last_synced_at.assert_called_once_with(db, user_id, "sensorbio")
 
 
 class TestOAuthProvidersEndpoint:
