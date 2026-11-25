@@ -1361,6 +1361,7 @@ class TestSDKImportUnitConversion:
         assert samples[0].series_type == SeriesType.basal_metabolic_rate
         assert samples[0].value == Decimal("1520.000")
 
+
 class TestSDKImportPercentageScale:
     """Percentage metrics: iOS SDK builds before `APPLE_SDK_PERCENT_SCALE_MIN_VERSION` send a
     0-1 fraction labelled "%", newer builds send 0-100 like Health Connect does. Unknown versions
