@@ -26,7 +26,8 @@ class InstanceService:
         changes = update.model_dump(mode="json", exclude_unset=True, exclude={"bump_legal_documents_version"})
         if changes.get("require_acceptance", ...) is None:
             changes.pop("require_acceptance")  # null means "leave as is" for a flag
-        current = self.get_settings(db)
+        # Locked, so a concurrent save validates and bumps the version against this one's result.
+        current = InstanceSettingsRead.model_validate(self.repo.get_for_update(db))
         after = current.model_copy(update=changes)
         if after.require_acceptance and not (after.privacy_policy_url or after.terms_url):
             raise InvalidInputError("Set a privacy policy or terms URL before requiring users to accept them")
