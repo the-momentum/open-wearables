@@ -6,11 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.schemas.auth import TokenResponse
 
 
-def normalize_invitation_code(code: str) -> str:
-    """The stored form of a code typed by hand: no spaces or hyphen, upper case."""
-    return "".join(code.split()).replace("-", "").upper()
-
-
 class UserInvitationCodeCreate(BaseModel):
     """Internal schema with all fields for repository creation."""
 
@@ -60,8 +55,8 @@ class UserInvitationCodeRedeem(BaseModel):
     @field_validator("code", mode="before")
     @classmethod
     def _normalize(cls, value: object) -> object:
-        # People copy codes by hand from an email or a screen.
-        return normalize_invitation_code(value) if isinstance(value, str) else value
+        # People copy codes by hand from an email or a screen: drop spaces and the hyphen, upper-case.
+        return "".join(value.split()).replace("-", "").upper() if isinstance(value, str) else value
 
 
 class InvitationCodeValidateResponse(BaseModel):
