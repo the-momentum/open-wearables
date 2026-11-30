@@ -63,7 +63,7 @@ def get_own_connections_endpoint(user_id: SdkUserDep, db: DbSession):
 
     Takes the user's SDK token; the provider tokens themselves are never returned.
     """
-    return _connections(db, user_id)
+    return _connections(db, user_id, include_linked=False)
 
 
 @router.delete("/sdk/users/{user_id}/connections/{provider}", status_code=status.HTTP_204_NO_CONTENT)
@@ -82,13 +82,14 @@ def disconnect_own_provider_endpoint(user_id: SdkUserDep, provider: ProviderName
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-def _connections(db: DbSession, user_id: UUID) -> list[UserConnectionWithCapabilities]:
+def _connections(db: DbSession, user_id: UUID, include_linked: bool = True) -> list[UserConnectionWithCapabilities]:
+    # Linked ids are other users' ids: never for the user's own app.
     settings_map = provider_settings_service.get_settings_map(db)
     connections = user_connection_service.get_connections_by_user(db, user_id)
     provider_pairs = [
         (c.provider, c.provider_user_id)
         for c in connections
-        if c.provider_user_id and c.status == ConnectionStatus.ACTIVE
+        if include_linked and c.provider_user_id and c.status == ConnectionStatus.ACTIVE
     ]
     linked_map = user_connection_service.get_linked_user_ids(db, user_id, provider_pairs)
     return [

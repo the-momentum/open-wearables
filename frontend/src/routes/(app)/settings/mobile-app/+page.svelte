@@ -67,7 +67,7 @@
 			<dl class="grid gap-3 text-sm sm:grid-cols-2">
 				<div>
 					<dt class="text-muted-foreground">Admin email</dt>
-					<dd>{registration.admin_email}</dd>
+					<dd class="break-all">{registration.admin_email}</dd>
 				</div>
 				<div>
 					<dt class="text-muted-foreground">Instance id</dt>
@@ -95,8 +95,8 @@
 				>
 					<MailCheck size={18} class="mt-0.5 shrink-0" aria-hidden="true" />
 					<p>
-						Check <strong>{registration.admin_email}</strong> and click the confirmation link. This page
-						updates by itself once it is confirmed. No email? Check spam, or send it again.
+						Check <strong class="break-all">{registration.admin_email}</strong> and click the confirmation
+						link. This page updates by itself once it is confirmed. No email? Check spam, or send it again.
 					</p>
 				</div>
 			{:else if registration.status === 'removed'}
