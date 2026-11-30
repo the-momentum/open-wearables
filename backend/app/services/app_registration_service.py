@@ -44,9 +44,6 @@ logger = get_logger(__name__)
 # instance/info is public; while verification is pending it asks the license server at most this often.
 STATUS_REFRESH_INTERVAL = timedelta(seconds=60)
 
-# The license server registered the instance but its verification email failed.
-EMAIL_UNAVAILABLE = "EMAIL_UNAVAILABLE"
-
 
 # A license server refusal keeps its meaning: the domain error for its status, with its own code as `license_code`.
 _REFUSAL_ERRORS: dict[int, type[AppError]] = {
@@ -124,7 +121,7 @@ class AppRegistrationService:
         try:
             result = self.client.register(registration.private_key, registration.instance_id, body)
         except LicenseServerUnavailableError as exc:
-            if exc.code == EMAIL_UNAVAILABLE:
+            if exc.code == "EMAIL_UNAVAILABLE":
                 # The license server kept the pending instance; keep ours too, so a retry resends to the same id.
                 db.commit()
                 raise ServiceUnavailableError(
@@ -215,23 +212,18 @@ class AppRegistrationService:
             logger.warning("License server refused seat release", code=exc.code)
 
     def _refresh_status(self, db: DbSession, registration: AppRegistration) -> AppRegistration:
-        now = datetime.now(timezone.utc)
+        # Stamped before the call, so a failing license server is still asked at most once per interval.
+        registration = self.repo.update(db, registration, {"status_checked_at": datetime.now(timezone.utc)})
         try:
             remote = self.client.get_instance(registration.private_key, registration.instance_id)
         except LicenseServerError as exc:
             if exc.status_code != status.HTTP_404_NOT_FOUND:
                 raise
-            return self.repo.update(
-                db, registration, {"status": AppRegistrationStatus.REMOVED, "status_checked_at": now}
-            )
+            return self.repo.update(db, registration, {"status": AppRegistrationStatus.REMOVED})
         return self.repo.update(
             db,
             registration,
-            {
-                "status": remote["status"],
-                "email_verified_at": remote.get("email_verified_at"),
-                "status_checked_at": now,
-            },
+            {"status": remote["status"], "email_verified_at": remote.get("email_verified_at")},
         )
 
     @staticmethod
