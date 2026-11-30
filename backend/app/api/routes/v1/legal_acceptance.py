@@ -12,10 +12,11 @@ from app.services.legal_acceptance_service import legal_acceptance_service
 from app.utils.auth import SDKAuthDep
 
 router = APIRouter()
-sdk_router = APIRouter()
 
 
-@sdk_router.post("/sdk/users/{user_id}/legal-acceptance", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/sdk/users/{user_id}/legal-acceptance", status_code=status.HTTP_201_CREATED, tags=["External: Mobile SDK"]
+)
 def accept_legal_documents(
     user_id: UUID,
     payload: LegalAcceptanceCreate,
@@ -38,7 +39,7 @@ def accept_legal_documents(
     return acceptance
 
 
-@router.get("/users/{user_id}/legal-acceptances")
+@router.get("/users/{user_id}/legal-acceptances", tags=["Internal: Mobile App"])
 def list_legal_acceptances(user_id: UUID, db: DbSession, _developer: DeveloperDep) -> list[LegalAcceptanceRead]:
     """Versions of the instance's legal documents the user accepted, newest first."""
     return legal_acceptance_service.list_for_user(db, user_id)
