@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import User, UserConnection
 from app.schemas.auth import ConnectionStatus
-from app.services.sdk_token_service import create_sdk_user_token
+from app.utils.security import create_access_token
 from tests.factories import (
     ApiKeyFactory,
     DataPointSeriesFactory,
@@ -27,7 +27,8 @@ TODAY = date(2026, 10, 24)
 
 
 def sdk_headers(user_id: UUID) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_sdk_user_token('app', str(user_id))}"}
+    token = create_access_token(subject=str(user_id), scope="sdk", app_id="app")
+    return {"Authorization": f"Bearer {token}"}
 
 
 def at(day: date, hour: int) -> datetime:
