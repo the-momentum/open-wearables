@@ -109,6 +109,26 @@ def _send_email(to_email: str, subject: str, html: str, text: str, attachments: 
         _send_via_resend(to_email, subject, html, text, attachments)
 
 
+def _send_checked(
+    task: str, to_email: str, subject: str, html: str, text: str, attachments: list[Attachment] | None = None
+) -> bool:
+    """Send unless the address or the email setup is invalid; any failure is logged and returns False."""
+    if not is_valid_email(to_email):
+        logger.warning("Invalid email address provided", provider="email", task=task)
+        return False
+    if config_error := get_email_config_error():
+        logger.warning(
+            "Email not configured, skipping email send", provider="email", task=task, config_error=config_error
+        )
+        return False
+    try:
+        _send_email(to_email, subject=subject, html=html, text=text, attachments=attachments)
+    except Exception as e:
+        logger.error("Failed to send email", provider="email", task=task, error=str(e))
+        return False
+    return True
+
+
 def send_invitation_email(to_email: str, invite_url: str, invited_by_email: str | None = None) -> bool:
     """
     Send an invitation email to a new team member.
@@ -121,52 +141,35 @@ def send_invitation_email(to_email: str, invite_url: str, invited_by_email: str 
     Returns:
         True if email was sent successfully, False otherwise
     """
-    if not is_valid_email(to_email):
-        logger.warning("Invalid email address provided", provider="email", task="send_invitation_email")
-        return False
-    if config_error := get_email_config_error():
-        logger.warning(
-            "Email not configured, skipping email send",
-            provider="email",
-            task="send_invitation_email",
-            config_error=config_error,
-        )
-        return False
-
     invited_by_text = f" by {invited_by_email}" if invited_by_email else ""
     expiry_text = f"This invitation will expire in {settings.invitation_expire_days} days."
     ignore_text = "If you didn't expect this invitation, you can safely ignore this email."
 
-    try:
-        logger.info("Sending invitation email", provider="email", task="send_invitation_email")
-        _send_email(
-            to_email,
-            subject=f"You've been invited to join {settings.email_from_name}",
-            html=f"""
-                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-                    <h2>You're Invited!</h2>
-                    <p>You've been invited{escape(invited_by_text)} to join the team.</p>
-                    <p style="margin: 30px 0;">
-                        <a href="{escape(invite_url)}"
-                           style="background-color: #000; color: #fff; padding: 12px 24px;
-                                  text-decoration: none; border-radius: 6px; display: inline-block;">
-                            Accept Invitation
-                        </a>
-                    </p>
-                    <p style="color: #666; font-size: 14px;">{expiry_text}</p>
-                    <p style="color: #666; font-size: 14px;">{ignore_text}</p>
-                </div>
-            """,
-            text=(
-                f"You've been invited{invited_by_text} to join the team.\n\n"
-                f"Accept the invitation: {invite_url}\n\n"
-                f"{expiry_text}\n{ignore_text}\n"
-            ),
-        )
-        return True
-    except Exception as e:
-        logger.error("Failed to send invitation email", provider="email", task="send_invitation_email", error=str(e))
-        return False
+    return _send_checked(
+        "send_invitation_email",
+        to_email,
+        subject=f"You've been invited to join {settings.email_from_name}",
+        html=f"""
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <h2>You're Invited!</h2>
+                <p>You've been invited{escape(invited_by_text)} to join the team.</p>
+                <p style="margin: 30px 0;">
+                    <a href="{escape(invite_url)}"
+                       style="background-color: #000; color: #fff; padding: 12px 24px;
+                              text-decoration: none; border-radius: 6px; display: inline-block;">
+                        Accept Invitation
+                    </a>
+                </p>
+                <p style="color: #666; font-size: 14px;">{expiry_text}</p>
+                <p style="color: #666; font-size: 14px;">{ignore_text}</p>
+            </div>
+        """,
+        text=(
+            f"You've been invited{invited_by_text} to join the team.\n\n"
+            f"Accept the invitation: {invite_url}\n\n"
+            f"{expiry_text}\n{ignore_text}\n"
+        ),
+    )
 
 
 def send_data_deletion_request_email(to_email: str, user_label: str, user_url: str) -> bool:
@@ -174,16 +177,6 @@ def send_data_deletion_request_email(to_email: str, user_label: str, user_url: s
 
     The instance deletes nothing by itself: whoever runs it decides, and may have to keep records.
     """
-    if not is_valid_email(to_email):
-        return False
-    if config_error := get_email_config_error():
-        logger.warning(
-            "Email not configured, skipping email send",
-            provider="email",
-            task="send_data_deletion_request",
-            config_error=config_error,
-        )
-        return False
     text = (
         f"{user_label} asked, in the Open Wearables Connect app, for their data to be deleted.\n\n"
         f"Review the user and delete their data in the dashboard: {user_url}\n\n"
@@ -197,17 +190,9 @@ def send_data_deletion_request_email(to_email: str, user_label: str, user_url: s
             <p>Open Wearables does not delete anything until you do.</p>
         </div>
     """
-    try:
-        _send_email(to_email, subject="Data deletion request from the Connect app", html=html, text=text)
-    except Exception as e:
-        logger.error(
-            "Failed to send data deletion request email",
-            provider="email",
-            task="send_data_deletion_request",
-            error=str(e),
-        )
-        return False
-    return True
+    return _send_checked(
+        "send_data_deletion_request", to_email, "Data deletion request from the Connect app", html, text
+    )
 
 
 def send_app_invitation_email(
@@ -225,16 +210,6 @@ def send_app_invitation_email(
     The email works on a phone (button opens the app) and on a computer (scan the attached
     QR code with the phone), and gives the server and code for typing in by hand.
     """
-    if not is_valid_email(to_email):
-        return False
-    if config_error := get_email_config_error():
-        logger.warning(
-            "Email not configured, skipping email send",
-            provider="email",
-            task="send_app_invitation_email",
-            config_error=config_error,
-        )
-        return False
     text = (
         f"{organisation} invites you to share your health data with them through the Open Wearables Connect app.\n\n"
         f"On your phone, open this link: {invite_url}\n"
@@ -271,20 +246,11 @@ def send_app_invitation_email(
             </p>
         </div>
     """
-    try:
-        _send_email(
-            to_email,
-            subject=f"{organisation} invites you to Open Wearables Connect",
-            html=html,
-            text=text,
-            attachments=[("invitation-qr.png", qr_png, "image/png")],
-        )
-    except Exception as e:
-        logger.error(
-            "Failed to send app invitation email",
-            provider="email",
-            task="send_app_invitation_email",
-            error=str(e),
-        )
-        return False
-    return True
+    return _send_checked(
+        "send_app_invitation_email",
+        to_email,
+        subject=f"{organisation} invites you to Open Wearables Connect",
+        html=html,
+        text=text,
+        attachments=[("invitation-qr.png", qr_png, "image/png")],
+    )
