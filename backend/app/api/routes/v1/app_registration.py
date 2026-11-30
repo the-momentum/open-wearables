@@ -16,16 +16,16 @@ from app.services.app_registration_service import app_registration_service
 from app.utils.auth import SDKAuthDep
 
 router = APIRouter()
-sdk_router = APIRouter()
+INTERNAL = ["Internal: Mobile App"]
 
 
-@router.get("")
+@router.get("/app-registration", tags=INTERNAL)
 def get_app_registration(db: DbSession, _developer: DeveloperDep) -> AppRegistrationRead:
     """Registration state. While the admin email is unverified, the license server is asked again."""
     return app_registration_service.get(db)
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("/app-registration", status_code=status.HTTP_201_CREATED, tags=INTERNAL)
 def register_app(payload: AppRegistrationCreate, db: DbSession, _developer: DeveloperDep) -> AppRegistrationRead:
     """Register this instance with licenses.openwearables.io so the Open Wearables Connect app can be used.
 
@@ -37,19 +37,19 @@ def register_app(payload: AppRegistrationCreate, db: DbSession, _developer: Deve
     return app_registration_service.register(db, payload)
 
 
-@router.delete("", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/app-registration", status_code=status.HTTP_204_NO_CONTENT, tags=INTERNAL)
 def unregister_app(db: DbSession, _developer: DeveloperDep) -> None:
     """Unregister: every app seat is released and the app stops syncing for all users of this instance."""
     app_registration_service.unregister(db)
 
 
-@router.get("/entitlement")
+@router.get("/app-registration/entitlement", tags=INTERNAL)
 def get_app_entitlement(db: DbSession, _developer: DeveloperDep) -> AppEntitlement:
     """App seats used and the plan limit, from the license server."""
     return app_registration_service.entitlement(db)
 
 
-@sdk_router.post("/sdk/users/{user_id}/seat-request")
+@router.post("/sdk/users/{user_id}/seat-request", tags=["External: Mobile SDK"])
 def create_seat_request(user_id: UUID, db: DbSession, auth: SDKAuthDep) -> SeatRequestResponse:
     """A fresh seat_request for the Open Wearables Connect app to claim or re-claim its seat.
 

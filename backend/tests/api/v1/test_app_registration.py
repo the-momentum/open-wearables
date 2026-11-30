@@ -16,8 +16,8 @@ from sqlalchemy.orm import Session
 from app.integrations.license_server import LicenseServerError, LicenseServerUnavailableError
 from app.models import AppRegistration
 from app.services.app_registration_service import app_registration_service
-from app.services.sdk_token_service import create_sdk_user_token
 from app.utils.license_tokens import pseudo_user_id
+from app.utils.security import create_access_token
 from tests.factories import DeveloperFactory, UserFactory
 from tests.utils import developer_auth_headers
 
@@ -342,6 +342,26 @@ class TestInstanceInfo:
 
         assert len(license_server.calls) == calls
 
+    def test_info_does_not_retry_a_failing_license_server_on_every_call(
+        self,
+        client: TestClient,
+        db: Session,
+        api_v1_prefix: str,
+        headers: dict[str, str],
+        license_server: FakeLicenseServer,
+    ) -> None:
+        _register(client, api_v1_prefix, headers)
+        registration = db.get(AppRegistration, 1)
+        assert registration is not None
+        registration.status_checked_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+        db.commit()
+
+        with patch.object(license_server, "get_instance", side_effect=LicenseServerUnavailableError("down")) as get:
+            for _ in range(3):
+                assert client.get(f"{api_v1_prefix}/instance/info").status_code == 200
+
+        assert get.call_count == 1
+
 
 class TestSeatRequest:
     def test_validate_carries_seat_request_for_the_user(
@@ -395,7 +415,7 @@ class TestSeatRequest:
     ) -> None:
         _activate(client, db, api_v1_prefix, headers, license_server)
         user = UserFactory()
-        token = create_sdk_user_token("app", str(user.id))
+        token = create_access_token(subject=str(user.id), scope="sdk", app_id="app")
 
         response = client.post(
             f"{api_v1_prefix}/sdk/users/{user.id}/seat-request", headers={"Authorization": f"Bearer {token}"}
@@ -416,7 +436,7 @@ class TestSeatRequest:
         license_server: FakeLicenseServer,
     ) -> None:
         _activate(client, db, api_v1_prefix, headers, license_server)
-        token = create_sdk_user_token("app", str(UserFactory().id))
+        token = create_access_token(subject=str(UserFactory().id), scope="sdk", app_id="app")
 
         response = client.post(
             f"{api_v1_prefix}/sdk/users/{UserFactory().id}/seat-request", headers={"Authorization": f"Bearer {token}"}
@@ -426,7 +446,7 @@ class TestSeatRequest:
 
     def test_sdk_seat_request_while_app_not_enabled(self, client: TestClient, db: Session, api_v1_prefix: str) -> None:
         user = UserFactory()
-        token = create_sdk_user_token("app", str(user.id))
+        token = create_access_token(subject=str(user.id), scope="sdk", app_id="app")
 
         response = client.post(
             f"{api_v1_prefix}/sdk/users/{user.id}/seat-request", headers={"Authorization": f"Bearer {token}"}
