@@ -3,11 +3,8 @@ from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 
 from app.database import DbSession
-from app.schemas.enums import SeriesType, SourceSelection
-from app.schemas.model_crud.activities import TimeSeriesQueryParams
 from app.schemas.responses.sdk_overview import OverviewMetric, OverviewPoint, OverviewTile, SdkOverview
 from app.services.summaries_service import summaries_service
-from app.services.timeseries_service import timeseries_service
 from app.utils.pagination import MAX_PAGE_SIZE
 
 UNITS = {
@@ -40,7 +37,10 @@ class SdkOverviewService:
             # A zero-length night is a stub record, not a night without sleep.
             if summary.duration_minutes:
                 values[OverviewMetric.SLEEP_MINUTES][summary.date] = float(summary.duration_minutes)
-        values[OverviewMetric.RESTING_HEART_RATE] = self._daily_resting_heart_rate(db, user_id, start, end)
+        # The recovery summary's resting heart rate: day and sleep-attached values, best source per day.
+        for recovery in summaries_service.get_recovery_summaries(db, user_id, start, end, None, MAX_PAGE_SIZE).data:
+            if recovery.resting_heart_rate_bpm is not None:
+                values[OverviewMetric.RESTING_HEART_RATE][recovery.date] = float(recovery.resting_heart_rate_bpm)
 
         tiles = [
             self._tile(metric, values[metric], today, first)
@@ -66,18 +66,6 @@ class SdkOverviewService:
             average=round(average, 1) if average is not None else None,
             delta_percent=delta,
         )
-
-    @staticmethod
-    def _daily_resting_heart_rate(db: DbSession, user_id: UUID, start: datetime, end: datetime) -> dict[date, float]:
-        """Resting heart rate is reported about once a day; average the samples of each day."""
-        params = TimeSeriesQueryParams(start_datetime=start, end_datetime=end, limit=MAX_PAGE_SIZE)
-        samples = timeseries_service.get_timeseries(
-            db, user_id, [SeriesType.resting_heart_rate], params, source_selection=SourceSelection.PER_RANGE
-        ).data
-        by_day: dict[date, list[float]] = defaultdict(list)
-        for sample in samples:
-            by_day[sample.timestamp.date()].append(float(sample.value))
-        return {day: round(sum(found) / len(found), 1) for day, found in by_day.items()}
 
 
 sdk_overview_service = SdkOverviewService()
