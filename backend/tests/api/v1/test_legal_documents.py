@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import LegalAcceptance
-from app.services.sdk_token_service import create_sdk_user_token
+from app.utils.security import create_access_token
 from tests.factories import ApiKeyFactory, UserFactory
 
 POLICY = "https://acmehealth.com/privacy"
@@ -20,7 +20,8 @@ def _settings(client: TestClient, prefix: str, headers: dict[str, str], **fields
 
 
 def _sdk_headers(user_id: object) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_sdk_user_token('app', str(user_id))}"}
+    token = create_access_token(subject=str(user_id), scope="sdk", app_id="app")
+    return {"Authorization": f"Bearer {token}"}
 
 
 def _now() -> str:
@@ -81,8 +82,8 @@ class TestLegalDocumentSettings:
     ) -> None:
         url = f"{api_v1_prefix}/instance/settings"
 
-        assert client.patch(url, headers=auth_headers, json={"privacy_policy_url": "http://a.com/p"}).status_code == 400
-        assert client.patch(url, headers=auth_headers, json={"terms_url": "not a url"}).status_code == 400
+        assert client.patch(url, headers=auth_headers, json={"privacy_policy_url": "http://a.com/p"}).status_code == 422
+        assert client.patch(url, headers=auth_headers, json={"terms_url": "not a url"}).status_code == 422
 
 
 class TestLegalAcceptance:
