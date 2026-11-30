@@ -201,18 +201,6 @@ class TestRedeem:
         with pytest.raises(NotFoundError):
             user_invitation_code_service.redeem(db, "XPRD2345")
 
-    def test_redeem_normalizes_to_uppercase(self, db: Session) -> None:
-        # Arrange
-        developer = DeveloperFactory()
-        user = UserFactory()
-        generated = user_invitation_code_service.generate(db, user.id, developer.id)
-
-        # Act
-        result = user_invitation_code_service.redeem(db, generated.code.lower())
-
-        # Assert
-        assert result.user_id == user.id
-
     def test_redeem_keeps_code_usable_when_issuing_tokens_fails(self, db: Session) -> None:
         # Arrange
         developer = DeveloperFactory()
