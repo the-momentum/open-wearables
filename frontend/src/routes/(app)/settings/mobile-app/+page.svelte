@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import MailCheck from '@lucide/svelte/icons/mail-check';
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Alert from '$lib/components/ui/Alert.svelte';
@@ -25,7 +26,8 @@
 	const pending = $derived(registration.status === 'pending_verification');
 	const active = $derived(registration.status === 'active');
 
-	let adminEmail = $derived(registration.admin_email ?? data.developerEmail);
+	// Seeded once: the refresh while pending must not reset an address being corrected.
+	let adminEmail = $state(untrack(() => data.registration.admin_email ?? data.developerEmail));
 	let acceptTerms = $state(false);
 	let marketingConsent = $state(false);
 
@@ -43,7 +45,7 @@
 <Card
 	icon={Smartphone}
 	title="Mobile app"
-	description="Let the people you invite connect with the Open Wearables Connect app from the App Store and Google Play. Registering sends licenses.openwearables.io a random instance id, a public key and the email below - never this server's address or any user data."
+	description="Let the people you invite connect with the Open Wearables Connect app from the App Store and Google Play. Registering sends licenses.openwearables.io a random instance id, a public key, the email below and your consents; connected people are known to it only by a pseudonymous id - never this server's address, their names or emails, or health data."
 >
 	{#if active}
 		<div class="flex flex-col gap-4">

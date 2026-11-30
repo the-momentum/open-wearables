@@ -26,6 +26,7 @@ class DataDeletionRequestService:
         user = user_service.get(db, user_id)
         if user is None:
             raise NotFoundError("User not found")
+        recipients = self._recipients(db)
         key = f"data_deletion_request:{user_id}"
         redis = get_redis_client()
         if not redis.set(key, "1", nx=True, ex=_ONCE_PER_SECONDS):
@@ -34,7 +35,6 @@ class DataDeletionRequestService:
         label = " ".join(part for part in (user.first_name, user.last_name) if part) or "A user"
         label += f" ({user.email or user.external_user_id or user.id})"
         url = f"{settings.frontend_url.rstrip('/')}/users/{user.id}"
-        recipients = self._recipients(db)
         sent = [to for to in recipients if send_data_deletion_request_email(to, label, url)]
         if not sent:
             redis.delete(key)
