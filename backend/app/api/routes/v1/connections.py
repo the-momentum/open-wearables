@@ -75,7 +75,10 @@ def disconnect_own_provider_endpoint(user_id: SdkUserDep, provider: ProviderName
     user's explicit choice in the app, so the provider tokens are revoked as from the dashboard,
     whoever added the connection.
     """
-    strategy = ProviderFactory().get_provider(provider.value)
+    try:
+        strategy = factory.get_provider(provider.value)
+    except ValueError:
+        raise unknown_provider(provider.value, ("path", "provider"), (p.value for p in ProviderName)) from None
     user_connection_service.disconnect(db, user_id, provider.value, oauth=strategy.oauth, reason="app_disconnect")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

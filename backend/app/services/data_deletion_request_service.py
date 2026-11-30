@@ -9,7 +9,7 @@ from app.services.developer_service import developer_service
 from app.services.instance_service import instance_service
 from app.services.user_service import user_service
 from app.utils.email_client import send_data_deletion_request_email
-from app.utils.exceptions import ServiceUnavailableError
+from app.utils.exceptions import NotFoundError, ServiceUnavailableError
 from app.utils.structured_logging import get_logger
 
 logger = get_logger(__name__)
@@ -23,7 +23,9 @@ class DataDeletionRequestService:
     and decides. Nothing is deleted automatically (spec decision, section 11)."""
 
     def request(self, db: DbSession, user_id: UUID) -> DataDeletionRequestResponse:
-        user = user_service.get(db, user_id, raise_404=True)
+        user = user_service.get(db, user_id)
+        if user is None:
+            raise NotFoundError("User not found")
         key = f"data_deletion_request:{user_id}"
         redis = get_redis_client()
         if not redis.set(key, "1", nx=True, ex=_ONCE_PER_SECONDS):
