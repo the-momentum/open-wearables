@@ -81,7 +81,7 @@ class LicenseServerClient:
 def _error_detail(response: httpx.Response) -> tuple[str | None, str]:
     try:
         detail = response.json().get("detail")
-    except ValueError:
+    except (ValueError, AttributeError):
         return None, response.text
     if isinstance(detail, dict):
         return detail.get("code"), str(detail.get("message", ""))

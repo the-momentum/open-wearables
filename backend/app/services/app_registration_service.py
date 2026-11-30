@@ -69,7 +69,8 @@ class AppRegistrationService:
     """Registration of this instance for the Open Wearables Connect app and the app seats it vouches for.
 
     Nothing reaches the license server until an administrator registers. What it gets: a random
-    instance id, a public key, the admin email and consents - never the server address or user data.
+    instance id, a public key, the admin email and consents, and per user only an HMAC pseudonym -
+    never the server address or user records.
     """
 
     def __init__(self, client: LicenseServerClient):
@@ -84,8 +85,8 @@ class AppRegistrationService:
         if registration.status == AppRegistrationStatus.PENDING_VERIFICATION:
             try:
                 registration = self._refresh_status(db, registration)
-            except (LicenseServerUnavailableError, LicenseServerError):
-                logger.warning("Could not check the registration with the license server")
+            except (LicenseServerUnavailableError, LicenseServerError) as exc:
+                logger.warning("Could not check the registration with the license server", error=str(exc))
         return self._read(registration)
 
     def register(self, db: DbSession, payload: AppRegistrationCreate) -> AppRegistrationRead:
@@ -121,15 +122,22 @@ class AppRegistrationService:
         try:
             result = self.client.register(registration.private_key, registration.instance_id, body)
         except LicenseServerUnavailableError as exc:
+            # Outcome unknown: keep the row so a retry re-registers the same id.
+            self.repo.update(
+                db,
+                registration,
+                {
+                    "admin_email": payload.admin_email,
+                    "marketing_consent": payload.marketing_consent,
+                    "terms_version": settings.connect_app_terms_version,
+                },
+            )
             if exc.code == "EMAIL_UNAVAILABLE":
-                # The license server kept the pending instance; keep ours too, so a retry resends to the same id.
-                db.commit()
                 raise ServiceUnavailableError(
                     "The license server could not send the confirmation email. Send the link again "
                     "in a few minutes; if it keeps failing, contact Open Wearables support.",
                     extensions={"license_code": exc.code},
                 ) from exc
-            db.rollback()
             raise _unavailable() from exc
         except LicenseServerError as exc:
             db.rollback()

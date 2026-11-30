@@ -151,7 +151,7 @@ class TestRegistration:
         assert stored is not None
         assert stored.private_key not in json.dumps(sent)
 
-    def test_license_server_down_leaves_nothing_behind(
+    def test_license_server_down_keeps_the_pending_registration(
         self,
         client: TestClient,
         db: Session,
@@ -164,7 +164,10 @@ class TestRegistration:
         response = _register(client, api_v1_prefix, headers)
 
         assert response.status_code == 502
-        assert db.get(AppRegistration, 1) is None
+        kept = db.get(AppRegistration, 1)
+        assert kept is not None
+        license_server.fail_with = None
+        assert _register(client, api_v1_prefix, headers).json()["instance_id"] == str(kept.instance_id)
 
     def test_failed_verification_email_keeps_the_pending_registration(
         self,
