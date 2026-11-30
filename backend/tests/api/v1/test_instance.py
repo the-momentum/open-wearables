@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app import __version__ as core_version
 from app.models import InstanceSettings
-from app.services.sdk_token_service import create_sdk_user_token
+from app.utils.security import create_access_token
 from tests.factories import UserFactory
 
 
@@ -91,15 +91,15 @@ class TestInstanceSettings:
             json={"logo_url": "http://acmehealth.com/logo.png"},
         )
 
-        assert response.status_code == 400
+        assert response.status_code == 422
 
     def test_rejects_invalid_email_and_long_name(
         self, client: TestClient, db: Session, api_v1_prefix: str, auth_headers: dict[str, str]
     ) -> None:
         url = f"{api_v1_prefix}/instance/settings"
 
-        assert client.patch(url, headers=auth_headers, json={"support_email": "not-an-email"}).status_code == 400
-        assert client.patch(url, headers=auth_headers, json={"organization_name": "x" * 101}).status_code == 400
+        assert client.patch(url, headers=auth_headers, json={"support_email": "not-an-email"}).status_code == 422
+        assert client.patch(url, headers=auth_headers, json={"organization_name": "x" * 101}).status_code == 422
 
     def test_requires_developer_auth(self, client: TestClient, db: Session, api_v1_prefix: str) -> None:
         url = f"{api_v1_prefix}/instance/settings"
@@ -108,7 +108,8 @@ class TestInstanceSettings:
         assert client.patch(url, json={"organization_name": "Acme"}).status_code == 401
 
     def test_rejects_sdk_token(self, client: TestClient, db: Session, api_v1_prefix: str) -> None:
-        headers = {"Authorization": f"Bearer {create_sdk_user_token('app_123', str(UserFactory().id))}"}
+        token = create_access_token(subject=str(UserFactory().id), scope="sdk", app_id="app_123")
+        headers = {"Authorization": f"Bearer {token}"}
 
         response = client.patch(
             f"{api_v1_prefix}/instance/settings", headers=headers, json={"organization_name": "Acme"}

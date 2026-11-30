@@ -37,6 +37,8 @@ class TestGenerateInvitationCode:
             "user_id": str(user.id),
             "expires_at": IsDatetime(iso_string=True),
             "created_at": IsDatetime(iso_string=True),
+            "invite_url": IsStr,
+            "qr_svg": IsStr,
         }
 
     def test_generate_with_api_key_records_the_keys_owner(

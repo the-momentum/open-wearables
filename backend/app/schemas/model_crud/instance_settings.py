@@ -19,18 +19,10 @@ class InstanceSettingsUpdate(BaseModel):
     logo_url: HttpUrl | None = Field(None, max_length=2048, description="Absolute https URL of the logo")
     support_email: EmailStr | None = Field(None, description="Where users are told to write about problems")
 
-    @field_validator("organization_name", mode="before")
-    @classmethod
-    def _blank_name_is_none(cls, value: object) -> object:
-        if isinstance(value, str):
-            value = value.strip()
-            return value or None
-        return value
-
-    @field_validator("logo_url", "support_email", mode="before")
+    @field_validator("organization_name", "logo_url", "support_email", mode="before")
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
-        return None if isinstance(value, str) and not value.strip() else value
+        return (value.strip() or None) if isinstance(value, str) else value
 
     @field_validator("logo_url")
     @classmethod

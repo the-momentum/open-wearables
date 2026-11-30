@@ -8,10 +8,9 @@ from app.services import DeveloperDep
 from app.services.instance_service import instance_service
 
 router = APIRouter()
-settings_router = APIRouter()
 
 
-@router.get("/info")
+@router.get("/info", tags=["External: Instance"])
 def get_instance_info(db: DbSession) -> InstanceInfo:
     """Who runs this instance, for an app to show before a user connects.
 
@@ -21,12 +20,12 @@ def get_instance_info(db: DbSession) -> InstanceInfo:
     return instance_service.get_info(db)
 
 
-@settings_router.get("/settings")
+@router.get("/settings", tags=["Internal: Instance"])
 def get_instance_settings(db: DbSession, _developer: DeveloperDep) -> InstanceSettingsRead:
     return instance_service.get_settings(db)
 
 
-@settings_router.patch("/settings")
+@router.patch("/settings", tags=["Internal: Instance"])
 def update_instance_settings(
     payload: InstanceSettingsUpdate, db: DbSession, _developer: DeveloperDep
 ) -> InstanceSettingsRead:
