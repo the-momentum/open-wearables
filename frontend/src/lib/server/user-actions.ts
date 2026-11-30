@@ -3,7 +3,7 @@ import type { Actions } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { attempt, describe, field } from './form';
 import { requireToken } from './guard';
-import { appSeats, fetchAppRegistration } from './app-registration';
+import { fetchAppEntitlement, fetchAppRegistration } from './app-registration';
 import { emailInvitationCode, generateInvitationCode } from './invitations';
 import { deleteUser, readUserInput, updateUser } from './users';
 
@@ -22,12 +22,13 @@ export const userActions: Actions = {
 		const accessToken = await requireToken(locals);
 
 		try {
-			const [invitation, registration, seats] = await Promise.all([
+			const [invitation, registration] = await Promise.all([
 				generateInvitationCode(params.id!, accessToken),
-				fetchAppRegistration(accessToken).catch(() => null),
-				appSeats(accessToken)
+				fetchAppRegistration(accessToken).catch(() => null)
 			]);
-			return { action: 'invite', invitation, appEnabled: registration?.status === 'active', seats };
+			const appEnabled = registration?.status === 'active';
+			const seats = appEnabled ? await fetchAppEntitlement(accessToken).catch(() => null) : null;
+			return { action: 'invite', invitation, appEnabled, seats };
 		} catch (error) {
 			return fail(400, { action: 'invite', message: describe(error) });
 		}

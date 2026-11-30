@@ -39,14 +39,3 @@ export const unregisterApp = (accessToken: string) => apiDelete(REGISTRATION, ac
 
 export const fetchAppEntitlement = (accessToken: string) =>
 	apiGet<AppEntitlement>(`${REGISTRATION}/entitlement`, accessToken);
-
-/** Seat usage when the app is enabled; null otherwise or when the license server is unreachable. */
-export async function appSeats(accessToken: string): Promise<AppEntitlement | null> {
-	try {
-		const registration = await fetchAppRegistration(accessToken);
-		if (registration.status !== 'active') return null;
-		return await fetchAppEntitlement(accessToken);
-	} catch {
-		return null;
-	}
-}
