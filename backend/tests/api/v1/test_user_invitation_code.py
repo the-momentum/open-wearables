@@ -400,4 +400,5 @@ class TestEmailInvitationCode:
         kwargs = send.call_args.kwargs
         assert kwargs["attachments"] == [("invitation-qr.png", b"\x89PNGfake", "image/png")]
         assert "K7M4-Q9XP" in kwargs["text"]
-        assert "api.acme.com" in kwargs["html"]
+        assert "Server: api.acme.com" in kwargs["text"]
+        assert '<td style="font-family: monospace;">api.acme.com</td>' in kwargs["html"]
