@@ -12424,6 +12424,16 @@
               }
             }
           },
+          "200": {
+            "description": "This version was already accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalAcceptanceRead"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {

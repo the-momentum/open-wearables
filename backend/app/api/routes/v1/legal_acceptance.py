@@ -15,7 +15,10 @@ router = APIRouter()
 
 
 @router.post(
-    "/sdk/users/{user_id}/legal-acceptance", status_code=status.HTTP_201_CREATED, tags=["External: Mobile SDK"]
+    "/sdk/users/{user_id}/legal-acceptance",
+    status_code=status.HTTP_201_CREATED,
+    tags=["External: Mobile SDK"],
+    responses={200: {"model": LegalAcceptanceRead, "description": "This version was already accepted"}},
 )
 def accept_legal_documents(
     user_id: UUID,
