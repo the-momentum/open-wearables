@@ -13,10 +13,10 @@
 	const setGroup = (group: ChipGroup, on: boolean) => (chosen = withAll(chosen, ids(group), on));
 </script>
 
-<div class="flex flex-col gap-3">
+<div class="flex flex-col gap-4">
 	{#each groups as group (group.label)}
 		<div class="flex flex-col gap-1.5">
-			<div class="flex items-center gap-2">
+			<div class="flex items-center gap-1.5">
 				<span class={CAPTION}>{group.label}</span>
 				<button type="button" onclick={() => setGroup(group, !allOn(group))} class={TEXT_LINK}>
 					{allOn(group) ? 'none' : 'all'}
@@ -29,7 +29,7 @@
 						type="button"
 						aria-pressed={on}
 						onclick={() => (chosen = toggled(chosen, item.id))}
-						class={tagClass(on)}
+						class={tagClass(on, 'sm')}
 					>
 						{item.label}
 					</button>
