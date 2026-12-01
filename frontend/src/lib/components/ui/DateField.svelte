@@ -46,11 +46,12 @@
 	let box = $state<HTMLElement | null>(null);
 	let pending: string | undefined;
 
-	function commit() {
+	function commit(): boolean {
 		const next = pending;
 		pending = undefined;
-		if (!next || next === value || (min && next < min) || (max && next > max)) return;
+		if (!next || next === value || (min && next < min) || (max && next > max)) return false;
 		onchange(next);
+		return true;
 	}
 </script>
 
@@ -108,7 +109,8 @@
 			class={NATIVE_DATE}
 			onchange={(event) => {
 				pending = event.currentTarget.value;
-				commit();
+				// A day it cannot take, a cleared one included, gives way to the one it holds.
+				if (!commit()) event.currentTarget.value = value;
 			}}
 		/>
 	</div>

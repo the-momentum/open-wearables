@@ -34,7 +34,7 @@
 	let hovered = $state(false);
 	let focused = $state(false);
 	// Escape hides a bubble that hover or focus opened, without moving focus
-	// (WCAG 1.4.13); it comes back once the pointer or focus leaves and returns.
+	// (WCAG 1.4.13); only a new hover, focus or click brings it back.
 	let dismissed = $state(false);
 	const open = $derived(!dismissed && (pinned || hovered || focused));
 	// Below the trigger only when there is no room above it.
@@ -81,13 +81,11 @@
 		if (event.pointerType === 'touch') return;
 		clearTimeout(leaving);
 		hovered = true;
+		dismissed = false;
 	};
 	const leave = () => {
 		clearTimeout(leaving);
-		leaving = setTimeout(() => {
-			hovered = false;
-			dismissed = false;
-		}, 100);
+		leaving = setTimeout(() => (hovered = false), 100);
 	};
 	$effect(() => () => clearTimeout(leaving));
 
@@ -134,11 +132,11 @@
 		}}
 		onpointerenter={enter}
 		onpointerleave={leave}
-		onfocus={(event) => (focused = event.currentTarget.matches(':focus-visible'))}
-		onblur={() => {
-			focused = false;
+		onfocus={(event) => {
+			focused = event.currentTarget.matches(':focus-visible');
 			dismissed = false;
 		}}
+		onblur={() => (focused = false)}
 		aria-describedby={bubbleId}
 		aria-label={label}
 		class={cn(
