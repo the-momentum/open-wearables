@@ -1,4 +1,5 @@
 import type { SubmitFunction } from '@sveltejs/kit';
+import { markChanged } from './resource.svelte';
 
 /**
  * Shared submit behaviour: track submission, and by default never reset -
@@ -15,7 +16,10 @@ export function createSubmitFlag(
 		submitting = true;
 		return async ({ result, update }) => {
 			submitting = false;
-			if (result.type === 'success') onSuccess?.(result.data);
+			if (result.type === 'success') {
+				markChanged();
+				onSuccess?.(result.data);
+			}
 			await update({ reset });
 		};
 	};

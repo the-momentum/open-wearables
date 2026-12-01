@@ -74,22 +74,32 @@
 	<div class="flex flex-col gap-4">
 		<dl aria-label="Storage by table" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-3">
 			{#each figures as figure (figure.label)}
-				<div class="flex items-start gap-3">
-					<span aria-hidden="true" class={cn(ICON_TILE, 'text-foreground')}>
+				<!-- One group of direct dt/dd children, as a dl requires; the grid draws the
+				     icon beside them and the figure above its label. -->
+				<div class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1">
+					<dt class="col-start-2 row-start-2 text-xs text-secondary-foreground">{figure.label}</dt>
+					<dd
+						aria-hidden="true"
+						class={cn(
+							ICON_TILE,
+							'col-start-1 row-start-1 text-foreground',
+							figure.details ? 'row-span-3' : 'row-span-2'
+						)}
+					>
 						<figure.icon size={ICON.sm} />
-					</span>
-					<!-- dt first, as a dl requires; `order-first` shows the figure above it. -->
-					<div class="flex min-w-0 flex-col gap-1">
-						<dt class="text-xs text-secondary-foreground">{figure.label}</dt>
-						<dd class="order-first text-xl font-medium text-foreground tabular-nums sm:text-2xl">
-							{figure.value}
+					</dd>
+					<dd
+						class="col-start-2 row-start-1 text-xl font-medium text-foreground tabular-nums sm:text-2xl"
+					>
+						{figure.value}
+					</dd>
+					{#if figure.details}
+						<dd
+							class="col-start-2 row-start-3 flex flex-wrap gap-x-2 sm:flex-col sm:gap-0.5 {MICRO}"
+						>
+							{#each figure.details as detail (detail)}<span>{detail}</span>{/each}
 						</dd>
-						{#if figure.details}
-							<dd class="flex flex-wrap gap-x-2 sm:flex-col sm:gap-0.5 {MICRO}">
-								{#each figure.details as detail (detail)}<span>{detail}</span>{/each}
-							</dd>
-						{/if}
-					</div>
+					{/if}
 				</div>
 			{/each}
 		</dl>

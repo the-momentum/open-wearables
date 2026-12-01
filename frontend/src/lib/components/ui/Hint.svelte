@@ -54,17 +54,42 @@
 		const away = (event: Event) => {
 			if (!root?.contains(event.target as Node)) pinned = false;
 		};
-		const escape = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') pinned = false;
-		};
 
 		document.addEventListener('pointerdown', away);
-		document.addEventListener('keydown', escape);
-		return () => {
-			document.removeEventListener('pointerdown', away);
-			document.removeEventListener('keydown', escape);
-		};
+		return () => document.removeEventListener('pointerdown', away);
 	});
+
+	// On the document, so Escape also hides a bubble that hover alone opened.
+	$effect(() => {
+		if (!open) return;
+
+		const escape = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape') return;
+			pinned = false;
+			dismissed = true;
+		};
+
+		document.addEventListener('keydown', escape);
+		return () => document.removeEventListener('keydown', escape);
+	});
+
+	// The bubble is hoverable too (WCAG 1.4.13): the pointer crosses the gap to
+	// it before the bubble closes.
+	let leaving: ReturnType<typeof setTimeout> | undefined;
+	const enter = (event: PointerEvent) => {
+		// A tap fires enter and leave around its click: pinning is the click's.
+		if (event.pointerType === 'touch') return;
+		clearTimeout(leaving);
+		hovered = true;
+	};
+	const leave = () => {
+		clearTimeout(leaving);
+		leaving = setTimeout(() => {
+			hovered = false;
+			dismissed = false;
+		}, 100);
+	};
+	$effect(() => () => clearTimeout(leaving));
 
 	// In the top layer, so no card's `overflow` clips it. Out of flow, it is
 	// placed by hand and follows the trigger while anything scrolls.
@@ -107,17 +132,8 @@
 			pinned = !pinned;
 			dismissed = false;
 		}}
-		onkeydown={(event) => {
-			if (event.key === 'Escape') dismissed = true;
-		}}
-		onpointerenter={(event) => {
-			// A tap fires enter and leave around its click: pinning is the click's.
-			if (event.pointerType !== 'touch') hovered = true;
-		}}
-		onpointerleave={() => {
-			hovered = false;
-			dismissed = false;
-		}}
+		onpointerenter={enter}
+		onpointerleave={leave}
 		onfocus={(event) => (focused = event.currentTarget.matches(':focus-visible'))}
 		onblur={() => {
 			focused = false;
@@ -145,8 +161,10 @@
 		id={bubbleId}
 		role="tooltip"
 		popover="manual"
+		onpointerenter={enter}
+		onpointerleave={leave}
 		class={cn(
-			`pointer-events-none fixed inset-auto m-0 w-max max-w-60 overflow-visible border-0
+			`fixed inset-auto m-0 w-max max-w-60 overflow-visible border-0
 			font-sans font-normal tracking-normal normal-case`,
 			TOOLTIP
 		)}

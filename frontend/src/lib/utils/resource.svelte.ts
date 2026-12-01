@@ -1,6 +1,13 @@
 import { untrack } from 'svelte';
 import { navigating, page } from '$app/state';
 
+// Bumped by every successful form action, so what it changed reaches figures
+// fetched before it even when a navigation supersedes the invalidation.
+let changes = $state(0);
+export const markChanged = () => {
+	changes += 1;
+};
+
 /**
  * Data a component fetches for itself, because the page load has no business
  * waiting for it - a chart nobody expanded, figures nobody has scrolled to.
@@ -19,6 +26,7 @@ export function resource<T>(url: () => string, fallback: T | null = null) {
 	// Derived, so a recomputed but identical string does not count as a change.
 	const target = $derived(url());
 	let shown: string | null = null;
+	let seen = untrack(() => changes);
 	// Numbered, not torn down with the effect: a run that keeps what is on screen
 	// must not orphan a request still in flight.
 	let latest = 0;
@@ -29,9 +37,11 @@ export function resource<T>(url: () => string, fallback: T | null = null) {
 		// An invalidation reloads the page's data without navigating; that is the
 		// one time an unchanged URL is worth asking again.
 		void page.data;
-		if (next === shown && untrack(() => navigating.to)) return;
+		const version = untrack(() => changes);
+		if (next === shown && version === seen && untrack(() => navigating.to)) return;
 
 		shown = next;
+		seen = version;
 		const request = ++latest;
 		const current = () => !gone && request === latest;
 		value = fallback;

@@ -38,12 +38,12 @@
 			{/each}
 		</section>
 
-		<div class="grid gap-3 sm:gap-4 lg:grid-cols-2">
+		<div class="grid gap-3 sm:gap-4 xl:grid-cols-2">
 			<!-- The design's height; the ring centres in what the bar leaves. -->
 			<Card
 				title="Connections"
 				description="How much of the user base is sending anything"
-				class="flex flex-col lg:min-h-105"
+				class="flex flex-col xl:min-h-105"
 				bodyClass="flex flex-1 flex-col gap-6 sm:gap-5"
 			>
 				<ShareBar parts={reachParts(info)} value={(part) => formatNumber(part.value)} />
@@ -64,7 +64,7 @@
 			     keeps the list's own length out of the row's. -->
 			<Card
 				title="Newest users"
-				class="flex flex-col lg:contain-size"
+				class="flex flex-col xl:contain-size"
 				bodyClass="min-h-0 flex-1 overflow-y-auto py-1 sm:py-1"
 			>
 				<NewestUsers users={data.users} />

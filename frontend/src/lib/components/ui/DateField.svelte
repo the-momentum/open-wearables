@@ -63,6 +63,7 @@
 		weekStartsOn={WEEK_STARTS_ON}
 		weekdayFormat="short"
 		fixedWeeks
+		preventDeselect
 		onValueChange={(next) => (pending = next?.toString())}
 		onOpenChangeComplete={(open) => {
 			if (!open) commit();
@@ -106,7 +107,8 @@
 			{max}
 			class={NATIVE_DATE}
 			onchange={(event) => {
-				if (event.currentTarget.value) onchange(event.currentTarget.value);
+				pending = event.currentTarget.value;
+				commit();
 			}}
 		/>
 	</div>
