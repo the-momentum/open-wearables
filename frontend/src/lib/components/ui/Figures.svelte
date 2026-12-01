@@ -31,19 +31,14 @@
 		<div class="flex items-center gap-3">
 			<span
 				aria-hidden="true"
-				class="grid size-8 shrink-0 place-items-center rounded-lg lg:size-9 {TONE.primary}"
+				class="grid size-8 shrink-0 place-items-center rounded-lg {TONE.primary}"
 			>
 				<figure.icon size={ICON.sm} />
 			</span>
-			<!-- The term comes first, as a description list needs; the figure is drawn first,
-			     above its label on a phone and beside it on the baseline from lg. -->
-			<div
-				class="flex min-w-0 flex-col-reverse lg:flex-row-reverse lg:items-baseline lg:justify-end lg:gap-1"
-			>
+			<!-- The term comes first, as a description list needs; the figure is drawn first. -->
+			<div class="flex min-w-0 flex-col-reverse">
 				<dt class="truncate {MICRO}">{figure.label}</dt>
-				<dd
-					class="truncate text-base font-medium text-foreground tabular-nums lg:shrink-0 lg:text-2xl"
-				>
+				<dd class="truncate text-base font-medium text-foreground tabular-nums">
 					{figure.value}
 				</dd>
 			</div>

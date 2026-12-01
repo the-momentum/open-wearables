@@ -76,7 +76,7 @@
 			{#each figures as figure (figure.label)}
 				<!-- One group of direct dt/dd children, as a dl requires; the grid draws the
 				     icon beside them and the figure above its label. -->
-				<div class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1">
+				<div class="grid grid-cols-[auto_minmax(0,1fr)] content-start items-start gap-x-3 gap-y-1">
 					<dt class="col-start-2 row-start-2 text-xs text-secondary-foreground">{figure.label}</dt>
 					<dd
 						aria-hidden="true"

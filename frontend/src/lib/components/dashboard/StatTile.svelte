@@ -81,7 +81,12 @@
 			</div>
 		</div>
 
-		<dl class={cn('flex flex-1', single ? 'items-center' : 'justify-between gap-3.5 sm:gap-4')}>
+		<dl
+			class={cn(
+				'flex flex-1 border-t border-border-subtle pt-3 sm:pt-4',
+				single ? 'items-center' : 'justify-between gap-3.5 sm:gap-4'
+			)}
+		>
 			<!-- The term comes first, as a description list needs; the figure is drawn first. -->
 			{#each parts as part, index (part.label)}
 				<div

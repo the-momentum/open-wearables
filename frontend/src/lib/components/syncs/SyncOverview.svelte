@@ -32,8 +32,8 @@
 	<dl class="grid lg:grid-cols-4">
 		{#each tiles as tile (tile.label)}
 			<div
-				class="flex flex-col gap-2 border-border p-4 not-last:border-b
-					lg:p-5 lg:not-last:border-r lg:not-last:border-b-0"
+				class="grid grid-cols-[1fr_auto] items-center gap-2 border-border p-4 not-last:border-b
+					lg:grid-cols-1 lg:p-5 lg:not-last:border-r lg:not-last:border-b-0"
 			>
 				<dt class="flex items-center gap-1.5 text-sm text-secondary-foreground">
 					<span
@@ -44,10 +44,10 @@
 					</span>
 					{tile.label}
 				</dt>
-				<dd class="text-3xl font-medium text-foreground tabular-nums">
+				<dd class="text-2xl font-medium text-foreground tabular-nums lg:text-3xl">
 					{formatNumber(tile.value)}
 				</dd>
-				<dd class="flex items-center gap-2">
+				<dd class="col-span-2 flex items-center gap-2 lg:col-span-1">
 					<span aria-hidden="true" class="h-1 flex-1 overflow-hidden rounded-full bg-surface-muted">
 						<span
 							class="block h-full rounded-full {TONE_FILL[tile.tone]}"
