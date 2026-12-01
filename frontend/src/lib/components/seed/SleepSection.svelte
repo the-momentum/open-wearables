@@ -54,7 +54,7 @@
 					aria-pressed={sleep.stageProfile === profile.id}
 					title={profile.description}
 					onclick={() => (sleep.stageProfile = profile.id)}
-					class={tagClass(sleep.stageProfile === profile.id)}
+					class={tagClass(sleep.stageProfile === profile.id, 'sm')}
 				>
 					{profile.label}
 				</button>
@@ -63,7 +63,7 @@
 				type="button"
 				aria-pressed={sleep.stageProfile === null}
 				onclick={() => (sleep.stageProfile = null)}
-				class={tagClass(sleep.stageProfile === null)}
+				class={tagClass(sleep.stageProfile === null, 'sm')}
 			>
 				Custom
 			</button>

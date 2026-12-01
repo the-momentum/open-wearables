@@ -21,11 +21,12 @@
 
 	// xs-md are the design's tiles; lg is for the pairing page.
 	const TILE = {
-		xs: 'size-6 rounded-md p-0.75',
-		sm: 'size-10 rounded-lg p-1.25',
-		md: 'size-12 rounded-xl p-1.5',
-		lg: 'size-16 rounded-xl p-2.5'
+		xs: 'size-6 rounded-md shadow-elevation-xs',
+		sm: 'size-10 rounded-lg shadow-elevation-xs',
+		md: 'size-12 rounded-xl shadow-elevation-s',
+		lg: 'size-16 rounded-xl shadow-elevation-xs'
 	} as const;
+	const PAD = { xs: 'p-0.75', sm: 'p-1.25', md: 'p-1.5', lg: 'p-2.5' } as const;
 	const MARK = { xs: 'sm', sm: 'md', md: 'tile', lg: 'lg' } as const;
 </script>
 
@@ -35,12 +36,19 @@
 	     and wordmarks read as one set. The ring is what shows it on a white card. -->
 	<span
 		class={cn(
-			'grid shrink-0 place-items-center bg-white shadow-elevation-xs ring-1 ring-border',
-			TILE[size]
+			'grid shrink-0 place-items-center bg-white ring-1 ring-border',
+			TILE[size],
+			PAD[size]
 		)}
 	>
 		<img {src} alt="" onerror={() => (broken = true)} class="size-full object-contain" />
 	</span>
 {:else}
-	<ProviderMark provider={provider.provider} label={provider.name} size={MARK[size]} />
+	<!-- In the logo's tile, so a provider without one keeps the row's shape. -->
+	<ProviderMark
+		provider={provider.provider}
+		label={provider.name}
+		size={MARK[size]}
+		class={cn('ring-1 ring-border', TILE[size])}
+	/>
 {/if}

@@ -7,13 +7,15 @@
 		label,
 		items,
 		selected,
-		onselect
+		onselect,
+		size = 'md'
 	}: {
 		/** Names the group for assistive tech; the visible caption is the caller's. */
 		label: string;
 		items: Segment[];
 		selected: string;
 		onselect?: (value: string) => void;
+		size?: 'sm' | 'md';
 	} = $props();
 </script>
 
@@ -33,7 +35,7 @@
 					const plain = !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 					if (active && plain && event.button === 0) event.preventDefault();
 				}}
-				class={segmentClass(active)}
+				class={segmentClass(active, size)}
 			>
 				{item.label}
 			</a>
@@ -42,7 +44,7 @@
 				type="button"
 				onclick={() => onselect?.(item.value)}
 				aria-pressed={active}
-				class={segmentClass(active)}
+				class={segmentClass(active, size)}
 			>
 				{item.label}
 			</button>

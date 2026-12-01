@@ -21,6 +21,7 @@
 		<div class="flex flex-col gap-4">
 			<NumberField
 				label="Users"
+				wide
 				bind:value={draft.users}
 				min={LIMITS.users[0]}
 				max={LIMITS.users[1]}
@@ -28,6 +29,7 @@
 			<WindowPicker bind:value={draft.window} />
 			<NumberField
 				label="Seed"
+				wide
 				placeholder="Random"
 				min={0}
 				hint="The same seed with the same settings makes the same users again."

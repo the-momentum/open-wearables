@@ -8,7 +8,6 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import ExpandChevron from '$lib/components/ui/ExpandChevron.svelte';
 	import { ICON, ICON_TILE } from '$lib/components/ui/icon';
-	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import LinkButton from '$lib/components/ui/LinkButton.svelte';
 	import { HEADING, MICRO } from '$lib/components/ui/typography';
 	import { cn } from '$lib/utils/cn';
@@ -67,12 +66,15 @@
 				data-accordion-toggle
 				aria-expanded={open}
 				aria-controls={panelId}
-				class="flex w-full cursor-pointer items-center gap-3 text-left"
+				class={cn(
+					'flex w-full cursor-pointer items-center text-left',
+					open ? 'gap-3' : 'gap-2 sm:gap-3'
+				)}
 			>
 				<span aria-hidden="true" class={ICON_TILE}>
 					<Webhook size={ICON.md} />
 				</span>
-				<span class="flex min-w-0 flex-col gap-0.5">
+				<span class="flex min-w-0 flex-col gap-1.5 sm:gap-0.5">
 					<span class="{HEADING} break-words">{named || subscription.url}</span>
 					{#if named}<span class="{MICRO} break-words">{subscription.url}</span>{/if}
 				</span>
@@ -80,14 +82,17 @@
 		</h3>
 
 		<div class="col-span-2 row-start-2 flex items-center gap-1.5 sm:col-span-1 sm:row-start-auto">
-			<IconButton
-				icon={Trash2}
-				label="Delete subscription"
-				danger
+			<Button
+				variant="outline"
+				size="sm"
+				aria-label="Delete subscription"
 				onclick={ondelete}
-				class="border border-border text-foreground"
-			/>
-			<Button variant="outline" size="sm" onclick={onedit} class="max-sm:flex-1">
+				class="hover:text-danger"
+			>
+				<Trash2 size={ICON.xs} aria-hidden="true" />
+			</Button>
+			<!-- Collapsed, Edit keeps to its label and Deliveries takes the rest of the line. -->
+			<Button variant="outline" size="sm" onclick={onedit} class={cn(open && 'max-sm:flex-1')}>
 				<Pencil size={ICON.xs} aria-hidden="true" />
 				Edit
 			</Button>

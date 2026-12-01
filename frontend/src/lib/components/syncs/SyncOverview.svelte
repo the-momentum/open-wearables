@@ -6,7 +6,7 @@
 	import type { Snippet } from 'svelte';
 	import { ICON } from '$lib/components/ui/icon';
 	import { LIST_FRAME } from '$lib/components/ui/table';
-	import { TONE, TONE_COLOUR } from '$lib/components/ui/tone';
+	import { TONE, TONE_FILL } from '$lib/components/ui/tone';
 	import { MICRO } from '$lib/components/ui/typography';
 	import type { overview } from '$lib/syncs/runs';
 	import { DASH, formatNumber, formatPercent } from '$lib/utils/format';
@@ -32,8 +32,8 @@
 	<dl class="grid lg:grid-cols-4">
 		{#each tiles as tile (tile.label)}
 			<div
-				class="grid grid-cols-[1fr_auto] items-center gap-2 border-border p-4 not-last:border-b
-					lg:grid-cols-1 lg:p-5 lg:not-last:border-r lg:not-last:border-b-0"
+				class="flex flex-col gap-2 border-border p-4 not-last:border-b
+					lg:p-5 lg:not-last:border-r lg:not-last:border-b-0"
 			>
 				<dt class="flex items-center gap-1.5 text-sm text-secondary-foreground">
 					<span
@@ -44,16 +44,14 @@
 					</span>
 					{tile.label}
 				</dt>
-				<dd class="text-2xl font-medium text-foreground tabular-nums lg:text-3xl">
+				<dd class="text-3xl font-medium text-foreground tabular-nums">
 					{formatNumber(tile.value)}
 				</dd>
-				<dd class="col-span-2 flex items-center gap-2 lg:col-span-1">
+				<dd class="flex items-center gap-2">
 					<span aria-hidden="true" class="h-1 flex-1 overflow-hidden rounded-full bg-surface-muted">
 						<span
-							class="block h-full rounded-full"
-							style="width: {counts.total
-								? (tile.value / counts.total) * 100
-								: 0}%; background: {TONE_COLOUR[tile.tone]}"
+							class="block h-full rounded-full {TONE_FILL[tile.tone]}"
+							style:width="{counts.total ? (tile.value / counts.total) * 100 : 0}%"
 						></span>
 					</span>
 					<span class="{MICRO} tabular-nums">

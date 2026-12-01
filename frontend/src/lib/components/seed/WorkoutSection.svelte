@@ -63,6 +63,7 @@
 				]}
 				selected={scope}
 				onselect={pickScope}
+				size="sm"
 			/>
 		</div>
 		{#if workouts.types !== null}

@@ -20,6 +20,6 @@
 	description="Credentials, providers and the people who can sign in here."
 />
 
-<TabStrip label="Settings sections" {tabs} {active} />
+<TabStrip label="Settings sections" {tabs} {active} spaced />
 
 <PendingOutlet within={resolve('/settings')}>{@render children()}</PendingOutlet>

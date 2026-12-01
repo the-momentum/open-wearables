@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ExpandChevron from '$lib/components/ui/ExpandChevron.svelte';
 	import { ICON, ICON_TILE } from '$lib/components/ui/icon';
+	import { cn } from '$lib/utils/cn';
 	import type { Component, Snippet } from 'svelte';
 	import { togglesCard } from './accordion';
 
@@ -52,7 +53,8 @@
 		<!-- A heading wrapping the toggle is the accordion pattern: the card keeps a
 		     place in the document outline, and only the header toggles, so the metrics
 		     below stay selectable text rather than sitting inside a button. -->
-		<div class="group flex items-start gap-2 sm:items-center">
+		<!-- A control is spaced like the heading's own parts; a lone chevron sits closer to the aside. -->
+		<div class={cn('group flex items-start sm:items-center', control ? 'gap-3' : 'gap-2')}>
 			<h3 class="min-w-0 flex-1">
 				<button
 					type="button"
@@ -73,7 +75,8 @@
 					</span>
 
 					{#if aside}
-						<span class="flex shrink-0 items-center gap-1.5">{@render aside()}</span>
+						<!-- The chevron's height, so a mark centres on it where the header tops-aligns. -->
+						<span class="flex min-h-9 shrink-0 items-center gap-1.5">{@render aside()}</span>
 					{/if}
 				</button>
 			</h3>

@@ -17,13 +17,16 @@
 	let {
 		label,
 		tabs,
-		active
+		active,
+		spaced = false
 	}: {
 		/** Names the strip for assistive tech. */
 		label: string;
 		tabs: Tab[];
 		/** The href of the tab the reader is on. */
 		active: string;
+		/** Puts a small gap between the tabs, as the settings strip has. */
+		spaced?: boolean;
 	} = $props();
 
 	let scroller = $state<HTMLDivElement>();
@@ -47,7 +50,7 @@
 <div class="-mx-4 sm:mx-0">
 	<ScrollFade bind:scroller class="snap-x border-b border-border px-4 sm:px-0">
 		<nav aria-label={label}>
-			<ul class="flex">
+			<ul class={cn('flex', spaced && 'gap-1')}>
 				{#each tabs as tab (tab.href)}
 					{@const current = tab.href === shown}
 					<li>

@@ -33,7 +33,7 @@
 		{#each Object.entries(totals) as [provider, count] (provider)}
 			<li>
 				<ChartRow label={labelFor(provider)} value={formatShare(count, capabilities)} stack>
-					<BarTrack fraction={capabilities ? count / capabilities : 0} shade="bg-primary-soft" />
+					<BarTrack fraction={capabilities ? count / capabilities : 0} />
 				</ChartRow>
 			</li>
 		{/each}

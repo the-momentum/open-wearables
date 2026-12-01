@@ -38,7 +38,7 @@
 			bind:value={value[0]}
 			class={BOX}
 		/>
-		<span aria-hidden="true" class="text-muted-foreground">–</span>
+		<span aria-hidden="true" class="text-sm text-muted-foreground">–</span>
 		<input
 			type="number"
 			inputmode="numeric"

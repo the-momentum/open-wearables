@@ -20,12 +20,17 @@
 		/** A phone lays the actions on a line of their own, under the small print. */
 		below?: boolean;
 	} = $props();
+
+	// Without a lead or a line of their own, the actions sit beside both lines at every width.
+	const beside = $derived(!lead && !below);
 </script>
 
-<!-- A grid, so a long name truncates rather than pushing the actions off. -->
+<!-- A grid, so a long name truncates rather than pushing the actions off. A lead makes
+     the first line as tall as its tile, so the small print sits further below it. -->
 <div
 	class={cn(
-		'grid items-center gap-x-3 gap-y-2 py-3 sm:gap-y-0.5',
+		'grid items-center gap-x-3 py-3',
+		lead ? 'gap-y-2 sm:gap-y-0.5' : 'gap-y-1',
 		lead ? 'grid-cols-[auto_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto]'
 	)}
 >
@@ -40,8 +45,8 @@
 	<div
 		class={cn(
 			'flex items-center justify-end gap-1.5',
-			meta && 'sm:row-span-2',
-			below && 'max-sm:col-span-full max-sm:row-start-3 max-sm:justify-start'
+			meta && (beside ? 'row-span-2' : 'sm:row-span-2'),
+			below && 'max-sm:col-span-full max-sm:row-start-3 max-sm:mt-2 max-sm:justify-start'
 		)}
 	>
 		{@render actions()}
@@ -50,7 +55,9 @@
 	{#if meta}
 		<div
 			class={cn(
-				'col-span-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:col-span-1',
+				'flex flex-wrap items-center gap-y-1',
+				!beside && 'col-span-2 sm:col-span-1',
+				lead ? 'gap-x-2.5' : 'gap-x-2',
 				lead && 'col-start-2',
 				MICRO
 			)}

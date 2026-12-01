@@ -6,8 +6,15 @@
 	let {
 		provider,
 		label,
-		size = 'md'
-	}: { provider: string; label: string; size?: 'sm' | 'md' | 'tile' | 'lg' } = $props();
+		size = 'md',
+		class: className
+	}: {
+		provider: string;
+		label: string;
+		size?: 'sm' | 'md' | 'tile' | 'lg';
+		/** Geometry over the size's own, for a mark standing in for a logo tile. */
+		class?: string;
+	} = $props();
 
 	const SIZE = {
 		sm: 'size-6 text-xs',
@@ -29,7 +36,8 @@
 	class={cn(
 		'grid shrink-0 place-items-center rounded-lg font-medium',
 		SIZE[size],
-		own ? 'bg-inverted p-1 text-inverted-foreground [&>svg]:size-full' : avatarTone(provider)
+		own ? 'bg-inverted p-1 text-inverted-foreground [&>svg]:size-full' : avatarTone(provider),
+		className
 	)}
 >
 	{#if own}

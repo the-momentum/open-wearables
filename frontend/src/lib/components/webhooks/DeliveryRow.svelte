@@ -39,7 +39,8 @@
 
 	<span
 		class={cn(
-			'flex shrink-0 items-center gap-3 whitespace-nowrap tabular-nums',
+			'flex shrink-0 items-center whitespace-nowrap tabular-nums',
+			stacked ? 'gap-3' : 'gap-2',
 			MICRO,
 			stacked && 'max-sm:basis-full'
 		)}
@@ -97,5 +98,5 @@
 		</div>
 	{/if}
 {:else}
-	<div class="flex flex-wrap items-center gap-x-2 gap-y-1">{@render summary(true)}</div>
+	<div class="flex flex-wrap items-center gap-2">{@render summary(true)}</div>
 {/if}

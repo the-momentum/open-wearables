@@ -10,7 +10,13 @@
 	let { meals = $bindable() }: { meals: Draft['meals'] } = $props();
 </script>
 
-<SectionCard icon={Utensils} title="Meals" summary={mealSummary(meals)} bind:on={meals.on}>
+<SectionCard
+	icon={Utensils}
+	title="Meals"
+	summary={mealSummary(meals)}
+	bind:on={meals.on}
+	gap="gap-3"
+>
 	<div class="flex flex-wrap gap-x-8 gap-y-4">
 		<NumberField
 			label="Per user"

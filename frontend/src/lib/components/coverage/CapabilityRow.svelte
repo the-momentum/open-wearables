@@ -20,7 +20,7 @@
 <!-- The supporters are named on the row rather than being dots under fourteen
      columns, which have to scroll sideways on a phone. -->
 <div
-	class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border py-3
+	class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 border-b border-border py-3
 		last:border-b-0 sm:flex"
 >
 	<span class="flex min-w-0 items-baseline gap-2 sm:w-75 sm:shrink-0">

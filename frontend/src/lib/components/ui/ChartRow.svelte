@@ -32,7 +32,7 @@
 >
 	<span
 		class={cn(
-			'w-20 shrink-0 truncate text-xs text-secondary-foreground sm:w-32',
+			'w-20 shrink-0 truncate text-xs text-foreground sm:w-32',
 			stack && 'max-sm:w-auto',
 			shift
 		)}
@@ -47,7 +47,7 @@
 
 	<span
 		class={cn(
-			'w-14 shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:w-20',
+			'w-16 shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums',
 			stack && 'max-sm:w-auto',
 			shift
 		)}

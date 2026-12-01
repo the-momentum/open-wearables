@@ -24,3 +24,11 @@ export const TONE_COLOUR: Record<Tone, string> = {
 	neutral: 'var(--color-muted-foreground)',
 	muted: 'var(--color-muted-foreground)'
 };
+
+/** A status as a meter's fill: paler than the ink, so a long bar does not shout. */
+export const TONE_FILL: Record<Exclude<Tone, 'neutral' | 'muted'>, string> = {
+	primary: 'bg-primary-soft',
+	success: 'bg-success-soft',
+	warning: 'bg-warning-soft',
+	danger: 'bg-danger-soft'
+};

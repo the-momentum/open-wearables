@@ -36,7 +36,7 @@
 </script>
 
 {#snippet exactly(figure: Figure)}
-	<span class="font-mono uppercase">{figure.exact} {figure.label}</span>
+	<span class="font-mono leading-tagline uppercase">{figure.exact} {figure.label}</span>
 {/snippet}
 
 <!-- A surface band round the card from `sm` up; on a phone the page is the band. -->
@@ -81,18 +81,15 @@
 			</div>
 		</div>
 
-		<dl
-			class={cn(
-				'flex flex-1 border-t border-border-subtle pt-3 sm:pt-4',
-				single ? 'items-center' : 'justify-between gap-4'
-			)}
-		>
+		<dl class={cn('flex flex-1', single ? 'items-center' : 'justify-between gap-3.5 sm:gap-4')}>
 			<!-- The term comes first, as a description list needs; the figure is drawn first. -->
 			{#each parts as part, index (part.label)}
 				<div
 					class={cn(
 						'flex min-w-0',
-						single ? 'flex-row-reverse items-center justify-end gap-1.5' : 'flex-col-reverse'
+						single
+							? 'flex-row-reverse items-center justify-end gap-1.5'
+							: 'flex-col-reverse gap-1.5 sm:gap-0'
 					)}
 				>
 					<dt class="{MICRO} truncate">{part.label}</dt>

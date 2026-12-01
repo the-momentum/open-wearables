@@ -55,6 +55,7 @@
 	{#if chosen.length === 0}
 		<NumberField
 			label="Connections per user"
+			wide
 			bind:value={connections}
 			min={LIMITS.connections[0]}
 			max={LIMITS.connections[1]}

@@ -43,6 +43,7 @@
 	icon={KeyRound}
 	title="API keys"
 	stack
+	bodyClass="max-sm:py-2"
 	description="Authenticate API requests and embed widgets. The full key is shown only once, when it is created or rotated."
 >
 	{#snippet action()}

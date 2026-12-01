@@ -83,6 +83,10 @@
 	/* red-600, the design's Destructive hover. */
 	--ow-danger-hover: light-dark(#c9463b, #f07a72);
 	--ow-danger-foreground: light-dark(#ffffff, #000000);
+	/* The paler fills of a status meter, beside primary-soft. */
+	--ow-success-soft: light-dark(#6ca578, var(--ow-success));
+	--ow-warning-soft: light-dark(#dc9c5d, var(--ow-warning));
+	--ow-danger-soft: light-dark(#d85c61, var(--ow-danger));
 
 	/* Initials avatars: identity, not meaning. Letters on a 15% tint of their own
 	   colour, darkened where needed to pass AA. Dark has one neutral avatar (AVATAR_TONE). */
@@ -138,6 +142,9 @@
 	--color-danger: var(--ow-danger);
 	--color-danger-hover: var(--ow-danger-hover);
 	--color-danger-foreground: var(--ow-danger-foreground);
+	--color-success-soft: var(--ow-success-soft);
+	--color-warning-soft: var(--ow-warning-soft);
+	--color-danger-soft: var(--ow-danger-soft);
 
 	--color-avatar-blue: var(--ow-avatar-blue);
 	--color-avatar-teal: var(--ow-avatar-teal);
@@ -175,14 +182,17 @@
 	/* radius/md is Tailwind's own md (6px); radius/lg and radius/xl are these. */
 	--radius-lg: var(--ow-radius);
 	--radius-xl: calc(var(--ow-radius) + 0.25rem);
+	/* 8px, between the two: the small selector chip and the tooltip bubble. */
+	--radius-chip: 0.5rem;
 
 	/* Elevation/S lifts a panel off the page, Elevation/XS a provider's logo tile.
 	   Dark has nothing to lift: page and panel are both black there. */
 	--shadow-elevation-s: 0 1px 2px #00000005, 0 4px 12px -2px #00000008;
 	--shadow-elevation-xs: 0 1px 3px #0a1a3b0f;
-	/* The phone's header over scrolling content, and a dialog over the page. */
+	/* The phone's header over scrolling content, a dialog over the page, and a tooltip. */
 	--shadow-header: 0 4px 12px #0a1a3b0f;
 	--shadow-dialog: 0 16px 40px #0000001f;
+	--shadow-tooltip: 0 4px 12px #0000001f;
 
 	/* 200ms ease for colour, outline and hover, the design's first step. */
 	--default-transition-duration: 200ms;

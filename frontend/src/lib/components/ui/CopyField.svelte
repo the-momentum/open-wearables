@@ -17,7 +17,7 @@
 			{value}
 			class={cn(
 				'min-h-11 min-w-0 flex-1 rounded-lg bg-surface-muted px-4 text-sm',
-				mono && 'text-center font-mono tracking-widest'
+				mono && 'text-center font-mono tracking-[0.2em]'
 			)}
 		/>
 		<CopyButton {value} {label} place="field" />

@@ -56,8 +56,8 @@
 			aria-controls={panelId}
 			class="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left"
 		>
-			<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-				<span class="text-sm text-foreground">{label}</span>
+			<span class="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-x-2">
+				<span class="text-sm font-medium text-foreground">{label}</span>
 				<RunStatus {run} />
 				<SourceGlyph source={run.source} />
 			</span>
@@ -71,7 +71,7 @@
 					<span class="line-clamp-2 break-words {MICRO}" title={run.message}>{run.message}</span>
 				{/if}
 				{#if saved}
-					<SavedCounts inserted={saved.inserted} updated={saved.updated} />
+					<SavedCounts inserted={saved.inserted} updated={saved.updated} plain />
 				{/if}
 			</span>
 			{#if running && run.progress !== null}

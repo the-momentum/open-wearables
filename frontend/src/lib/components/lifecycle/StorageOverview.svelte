@@ -82,7 +82,7 @@
 						aria-hidden="true"
 						class={cn(
 							ICON_TILE,
-							'col-start-1 row-start-1 text-foreground',
+							'col-start-1 row-start-1',
 							figure.details ? 'row-span-3' : 'row-span-2'
 						)}
 					>

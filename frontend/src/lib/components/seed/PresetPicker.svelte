@@ -41,7 +41,7 @@
 						{preset.label}
 					</span>
 					<span class={MICRO}>{preset.description}</span>
-					<span class="mt-auto pt-1 text-xs text-muted-foreground/80 tabular-nums">
+					<span class="mt-auto text-xs text-muted-foreground/80 tabular-nums">
 						{countsOf(preset.profile).join(', ')}
 					</span>
 				</button>

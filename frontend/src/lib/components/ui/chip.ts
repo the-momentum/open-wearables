@@ -19,20 +19,25 @@ export function chipClass(selected: boolean): string {
 	);
 }
 
-/** For picking many from a long list - event types, workout types, series. */
-export const tagClass = (selected: boolean): string =>
-	cn(
-		CHIP,
-		'inline-flex min-h-7 gap-1.5 rounded-md px-2.5 py-1 text-left text-xs',
-		selected ? CHIP_ON : CHIP_OFF
-	);
+const TAG = {
+	xs: 'min-h-6.5 rounded-md px-2 py-0.5',
+	sm: 'min-h-7 rounded-chip px-2.5 py-1'
+} as const;
+
+/**
+ * For picking many from a long list - event types, workout types, series. `sm`
+ * is the design's small selector chip; `xs` the tighter box an event name takes.
+ */
+export const tagClass = (selected: boolean, size: keyof typeof TAG = 'xs'): string =>
+	cn(CHIP, 'inline-flex gap-1.5 text-left text-xs', TAG[size], selected ? CHIP_ON : CHIP_OFF);
 
 /** The bed a segmented choice sits in; its padding and gap are the caller's. */
 export const SEGMENTS = 'inline-flex items-center rounded-lg border border-border bg-surface';
 
-/** One option of a segmented choice, the chosen one lifted. */
-export const segmentClass = (active: boolean): string =>
+/** One option of a segmented choice, the chosen one lifted; `sm` for one inside a form section. */
+export const segmentClass = (active: boolean, size: 'sm' | 'md' = 'md'): string =>
 	cn(
-		'inline-flex h-7.5 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors',
+		'inline-flex items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors',
+		size === 'sm' ? 'h-6.5' : 'h-7.5',
 		active ? 'bg-surface-hover text-foreground' : 'text-muted-foreground hover:text-foreground'
 	);

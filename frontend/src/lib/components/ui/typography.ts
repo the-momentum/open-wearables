@@ -31,9 +31,9 @@ export const TITLE = 'text-lg font-medium text-foreground';
 /** The headline figure of a stat card: the design's h3. */
 export const STAT = 'text-4xl font-medium text-foreground tabular-nums';
 
-/** A tooltip bubble: a hint's, and a chart's reading under the pointer. */
+/** A tooltip bubble: a hint's, and a chart's reading under the pointer. Sentences stay in sans; an exact figure sets itself in the tagline. */
 export const TOOLTIP =
-	'rounded-lg bg-inverted px-2.5 py-1.5 text-xs text-inverted-foreground shadow-md';
+	'rounded-chip bg-inverted px-2.5 py-1.5 text-xs text-inverted-foreground shadow-tooltip';
 
 /** A one-line explanation standing in for content that is not there. */
 export const NOTE = 'py-6 text-center text-sm text-muted-foreground';
@@ -43,4 +43,4 @@ export const STEP =
 	'grid size-10 place-items-center rounded-lg border border-border text-foreground transition-colors hover:bg-surface-muted';
 
 export const STEP_SPENT =
-	'grid size-10 place-items-center rounded-lg border border-border text-muted-foreground';
+	'grid size-10 place-items-center rounded-lg border border-border text-foreground/40';

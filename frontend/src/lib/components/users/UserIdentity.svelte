@@ -36,7 +36,10 @@
 				<span class="text-muted-foreground/70 italic">Unnamed</span>
 			{/if}
 		</a>
-		<span class="block truncate text-xs text-muted-foreground">
+		<!-- The email is what a users list is about, so it reads at body size. -->
+		<span
+			class="block truncate text-muted-foreground {secondary === undefined ? 'text-sm' : 'text-xs'}"
+		>
 			{secondary ?? user.email ?? DASH}
 		</span>
 	</div>

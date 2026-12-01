@@ -7,11 +7,10 @@
 	import Card from '$lib/components/ui/Card.svelte';
 	import EmptyState from '$lib/components/ui/EmptyState.svelte';
 	import Pagination from '$lib/components/ui/Pagination.svelte';
-	import { LIST_FRAME, LIST_ROW } from '$lib/components/ui/table';
+	import { LIST_FRAME } from '$lib/components/ui/table';
 	import PageHeader from '$lib/components/layout/PageHeader.svelte';
 	import DeliveryFilters from '$lib/components/webhooks/DeliveryFilters.svelte';
 	import DeliveryRow from '$lib/components/webhooks/DeliveryRow.svelte';
-	import { cn } from '$lib/utils/cn';
 	import { grouped } from '$lib/utils/collect';
 	import { formatLocalDate, localDayKey } from '$lib/utils/format';
 	import { cursorHrefs } from '$lib/lists/cursor';
@@ -57,10 +56,9 @@
 	{#each days as group (group.key)}
 		<section class="flex flex-col gap-2">
 			<Caption>{formatLocalDate(`${group.key}T00:00:00Z`, null)}</Caption>
-			<ul class="overflow-hidden {LIST_FRAME}">
+			<ul class="flex flex-col gap-2">
 				{#each group.items as delivery (delivery.id)}
-					<!-- Lit on its summary only: the open panel below it is not a target. -->
-					<li class={cn(LIST_ROW, 'hover:bg-transparent')}>
+					<li class="overflow-hidden {LIST_FRAME}">
 						<DeliveryRow {delivery} expandable />
 					</li>
 				{/each}

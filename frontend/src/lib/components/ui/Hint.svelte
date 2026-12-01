@@ -162,8 +162,7 @@
 		onpointerenter={enter}
 		onpointerleave={leave}
 		class={cn(
-			`fixed inset-auto m-0 w-max max-w-60 overflow-visible border-0
-			font-sans font-normal tracking-normal normal-case`,
+			'fixed inset-auto m-0 w-max max-w-60 overflow-visible border-0 font-sans font-normal tracking-normal normal-case',
 			TOOLTIP
 		)}
 	>

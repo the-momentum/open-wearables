@@ -35,6 +35,7 @@
 	icon={Smartphone}
 	title="SDK applications"
 	stack
+	bodyClass="max-sm:py-2"
 	description="Credentials for mobile apps that push health data through the SDK. Keep the app secret on your own backend."
 >
 	{#snippet action()}

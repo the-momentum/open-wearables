@@ -44,7 +44,7 @@
 			{@render column('last_synced_at', 'Last sync', 'w-36')}
 			{@render column('created_at', 'Created', 'w-34')}
 			<th scope="col" class="{TABLE_HEADER} w-36">ID</th>
-			<th scope="col" class="{TABLE_HEADER} w-36 text-right">Actions</th>
+			<th scope="col" class="{TABLE_HEADER} w-42 text-right">Actions</th>
 		</tr>
 	</thead>
 	<tbody>
