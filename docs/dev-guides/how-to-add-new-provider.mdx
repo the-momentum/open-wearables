@@ -248,8 +248,8 @@ Create `backend/app/services/providers/suunto/oauth.py`:
 ```python
 import httpx
 from app.config import settings
-from app.schemas import (
-    AuthenticationMethod,
+from app.schemas.auth import AuthenticationMethod
+from app.schemas.model_crud.credentials import (
     OAuthTokenResponse,
     ProviderCredentials,
     ProviderEndpoints,
@@ -347,7 +347,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from app.database import DbSession
-from app.schemas import EventRecordCreate, EventRecordDetailCreate, EventRecordMetrics
+from app.schemas.model_crud.activities import EventRecordCreate, EventRecordDetailCreate, EventRecordMetrics
 from app.services.providers.templates.base_workouts import BaseWorkoutsTemplate
 
 
@@ -555,7 +555,7 @@ Create `backend/app/constants/workout_types/suunto.py`:
 
 ```python
 """Suunto activity type to OpenWearables unified workout type mapping."""
-from app.schemas.workout_types import WorkoutType
+from app.schemas.enums import WorkoutType
 
 SUUNTO_WORKOUT_TYPE_MAPPINGS: list[tuple[int, str, WorkoutType]] = [
     (0, "Walking", WorkoutType.WALKING),
@@ -625,7 +625,7 @@ class ProviderFactory:
 
 Update the `ProviderName` enum to include your new provider.
 
-Edit `backend/app/schemas/oauth.py`:
+Edit `backend/app/schemas/enums/provider.py`:
 
 ```python
 from enum import Enum
@@ -824,6 +824,7 @@ class SuuntoWebhookHandler(BaseWebhookHandler):
 If your provider does not sign its requests, or signs them with a key you cannot get, authenticate them with a random secret in the callback path, as Strava does:
 - in the handler, set `requires_callback_token = True`; the token is derived from `SECRET_KEY` per provider
 - in the webhook service, register `callback_url("<provider>")` from `app/utils/webhook_callback.py`, and pass every callback URL you log or return through `redact_callback_url`
+- if the provider has no API to register the callback URL and the operator pastes it into a portal by hand, give them a script that prints it, as `backend/scripts/garmin_webhook_url.py` does for Garmin
 - a provider already registered without a token needs a one-off re-registration on upgrade, as `backend/scripts/data_migrations/register_strava_token_callback.py` does for Strava
 
 The unified router serves `/providers/{provider}/webhooks/{callback_token}`, and `BaseWebhookHandler.authenticate_callback` rejects every POST, GET and HEAD whose token is missing or wrong with `401`.

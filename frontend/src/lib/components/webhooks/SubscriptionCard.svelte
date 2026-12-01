@@ -17,6 +17,7 @@
 	import type { EventType, Subscription } from '$lib/webhooks/types';
 	import EventList from './EventList.svelte';
 	import RecentDeliveries from './RecentDeliveries.svelte';
+	import SigningSecret from './SigningSecret.svelte';
 	import SubscriptionEvents from './SubscriptionEvents.svelte';
 	import TestEvent from './TestEvent.svelte';
 
@@ -134,6 +135,8 @@
 				<EventList {groups} />
 				<TestEvent {subscription} {types} message={testMessage} />
 			</div>
+			<hr class="border-border" />
+			<SigningSecret id={subscription.id} />
 			<hr class="border-border" />
 			<div class="flex flex-col gap-2">
 				<span class={MICRO}>Recent deliveries</span>

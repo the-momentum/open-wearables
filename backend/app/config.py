@@ -100,6 +100,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
     developer_refresh_token_expire_days: int = 30
     token_lifetime: int = 3600
+    login_max_failed_attempts: int = 10
+    login_lockout_seconds: int = 900
 
     # VALIDATION SETTINGS
     min_password_length: int = 8
@@ -204,6 +206,8 @@ class Settings(BaseSettings):
     garmin_client_secret: SecretStr | None = None
     garmin_redirect_uri: str | None = None  # Deprecated: use API_BASE_URL
     garmin_default_scope: str = ""  # Scope is managed at app creation in Garmin Developer Portal
+    # TODO: default to False in a later release, then drop: tokenless webhook URLs stay open until then.
+    garmin_accept_webhooks_without_token: bool = True
 
     # POLAR OAUTH SETTINGS
     polar_client_id: str | None = None
