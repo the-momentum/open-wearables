@@ -290,7 +290,15 @@ SERIES_TYPE_DEFINITIONS: list[tuple[int, SeriesType, str]] = [
     (51, SeriesType.skin_temperature_trend_deviation, "celsius"),
     (52, SeriesType.bone_mass, "kg"),
     (53, SeriesType.body_water_mass, "kg"),
+    (47, SeriesType.waist_circumference, "cm"),
+    (48, SeriesType.body_fat_mass, "kg"),
+    (49, SeriesType.skeletal_muscle_mass, "kg"),
+    (50, SeriesType.skin_temperature_deviation, "celsius"),
+    (51, SeriesType.skin_temperature_trend_deviation, "celsius"),
+    (52, SeriesType.bone_mass, "kg"),
+    (53, SeriesType.body_water_mass, "kg"),
     (54, SeriesType.body_water_percentage, "percent"),
+    (55, SeriesType.hip_circumference, "cm"),
     # -------------------------------------------------------------------------
     # BIOMETRICS - Fitness Metrics (IDs 60-79)
     # -------------------------------------------------------------------------
