@@ -117,11 +117,9 @@ test('issues a mobile invitation code and shows what to type into the app', asyn
 	await page.getByRole('button', { name: 'Mobile app' }).click();
 
 	const dialog = page.getByRole('dialog', { name: 'Connect mobile app' });
-	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveValue('ABCD-1234');
+	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveValue('ABCD-2345');
 	// The address a phone dials, not the one the SvelteKit server uses.
-	await expect(dialog.getByRole('textbox', { name: 'API URL' })).toHaveValue(
-		'http://localhost:8787'
-	);
+	await expect(dialog.getByRole('textbox', { name: 'Server' })).toHaveValue('localhost:8787');
 });
 
 test('keeps backfill history and live activity apart', async ({ page }) => {
