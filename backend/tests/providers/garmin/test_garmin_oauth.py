@@ -242,6 +242,101 @@ class TestGarminOAuth:
         assert connection.status == ConnectionStatus.ACTIVE
         assert connection.scope is None
 
+    def test_reconnect_clears_stale_oauth_scope_when_permissions_fetch_fails(
+        self, respx_mock: respx.MockRouter, garmin_oauth: GarminOAuth, db: Session
+    ) -> None:
+        """Reconnecting an affected Garmin connection clears stale OAuth token scopes when permissions fetch fails."""
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="garmin",
+            provider_user_id="garmin_user_stale",
+            status=ConnectionStatus.REVOKED,
+            scope="PARTNER_READ CONNECT_READ",
+        )
+        respx_mock.get(USER_ID_URL).respond(200, json={"userId": "garmin_user_stale"})
+        respx_mock.get(PERMISSIONS_URL).respond(403)
+        token_response = OAuthTokenResponse(
+            access_token="new_access_token",
+            token_type="Bearer",
+            expires_in=3600,
+            refresh_token="new_refresh_token",
+            scope="PARTNER_WRITE PARTNER_READ CONNECT_READ CONNECT_WRITE",
+        )
+        oauth_state = OAuthState(user_id=user.id, provider="garmin")
+
+        user_info = garmin_oauth._get_provider_user_info(token_response, str(user.id))
+        garmin_oauth._save_connection(db, user.id, token_response, user_info, oauth_state)
+
+        connection = garmin_oauth.connection_repo.get_by_user_and_provider(db, user.id, "garmin")
+        assert connection is not None
+        assert connection.status == ConnectionStatus.ACTIVE
+        assert connection.scope is None
+
+    def test_reconnect_preserves_garmin_permissions_when_permissions_fetch_fails(
+        self, respx_mock: respx.MockRouter, garmin_oauth: GarminOAuth, db: Session
+    ) -> None:
+        """Reconnecting when /user/permissions fails preserves genuine Garmin permissions already stored."""
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="garmin",
+            provider_user_id="garmin_user_valid_perms",
+            status=ConnectionStatus.ACTIVE,
+            scope="ACTIVITY_EXPORT HEALTH_EXPORT",
+        )
+        respx_mock.get(USER_ID_URL).respond(200, json={"userId": "garmin_user_valid_perms"})
+        respx_mock.get(PERMISSIONS_URL).respond(500)
+        token_response = OAuthTokenResponse(
+            access_token="new_access_token",
+            token_type="Bearer",
+            expires_in=3600,
+            refresh_token="new_refresh_token",
+            scope="PARTNER_WRITE PARTNER_READ CONNECT_READ CONNECT_WRITE",
+        )
+        oauth_state = OAuthState(user_id=user.id, provider="garmin")
+
+        user_info = garmin_oauth._get_provider_user_info(token_response, str(user.id))
+        garmin_oauth._save_connection(db, user.id, token_response, user_info, oauth_state)
+
+        connection = garmin_oauth.connection_repo.get_by_user_and_provider(db, user.id, "garmin")
+        assert connection is not None
+        assert connection.status == ConnectionStatus.ACTIVE
+        assert connection.scope == "ACTIVITY_EXPORT HEALTH_EXPORT"
+
+    def test_reconnect_replaces_stale_oauth_scope_when_permissions_fetch_succeeds(
+        self, respx_mock: respx.MockRouter, garmin_oauth: GarminOAuth, db: Session
+    ) -> None:
+        """Reconnecting with a working /user/permissions call replaces stale OAuth scopes with Garmin permissions."""
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="garmin",
+            provider_user_id="garmin_user_replace",
+            status=ConnectionStatus.REVOKED,
+            scope="PARTNER_READ CONNECT_READ",
+        )
+        respx_mock.get(USER_ID_URL).respond(200, json={"userId": "garmin_user_replace"})
+        respx_mock.get(PERMISSIONS_URL).respond(
+            200, json={"permissions": ["HISTORICAL_DATA_EXPORT", "ACTIVITY_EXPORT"]}
+        )
+        token_response = OAuthTokenResponse(
+            access_token="new_access_token",
+            token_type="Bearer",
+            expires_in=3600,
+            refresh_token="new_refresh_token",
+            scope="PARTNER_WRITE PARTNER_READ CONNECT_READ CONNECT_WRITE",
+        )
+        oauth_state = OAuthState(user_id=user.id, provider="garmin")
+
+        user_info = garmin_oauth._get_provider_user_info(token_response, str(user.id))
+        garmin_oauth._save_connection(db, user.id, token_response, user_info, oauth_state)
+
+        connection = garmin_oauth.connection_repo.get_by_user_and_provider(db, user.id, "garmin")
+        assert connection is not None
+        assert connection.status == ConnectionStatus.ACTIVE
+        assert connection.scope == "ACTIVITY_EXPORT HISTORICAL_DATA_EXPORT"
+
     def test_exchange_token_with_pkce(
         self, mocker: MockerFixture, respx_mock: respx.MockRouter, garmin_oauth: GarminOAuth
     ) -> None:

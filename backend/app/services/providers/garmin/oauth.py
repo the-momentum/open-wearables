@@ -15,6 +15,21 @@ from app.utils.structured_logging import get_logger
 
 logger = get_logger(__name__)
 
+GARMIN_PERMISSION_SUFFIXES: tuple[str, ...] = ("_EXPORT", "_IMPORT")
+
+
+def is_garmin_permission_scope(scope: str | None) -> bool:
+    """Return True if ``scope`` contains Garmin API permissions rather than OAuth token scopes.
+
+    Garmin's ``/user/permissions`` endpoint and ``userPermissionsChange`` webhooks use
+    ``*_EXPORT`` / ``*_IMPORT`` identifiers (e.g. ``ACTIVITY_EXPORT``, ``HEALTH_EXPORT``,
+    ``HISTORICAL_DATA_EXPORT``), whereas Garmin OAuth token responses return ``*_READ`` /
+    ``*_WRITE`` scopes (e.g. ``PARTNER_READ``, ``CONNECT_READ``).
+    """
+    if not scope:
+        return False
+    return any(token.endswith(GARMIN_PERMISSION_SUFFIXES) for token in scope.split())
+
 
 class GarminOAuth(BaseOAuthTemplate):
     """Garmin OAuth 2.0 with PKCE implementation."""
@@ -40,6 +55,9 @@ class GarminOAuth(BaseOAuthTemplate):
     # Garmin API permissions come from /user/permissions and userPermissionsChange webhooks,
     # not from OAuth token scopes (e.g. PARTNER_READ/CONNECT_READ).
     use_token_scope_fallback = False
+
+    def _is_valid_stored_scope(self, scope: str) -> bool:
+        return is_garmin_permission_scope(scope)
 
     def deregister_user(self, access_token: str, provider_user_id: str | None = None) -> None:
         """Call Garmin's user deregistration endpoint to remove the app association."""
