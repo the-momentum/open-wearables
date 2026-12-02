@@ -849,7 +849,6 @@ class TestDataEventSyncProvenance:
                     db,
                     [
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user.id,
                             source="garmin",
                             provider="garmin",

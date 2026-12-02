@@ -14,7 +14,7 @@ from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 from functools import partial
 from typing import Any, NoReturn
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from app.config import settings
 from app.constants.google_health_endpoints import (
@@ -543,7 +543,6 @@ class GoogleHealth247Data(Base247DataTemplate):
         window: int | None = None,
     ) -> TimeSeriesSampleCreate:
         return TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user_id,
             source=GOOGLE_HEALTH_API_SOURCE,
             provider=self.provider_name,

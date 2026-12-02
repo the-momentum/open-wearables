@@ -35,7 +35,6 @@ NOW = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
 
 def _sample(user_id: UUID, recorded_at: datetime, series_type: SeriesType) -> TimeSeriesSampleCreate:
     return TimeSeriesSampleCreate(
-        id=uuid4(),
         user_id=user_id,
         source="oura",
         provider="oura",

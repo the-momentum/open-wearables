@@ -12,7 +12,7 @@ Tests cover:
 import importlib
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from sqlalchemy.orm import Session
@@ -62,7 +62,6 @@ class TestTimeSeriesServiceBulkCreateSamples:
         now = datetime.now(timezone.utc)
         samples = [
             HeartRateSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 provider_name="apple",
                 device_model="device_1",
@@ -90,7 +89,6 @@ class TestTimeSeriesServiceBulkCreateSamples:
         now = datetime.now(timezone.utc)
         samples = [
             StepSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 provider_name="apple",
                 device_model="device_2",
@@ -118,7 +116,6 @@ class TestTimeSeriesServiceBulkCreateSamples:
         now = datetime.now(timezone.utc)
         samples = [
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 provider_name="apple",
                 device_model="device_3",
@@ -127,7 +124,6 @@ class TestTimeSeriesServiceBulkCreateSamples:
                 series_type=SeriesType.heart_rate,
             ),
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 provider_name="apple",
                 device_model="device_3",

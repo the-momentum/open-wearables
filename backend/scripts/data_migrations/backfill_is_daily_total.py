@@ -71,9 +71,9 @@ _RULE_PREDICATE = """
 RULE_COUNT_SQL = f"SELECT COUNT(*) FROM series_sample WHERE {_RULE_PREDICATE}"
 RULE_UPDATE_SQL = f"""
     WITH batch AS (
-        SELECT id FROM series_sample WHERE {_RULE_PREDICATE} LIMIT %(batch)s
+        SELECT ctid FROM series_sample WHERE {_RULE_PREDICATE} LIMIT %(batch)s
     )
-    UPDATE series_sample d SET is_daily_total = TRUE FROM batch WHERE d.id = batch.id
+    UPDATE series_sample d SET is_daily_total = TRUE FROM batch WHERE d.ctid = batch.ctid
 """
 
 # Suunto steps/energy daily total = the per-day max-value row. On the first/last
@@ -82,7 +82,7 @@ RULE_UPDATE_SQL = f"""
 _SUUNTO_DAILY_IDS = """
     WITH base AS (
         SELECT
-            id,
+            ctid,
             value,
             recorded_at::date AS d,
             SUM(value) OVER w AS day_total,
@@ -98,21 +98,21 @@ _SUUNTO_DAILY_IDS = """
             w AS (PARTITION BY data_source_id, series_type_definition_id, recorded_at::date),
             src AS (PARTITION BY data_source_id, series_type_definition_id)
     )
-    SELECT id FROM base
+    SELECT ctid FROM base
     WHERE rn = 1 AND ((d <> first_d AND d <> last_d) OR (value * 2 = day_total))
 """
 SUUNTO_COUNT_SQL = f"""
     SELECT COUNT(*) FROM series_sample
-    WHERE id IN ({_SUUNTO_DAILY_IDS}) AND is_daily_total IS NULL
+    WHERE ctid IN ({_SUUNTO_DAILY_IDS}) AND is_daily_total IS NULL
 """
 SUUNTO_UPDATE_SQL = f"""
     WITH daily AS ({_SUUNTO_DAILY_IDS}),
          batch AS (
-            SELECT id FROM series_sample
-            WHERE id IN (SELECT id FROM daily) AND is_daily_total IS NULL
+            SELECT ctid FROM series_sample
+            WHERE ctid IN (SELECT ctid FROM daily) AND is_daily_total IS NULL
             LIMIT %(batch)s
          )
-    UPDATE series_sample d SET is_daily_total = TRUE FROM batch WHERE d.id = batch.id
+    UPDATE series_sample d SET is_daily_total = TRUE FROM batch WHERE d.ctid = batch.ctid
 """
 
 

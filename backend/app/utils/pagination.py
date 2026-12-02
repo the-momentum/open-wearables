@@ -181,6 +181,26 @@ def process_paginated_results(
     )
 
 
+def encode_sample_cursor(
+    recorded_at: datetime, data_source_id: UUID, series_type_definition_id: int, direction: str = "next"
+) -> str:
+    """Cursor for raw samples, keyed on the sample's (time, source, type), which orders a user's samples."""
+    return _encode_cursor_fields(
+        [recorded_at.isoformat(), str(data_source_id), str(series_type_definition_id)], direction
+    )
+
+
+def decode_sample_cursor(cursor: str) -> tuple[datetime, UUID, int, str]:
+    """Decode a raw sample cursor to (recorded_at, data_source_id, series_type_definition_id, direction)."""
+    fields, direction = _decode_cursor_fields(cursor)
+    if len(fields) != 3:
+        raise InvalidCursorError(cursor=cursor)
+    try:
+        return parse_query_datetime(fields[0]), UUID(fields[1]), int(fields[2]), direction
+    except (ValueError, TypeError):
+        raise InvalidCursorError(cursor=cursor) from None
+
+
 def encode_bucket_cursor(bucket_start: datetime, direction: str = "next") -> str:
     """Cursor for aggregated reads, keyed on the bucket start.
 
