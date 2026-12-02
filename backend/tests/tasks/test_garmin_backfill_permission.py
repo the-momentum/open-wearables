@@ -10,11 +10,17 @@ from uuid import uuid4
 
 import pytest
 import redis
+import respx
 from pytest_mock import MockerFixture
 from sqlalchemy.orm import Session
 
 from app.integrations.celery.tasks.garmin.backfill_task import start_full_backfill
-from app.models import UserConnection
+from app.models import User, UserConnection
+from app.repositories.user_connection_repository import UserConnectionRepository
+from app.repositories.user_repository import UserRepository
+from app.schemas.model_crud.credentials import OAuthState, OAuthTokenResponse
+from app.services.providers.garmin.oauth import GarminOAuth
+from tests.factories import UserFactory
 
 MODULE = "app.integrations.celery.tasks.garmin.backfill_task"
 TRIGGER_MODULE = "app.integrations.celery.tasks.garmin.backfill_trigger"
@@ -90,5 +96,53 @@ class TestBackfillPermissionCheck:
             patch(f"{MODULE}.trigger_backfill_for_type", autospec=True),
         ):
             result = start_full_backfill(str(uuid4()))
+
+        assert result["status"] == "started"
+
+    @pytest.mark.usefixtures("_patch_redis")
+    def test_proceeds_after_oauth_save_when_permissions_fetch_fails(
+        self, respx_mock: respx.MockRouter, db: Session
+    ) -> None:
+        """A Garmin connection saved after a failed /user/permissions call keeps scope=None and starts backfill."""
+        user = UserFactory()
+        respx_mock.get("https://apis.garmin.com/partner-gateway/rest/user/id").respond(
+            200, json={"userId": "garmin_user_403"}
+        )
+        respx_mock.get("https://apis.garmin.com/partner-gateway/rest/user/permissions").respond(403)
+
+        garmin_oauth = GarminOAuth(
+            user_repo=UserRepository(User),
+            connection_repo=UserConnectionRepository(),
+            provider_name="garmin",
+            api_base_url="https://apis.garmin.com",
+        )
+        token_response = OAuthTokenResponse(
+            access_token="test_access_token",
+            token_type="Bearer",
+            expires_in=3600,
+            refresh_token="test_refresh_token",
+            scope="PARTNER_WRITE PARTNER_READ CONNECT_READ CONNECT_WRITE",
+        )
+        oauth_state = OAuthState(user_id=user.id, provider="garmin")
+
+        user_info = garmin_oauth._get_provider_user_info(token_response, str(user.id))
+        garmin_oauth._save_connection(db, user.id, token_response, user_info, oauth_state)
+
+        session_cm = MagicMock()
+        session_cm.__enter__.return_value = db
+        session_cm.__exit__.return_value = None
+
+        with (
+            patch(f"{MODULE}.SessionLocal", autospec=True, return_value=session_cm),
+            patch(f"{MODULE}.acquire_backfill_lock", autospec=True, return_value=True),
+            patch(f"{MODULE}.set_trace_id", autospec=True, return_value="trace-123"),
+            patch(f"{MODULE}.try_become_primary", autospec=True, return_value=(True, "shared-token", None)),
+            patch(f"{MODULE}.store_primary_token", autospec=True),
+            patch(f"{MODULE}.get_current_window", autospec=True, return_value=0),
+            patch(f"{MODULE}.init_window_state", autospec=True),
+            patch(f"{MODULE}.reset_type_status", autospec=True),
+            patch(f"{MODULE}.trigger_backfill_for_type", autospec=True),
+        ):
+            result = start_full_backfill(str(user.id))
 
         assert result["status"] == "started"

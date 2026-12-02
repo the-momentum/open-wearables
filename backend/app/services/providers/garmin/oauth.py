@@ -37,6 +37,9 @@ class GarminOAuth(BaseOAuthTemplate):
 
     use_pkce = True
     auth_method = AuthenticationMethod.BODY
+    # Garmin API permissions come from /user/permissions and userPermissionsChange webhooks,
+    # not from OAuth token scopes (e.g. PARTNER_READ/CONNECT_READ).
+    use_token_scope_fallback = False
 
     def deregister_user(self, access_token: str, provider_user_id: str | None = None) -> None:
         """Call Garmin's user deregistration endpoint to remove the app association."""
