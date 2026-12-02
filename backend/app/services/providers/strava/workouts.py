@@ -369,7 +369,6 @@ class StravaWorkouts(BaseWorkoutsTemplate):
                     continue
                 result.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source="strava",
                         device_model=device_model,

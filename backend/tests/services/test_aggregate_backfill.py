@@ -161,7 +161,10 @@ class TestBackfillSteps:
 
         aggregate_backfill_service.run(db, budget_seconds=60)
 
-        assert {s.id: s.window_seconds for s in db.query(SeriesSample)} == {epoch.id: 900, other.id: None}
+        assert {s.recorded_at: s.window_seconds for s in db.query(SeriesSample)} == {
+            epoch.recorded_at: 900,
+            other.recorded_at: None,
+        }
 
     def test_big_sources_go_a_batch_at_a_time(self, db: Session) -> None:
         """No statement covers a whole source: Suunto speeds and Garmin epochs go a batch at a time."""
@@ -719,12 +722,12 @@ class TestHistoryValuesMovedToTheBackup:
         at = datetime(2025, 6, 2, tzinfo=timezone.utc)
         _sample(db, source, SeriesType.heart_rate_variability_rmssd, at, "61", external_id="night-1")
         (sample,) = db.query(SeriesSample)
-        before = (sample.id, sample.external_id, sample.recorded_at, sample.zone_offset, sample.created_at)
+        before = (sample.external_id, sample.recorded_at, sample.zone_offset, sample.created_at)
 
         aggregate_backfill_service.run(db, budget_seconds=60)
 
         (moved,) = db.query(SeriesSampleBackup)
-        assert (moved.id, moved.external_id, moved.recorded_at, moved.zone_offset, moved.created_at) == before
+        assert (moved.external_id, moved.recorded_at, moved.zone_offset, moved.created_at) == before
         assert (moved.data_source_id, moved.value) == (source.id, Decimal("61"))
 
     def test_a_day_value_leaves_the_samples_and_our_day(self, db: Session) -> None:

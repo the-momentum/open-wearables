@@ -68,7 +68,6 @@ def _generate_time_series_samples(
 
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=source,
                     device_model=device_model,

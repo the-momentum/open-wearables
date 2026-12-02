@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import fitdecode
 
@@ -101,7 +101,6 @@ def parse_fit_file(
                     if (value := _extract(frame, mapping)) is not None:
                         result.samples.append(
                             TimeSeriesSampleCreate(
-                                id=uuid4(),
                                 user_id=user_id,
                                 data_source_id=data_source_id,
                                 source=source,

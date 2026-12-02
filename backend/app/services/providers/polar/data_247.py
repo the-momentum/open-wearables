@@ -257,7 +257,6 @@ class Polar247Data(Base247DataTemplate):
     ) -> list[TimeSeriesSampleCreate]:
         return [
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user_id,
                 provider=ProviderName.POLAR,
                 source=ProviderName.POLAR,
@@ -419,7 +418,6 @@ class Polar247Data(Base247DataTemplate):
                     continue
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -465,7 +463,6 @@ class Polar247Data(Base247DataTemplate):
             counts = dict(points)
         return [
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user_id,
                 provider=ProviderName.POLAR,
                 source=ProviderName.POLAR,
@@ -515,7 +512,6 @@ class Polar247Data(Base247DataTemplate):
             samples_dict = {s.sample_time: s.heart_rate for s in parsed.heart_rate_samples if s.sample_time}
             samples.extend(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     provider=ProviderName.POLAR,
                     source=ProviderName.POLAR,
@@ -642,7 +638,6 @@ class Polar247Data(Base247DataTemplate):
                 if sleep_start is not None and night_samples:
                     samples.extend(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             provider=ProviderName.POLAR,
                             source=ProviderName.POLAR,
@@ -656,7 +651,6 @@ class Polar247Data(Base247DataTemplate):
                 if value is not None:
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             provider=ProviderName.POLAR,
                             source=ProviderName.POLAR,
@@ -862,7 +856,6 @@ class Polar247Data(Base247DataTemplate):
             anchor = datetime.fromisoformat(parsed.start_time)
             samples.extend(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     provider=ProviderName.POLAR,
                     source=ProviderName.POLAR,
@@ -904,7 +897,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.sleep_time_skin_temperature_celsius is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -917,7 +909,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.deviation_from_baseline_celsius is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -957,7 +948,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.blood_oxygen_percent is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -969,7 +959,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.heart_rate_variability_ms is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -1008,7 +997,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.heart_rate_variability_ms is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -1020,7 +1008,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.average_heart_rate_bpm is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -1065,7 +1052,6 @@ class Polar247Data(Base247DataTemplate):
         )
         return [
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user_id,
                 provider=ProviderName.POLAR,
                 source=ProviderName.POLAR,

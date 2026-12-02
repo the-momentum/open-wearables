@@ -53,7 +53,7 @@ from app.services.priority_service import priority_service
 from app.services.services import AppService
 from app.utils.context import current_sync_payload
 from app.utils.exceptions import ReconcileWindowTooLargeError
-from app.utils.pagination import decode_date_cursor, encode_bucket_cursor, encode_cursor, encode_date_cursor
+from app.utils.pagination import decode_date_cursor, encode_bucket_cursor, encode_date_cursor, encode_sample_cursor
 from app.utils.structured_logging import get_logger
 
 logger = get_logger(__name__)
@@ -172,6 +172,10 @@ def _to_sample(
 _NO_START, _NO_END = date(1900, 1, 1), date(9000, 1, 1)
 # Day rows one page of periods may load, as the bucket path caps its rows.
 _PERIOD_ROWS_PER_PAGE = 5000
+
+
+def _sample_cursor(sample: SeriesSample, direction: str) -> str:
+    return encode_sample_cursor(sample.recorded_at, sample.data_source_id, sample.series_type_definition_id, direction)
 
 
 def _clamp(at: datetime | None, first: date, last: date) -> datetime | None:
@@ -737,24 +741,11 @@ class TimeSeriesService(
         previous_cursor = None
 
         if samples:
-            # Always generate next_cursor if has_more
             if has_more:
-                last_sample = samples[-1][0]
-                next_cursor = encode_cursor(last_sample.recorded_at, last_sample.id, "next")
-
-            # Generate previous_cursor only if:
-            # 1. We used a cursor to get here (not the first page)
-            # 2. There are more items before (for backward) OR we're doing forward navigation
-            if params.cursor:
-                # For backward navigation: only set previous_cursor if has_more
-                # For forward navigation: always set previous_cursor
-                if is_backward:
-                    if has_more:
-                        first_sample = samples[0][0]
-                        previous_cursor = encode_cursor(first_sample.recorded_at, first_sample.id, "prev")
-                else:
-                    first_sample = samples[0][0]
-                    previous_cursor = encode_cursor(first_sample.recorded_at, first_sample.id, "prev")
+                next_cursor = _sample_cursor(samples[-1][0], "next")
+            # A backward page has an earlier page only when more remain; a forward page after a cursor always has one.
+            if params.cursor and (has_more or not is_backward):
+                previous_cursor = _sample_cursor(samples[0][0], "prev")
 
         data = [
             _to_sample(

@@ -477,7 +477,6 @@ class Ultrahuman247Data(Base247DataTemplate):
                     recorded_at = datetime.fromisoformat(recorded_at_str.replace("Z", "+00:00"))
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             provider=self.provider_name,
                             recorded_at=recorded_at,
@@ -602,7 +601,6 @@ class Ultrahuman247Data(Base247DataTemplate):
             recorded_at = datetime.fromtimestamp(day_start, tz=timezone.utc)
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     provider=self.provider_name,
                     recorded_at=recorded_at,

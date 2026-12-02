@@ -347,7 +347,6 @@ class Suunto247Data(Base247DataTemplate):
         sleep_id = normalized_sleep.get("suunto_sleep_id")
         samples = [
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user_id,
                 source=self.provider_name,
                 recorded_at=recorded_at,
@@ -591,7 +590,6 @@ class Suunto247Data(Base247DataTemplate):
 
                 all_samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,
@@ -706,7 +704,6 @@ class Suunto247Data(Base247DataTemplate):
 
                 all_samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,

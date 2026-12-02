@@ -1,4 +1,3 @@
-from uuid import UUID
 from datetime import datetime
 
 from sqlalchemy import UniqueConstraint
@@ -8,7 +7,6 @@ from app.database import BaseDbModel
 from app.mappings import (
     FKDataSource,
     FKSeriesTypeDefinition,
-    PrimaryKey,
     numeric_unbounded,
     str_10,
     str_100,
@@ -27,8 +25,9 @@ class SeriesSample(BaseDbModel):
             name="uq_series_sample_source_type_time",
         ),
     )
+    # No primary key in the table: the unique key identifies a row, the ORM maps it as one.
+    __mapper_args__ = {"primary_key": ("data_source_id", "series_type_definition_id", "recorded_at")}
 
-    id: Mapped[PrimaryKey[UUID]]
     external_id: Mapped[str_100 | None]
     data_source_id: Mapped[FKDataSource]
     recorded_at: Mapped[datetime]

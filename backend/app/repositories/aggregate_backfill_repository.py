@@ -73,14 +73,16 @@ _FIRST_ARCHIVED = text("SELECT min(bucket_start_at) FROM data_point_series_archi
 # One series' next rows after :after in time, so each batch reads only its own range of the index.
 _GARMIN_EPOCH_WINDOWS = text("""
     WITH batch AS (
-        SELECT s.id, s.recorded_at, s.window_seconds IS NULL AND s.is_daily_total IS NOT TRUE
+        SELECT s.recorded_at, s.window_seconds IS NULL AND s.is_daily_total IS NOT TRUE
             AND s.external_id ~ '^[^-]+-[0-9a-f]+$'
             AND split_part(s.external_id, '-', 2) = to_hex(extract(epoch FROM s.recorded_at)::bigint) AS epoch
         FROM series_sample s
         WHERE s.data_source_id = :source AND s.series_type_definition_id = :type AND s.recorded_at > :after
         ORDER BY s.recorded_at LIMIT :limit
     ), widened AS (
-        UPDATE series_sample s SET window_seconds = 900 FROM batch WHERE s.id = batch.id AND batch.epoch
+        UPDATE series_sample s SET window_seconds = 900 FROM batch
+        WHERE s.data_source_id = :source AND s.series_type_definition_id = :type AND s.recorded_at = batch.recorded_at
+            AND batch.epoch
     )
     SELECT max(recorded_at) FROM batch
 """)
@@ -333,7 +335,7 @@ def _stat_params(rule: HistoryRule) -> dict[str, list[int]]:
 
 
 _BACKUP_COLUMNS = (
-    "id, external_id, data_source_id, recorded_at, zone_offset, window_seconds, value, series_type_definition_id,"
+    "external_id, data_source_id, recorded_at, zone_offset, window_seconds, value, series_type_definition_id,"
     " is_daily_total, created_at"
 )
 
@@ -355,8 +357,7 @@ def _move_values(rule: HistoryRule) -> TextClause:
             WHERE {matched}{_RULE_SAMPLES.format(where=rule.where)}
             RETURNING {", ".join(f"s.{column.strip()}" for column in _BACKUP_COLUMNS.split(","))}
         )
-        INSERT INTO series_sample_backup ({_BACKUP_COLUMNS}) SELECT {_BACKUP_COLUMNS} FROM moved
-        ON CONFLICT DO NOTHING
+        INSERT INTO series_sample_backup (id, {_BACKUP_COLUMNS}) SELECT gen_random_uuid(), {_BACKUP_COLUMNS} FROM moved
     """)
 
 
