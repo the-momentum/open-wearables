@@ -73,9 +73,12 @@ _LIVE_PREDICATE = """
 _LIVE_COUNT = text(f"SELECT COUNT(*) FROM series_sample WHERE {_LIVE_PREDICATE}")
 _LIVE_DELETE = text(f"""
     WITH batch AS (
-        SELECT ctid FROM series_sample WHERE {_LIVE_PREDICATE} LIMIT :batch
+        SELECT data_source_id, series_type_definition_id, recorded_at
+        FROM series_sample WHERE {_LIVE_PREDICATE} LIMIT :batch
     )
-    DELETE FROM series_sample d USING batch WHERE d.ctid = batch.ctid
+    DELETE FROM series_sample d USING batch
+    WHERE d.data_source_id = batch.data_source_id AND d.series_type_definition_id = batch.series_type_definition_id
+        AND d.recorded_at = batch.recorded_at
 """)
 
 # Archive rows: no marker, every Health API energy bucket is legacy (see module docstring).
@@ -98,13 +101,13 @@ class PurgeResult(TypedDict):
 
 
 def _delete_batched(db: Session, stmt: TextClause, params: dict, batch: int) -> int:
-    """Run *stmt* until a batch deletes nothing; a short batch can miss rows whose ctid a concurrent write moved."""
+    """Run *stmt* until a batch comes back short, committing after each one."""
     total = 0
     while True:
         n = db.execute(stmt, {**params, "batch": batch}).rowcount  # ty: ignore[missing-attribute]
         db.commit()
         total += n
-        if n == 0:
+        if n < batch:
             return total
 
 
