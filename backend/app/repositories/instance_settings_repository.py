@@ -13,6 +13,10 @@ class InstanceSettingsRepository:
     def get(self, db: DbSession) -> InstanceSettings | None:
         return db.get(InstanceSettings, 1)
 
+    def get_for_update(self, db: DbSession) -> InstanceSettings:
+        """The row, created if missing, locked until the transaction ends."""
+        return db.get(InstanceSettings, 1, with_for_update=True, populate_existing=True) or self._create(db)
+
     def update(self, db: DbSession, changes: dict[str, Any]) -> InstanceSettings:
         settings = self.get(db) or self._create(db)
         for field, value in changes.items():
@@ -30,7 +34,7 @@ class InstanceSettingsRepository:
         except IntegrityError:
             # Another request created the row concurrently - use theirs.
             db.rollback()
-            existing = self.get(db)
+            existing = db.get(InstanceSettings, 1, with_for_update=True, populate_existing=True)
             if existing is None:  # pragma: no cover - only on DB failure
                 raise
             return existing
