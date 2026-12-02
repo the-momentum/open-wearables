@@ -196,9 +196,12 @@ def decode_sample_cursor(cursor: str) -> tuple[datetime, UUID, int, str]:
     if len(fields) != 3:
         raise InvalidCursorError(cursor=cursor)
     try:
-        return parse_query_datetime(fields[0]), UUID(fields[1]), int(fields[2]), direction
+        recorded_at, source_id, type_id = parse_query_datetime(fields[0]), UUID(fields[1]), int(fields[2])
     except (ValueError, TypeError):
         raise InvalidCursorError(cursor=cursor) from None
+    if not 0 < type_id < 2**31:
+        raise InvalidCursorError(cursor=cursor)
+    return recorded_at, source_id, type_id, direction
 
 
 def encode_bucket_cursor(bucket_start: datetime, direction: str = "next") -> str:

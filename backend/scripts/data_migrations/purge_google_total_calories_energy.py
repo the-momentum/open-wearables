@@ -98,13 +98,13 @@ class PurgeResult(TypedDict):
 
 
 def _delete_batched(db: Session, stmt: TextClause, params: dict, batch: int) -> int:
-    """Run *stmt* until a batch comes back short, committing after each one."""
+    """Run *stmt* until a batch deletes nothing; a short batch can miss rows whose ctid a concurrent write moved."""
     total = 0
     while True:
         n = db.execute(stmt, {**params, "batch": batch}).rowcount  # ty: ignore[missing-attribute]
         db.commit()
         total += n
-        if n < batch:
+        if n == 0:
             return total
 
 

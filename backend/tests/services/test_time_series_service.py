@@ -12,7 +12,7 @@ Tests cover:
 import importlib
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.orm import Session
@@ -40,7 +40,8 @@ from app.schemas.model_crud.activities import (
     TimeSeriesSampleCreate,
 )
 from app.services.timeseries_service import timeseries_service
-from app.utils.pagination import encode_bucket_cursor, encode_date_cursor
+from app.utils.exceptions import InvalidCursorError
+from app.utils.pagination import decode_sample_cursor, encode_bucket_cursor, encode_date_cursor, encode_sample_cursor
 from tests.factories import (
     DataPointSeriesFactory,
     DataSourceFactory,
@@ -1443,3 +1444,10 @@ class TestPriorityDayReadsBeforeTheRollup:
         )
 
         assert [(s.timestamp.date(), float(s.value), s.source.provider) for s in result.data] == [(day, 4000, "garmin")]
+
+
+@pytest.mark.parametrize("type_id", [0, -1, 2**31, 2**128])
+def test_sample_cursor_rejects_a_type_id_outside_the_column_range(type_id: int) -> None:
+    cursor = encode_sample_cursor(datetime(2026, 1, 1, tzinfo=timezone.utc), uuid4(), type_id)
+    with pytest.raises(InvalidCursorError):
+        decode_sample_cursor(cursor)

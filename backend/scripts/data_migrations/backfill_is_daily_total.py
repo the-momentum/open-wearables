@@ -157,7 +157,8 @@ def run_batched(
         n = cur.rowcount
         conn.commit()
         total += n
-        if n < batch:
+        # Not `n < batch`: a row moved by a concurrent write leaves its ctid, so a short batch can still leave work.
+        if n == 0:
             return total
 
 
