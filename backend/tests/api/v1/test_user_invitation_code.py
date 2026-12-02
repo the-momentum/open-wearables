@@ -10,8 +10,8 @@ from starlette.testclient import TestClient
 
 from app.config import settings
 from app.models.user_invitation_code import UserInvitationCode
-from tests.factories import DeveloperFactory, UserFactory
-from tests.utils import developer_auth_headers
+from tests.factories import ApiKeyFactory, DeveloperFactory, UserFactory
+from tests.utils import api_key_headers, developer_auth_headers
 
 
 class TestGenerateInvitationCode:
@@ -36,6 +36,57 @@ class TestGenerateInvitationCode:
             "expires_at": IsDatetime(iso_string=True),
             "created_at": IsDatetime(iso_string=True),
         }
+
+    def test_generate_with_api_key_records_the_keys_owner(
+        self, client: TestClient, db: Session, api_v1_prefix: str
+    ) -> None:
+        # Arrange
+        developer = DeveloperFactory()
+        api_key = ApiKeyFactory(developer=developer)
+        user = UserFactory()
+
+        # Act
+        response = client.post(
+            f"{api_v1_prefix}/users/{user.id}/invitation-code", headers=api_key_headers(api_key.plain_key)
+        )
+
+        # Assert
+        assert response.status_code == 201
+        row = db.query(UserInvitationCode).filter_by(code=response.json()["code"]).one()
+        assert row.created_by_id == developer.id
+        redeem = client.post(f"{api_v1_prefix}/invitation-code/redeem", json={"code": row.code})
+        assert redeem.status_code == 200
+
+    def test_generate_with_an_invalid_api_key_returns_401(
+        self, client: TestClient, db: Session, api_v1_prefix: str
+    ) -> None:
+        # Arrange
+        user = UserFactory()
+
+        # Act
+        response = client.post(
+            f"{api_v1_prefix}/users/{user.id}/invitation-code", headers=api_key_headers("sk-not-a-real-key")
+        )
+
+        # Assert
+        assert response.status_code == 401
+
+    def test_generate_with_an_api_key_without_owner_returns_403(
+        self, client: TestClient, db: Session, api_v1_prefix: str
+    ) -> None:
+        # Arrange
+        api_key = ApiKeyFactory()
+        api_key.created_by = None
+        db.flush()
+        user = UserFactory()
+
+        # Act
+        response = client.post(
+            f"{api_v1_prefix}/users/{user.id}/invitation-code", headers=api_key_headers(api_key.plain_key)
+        )
+
+        # Assert
+        assert response.status_code == 403
 
     def test_generate_requires_auth(self, client: TestClient, db: Session, api_v1_prefix: str) -> None:
         # Arrange
