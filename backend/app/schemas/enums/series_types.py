@@ -67,6 +67,7 @@ class SeriesType(str, Enum):
 
     # Body Composition - Extended
     waist_circumference = "waist_circumference"
+    hip_circumference = "hip_circumference"
     body_fat_mass = "body_fat_mass"
     skeletal_muscle_mass = "skeletal_muscle_mass"
     bone_mass = "bone_mass"
@@ -289,6 +290,7 @@ SERIES_TYPE_DEFINITIONS: list[tuple[int, SeriesType, str]] = [
     (52, SeriesType.bone_mass, "kg"),
     (53, SeriesType.body_water_mass, "kg"),
     (54, SeriesType.body_water_percentage, "percent"),
+    (55, SeriesType.hip_circumference, "cm"),
     # -------------------------------------------------------------------------
     # BIOMETRICS - Fitness Metrics (IDs 60-79)
     # -------------------------------------------------------------------------
