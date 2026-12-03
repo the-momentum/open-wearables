@@ -14,8 +14,8 @@
 		{ label: 'API base URL', value: url || 'Not configured - set VITE_API_URL here.', copy: url },
 		{
 			label: 'Send a key as',
-			value: 'Authorization: Bearer <your API key>',
-			copy: 'Authorization: Bearer <your API key>'
+			value: 'X-Open-Wearables-API-Key: <your API key>',
+			copy: 'X-Open-Wearables-API-Key: <your API key>'
 		}
 	]);
 </script>

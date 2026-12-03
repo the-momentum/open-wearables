@@ -16,7 +16,7 @@ The developer portal is the web UI for operating an Open Wearables deployment. I
 
 ## Developer accounts
 
-The first developer account is created automatically on first startup from the `ADMIN_EMAIL` and `ADMIN_PASSWORD` environment variables. The seed runs only while no developer account exists, so change the default password from **Settings → Change Password** right after your first login. With `ENVIRONMENT=production` the default password is refused at sign-in: set `ADMIN_EMAIL` to that account's email and `ADMIN_PASSWORD` to a new password, then restart the backend, which changes the password of the account whose email matches `ADMIN_EMAIL`. See [Default password prompt](/developer-portal/settings/change-password#default-password-prompt).
+The first developer account is created automatically on first startup from the `ADMIN_EMAIL` and `ADMIN_PASSWORD` environment variables. The account is created only while no developer account exists, so change the default password from **Settings → Team** right after your first login. After that, changing `ADMIN_PASSWORD` leaves existing accounts alone, with one exception in every environment: while the account whose email matches `ADMIN_EMAIL` still uses the public default password, the backend replaces it with `ADMIN_PASSWORD` on its next start. With `ENVIRONMENT=production` the default password is refused at sign-in, so this is how you get such an account back: set `ADMIN_EMAIL` to its email and `ADMIN_PASSWORD` to a new password, then restart the backend. See [Default password prompt](/developer-portal/settings/team#default-password-prompt).
 
 Sign-in attempts are limited per email: after `LOGIN_MAX_FAILED_ATTEMPTS` (10 by default) within `LOGIN_LOCKOUT_SECONDS` (900 seconds by default, counted from the first attempt), that email is locked out until the window ends, even with the right password, and the login page says so. A successful sign-in resets the count.
 
@@ -30,10 +30,11 @@ The sidebar of the developer portal has the following sections.
 |---|---|
 | **Dashboard** | Platform overview and key metrics. |
 | **Users** | Manage end users and their wearable connections. |
-| **Webhooks** | Register and monitor outgoing webhook endpoints that receive events when wearable data is ingested. See [Outgoing Webhooks](/api-reference/guides/webhooks). |
+| **Webhooks** (beta) | Register and monitor outgoing webhook endpoints that receive events when wearable data is ingested. See [Outgoing Webhooks](/api-reference/guides/webhooks). |
 | **Syncs** | Monitor sync activity across all users and providers. See [Live Sync Status](/api-reference/guides/sync-status-stream) for the same data over the API. |
 | **Data Coverage** | What each provider can deliver, by API layer. See the [Wearable API Coverage Matrix](/providers/coverage). |
 | **Settings** | Configuration of the deployment, described below. |
+| **Documentation** | Opens this documentation. |
 
 ## Settings
 
@@ -44,7 +45,8 @@ Everything that configures a deployment lives under **Settings**, split into the
 | [Credentials](/developer-portal/settings/credentials) | API keys for the REST API and application credentials for the Mobile SDK. |
 | [Providers](/developer-portal/settings/providers) | Enable or disable OAuth providers and choose how live data is synced. |
 | [Priorities](/developer-portal/settings/priorities) | Decide which provider and device type wins when data overlaps. |
-| [Data Lifecycle](/developer-portal/settings/data-lifecycle) | Archival and retention policies for time-series data. |
-| [Team](/developer-portal/settings/team) | Invite and remove developers. |
-| [Change Password](/developer-portal/settings/change-password) | Change the password of your own developer account. |
-| [Seed Data](/developer-portal/settings/seed-data-generator) | Generate synthetic users, workouts, sleep, and time series. |
+| [Data Lifecycle](/developer-portal/settings/data-lifecycle) (beta) | Rollup and retention policies for time-series data. Hidden when `DATA_LIFECYCLE_ENABLED=false`. |
+| [Team](/developer-portal/settings/team) | Invite and remove developers, and change your own password. |
+| [Seed Data](/developer-portal/settings/seed-data-generator) | Generate synthetic users, workouts, sleep, meals, and time series. |
+
+Your account, the sign-out button, and the light and dark theme switch are at the bottom of the sidebar.
