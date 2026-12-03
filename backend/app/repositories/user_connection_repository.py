@@ -359,6 +359,8 @@ class UserConnectionRepository(CrudRepository[UserConnection, UserConnectionCrea
         provider_user_id: str | None = None,
         provider_username: str | None = None,
         scope: str | None = None,
+        *,
+        clear_scope: bool = False,
     ) -> UserConnection:
         """Update connection with new tokens and user info."""
         connection.access_token = access_token
@@ -372,6 +374,8 @@ class UserConnectionRepository(CrudRepository[UserConnection, UserConnectionCrea
             connection.provider_username = provider_username
         if scope and connection.scope != scope:
             connection.scope = scope
+        elif clear_scope:
+            connection.scope = None
 
         connection.status = ConnectionStatus.ACTIVE
         connection.updated_at = datetime.now(timezone.utc)
