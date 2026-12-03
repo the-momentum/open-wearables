@@ -81,6 +81,7 @@ class TimeSeriesSampleBase(BaseModel):
 
 class TimeSeriesSampleCreate(TimeSeriesSampleBase):
     external_id: str | None = None
+    entry_key: str | None = None
     provider: str | None = None
     user_connection_id: UUID | None = None
     software_version: str | None = None
