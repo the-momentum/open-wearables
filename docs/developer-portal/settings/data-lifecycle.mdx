@@ -47,7 +47,7 @@ The projection updates as you edit the policies, before you save.
 
 Every 15 minutes, the days whose samples changed are rolled up into one row a day per series and one row per sleep or workout, for the sources that do not send such values themselves. Summaries, day, week and month reads of `/timeseries`, and the sleep and workout statistics a provider did not send are served from these rows, so rollup is on by default.
 
-Turning it off drops what is queued at the next run, and every day that changes after it. Turned back on, rollup covers only the days that change from then on; the days in between keep the rows they had until a [history rollup](#history-rollup) covers them. Keep it on unless every connected provider sends its own day and session values.
+Turning it off drops what is queued at the next run, and every day that changes after it. Turned back on, rollup covers only the days that change from then on; the days in between keep the rows they had. A [history rollup](#history-rollup) that has not reached **Done** yet covers them; once it is done it does not run again, so those days stay as they are. Keep it on unless every connected provider sends its own day and session values.
 
 Changes to the policies on this page take effect when you click **Save changes** in the bar at the bottom of the page.
 

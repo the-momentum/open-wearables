@@ -62,7 +62,7 @@ One click fills the whole form with a tuned configuration. Any manual edit turns
 ### Who and when
 
 - **Users** - 1 to 10. Each gets a personal record, provider connections, and the data below.
-- **Data spans** - the period all generated data falls into: the last 1, 3, 6, 12 or 24 months, or **Dates** for an explicit date range.
+- **Data spans** - the period the generated workouts, sleep, time series and meals fall into: the last 1, 3, 6, 12 or 24 months, or **Dates** for an explicit date range. Health scores, generated for Oura, Garmin and WHOOP connections when workouts or sleep are on, always end at the connection's last sync and go back as many months as chosen, or 24 months with **Dates**, so they can fall outside an explicit range.
 - **Seed** - leave it empty (**Random**) to get a new seed per run, or enter a seed to reproduce a dataset. The same seed with the same settings makes the same data again.
 - **Providers** - **Any** for a random sample, or pick specific providers (up to 5). With **Any**, set **Connections per user** (1-5); with picked providers, each user connects to all of them. Disabled providers can be picked too. Apple is created as an SDK-style connection (no OAuth tokens); others get mock OAuth tokens.
 
@@ -126,7 +126,7 @@ Every generated user's first name is prefixed with the seed and preset:
 If the preset is `custom`, you also need the other form values - seed alone isn't enough to reproduce a hand-tuned configuration.
 
 <Note>
-Data is anchored to the current day (midnight UTC), so seeded users always have recent data. The same seed produces the same values, shifted to end around the day you run the generator. An explicit range set with **Dates** in **Data spans** overrides this anchor.
+Data is anchored to the current day (midnight UTC), so seeded users always have recent data. The same seed produces the same values, shifted to end around the day you run the generator. An explicit range set with **Dates** in **Data spans** overrides this anchor, except for health scores (see **Data spans** above).
 </Note>
 
 ## API

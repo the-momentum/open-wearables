@@ -110,12 +110,12 @@ Click **Change password** on your own row (the one marked **You**). You can only
 On success the dialog closes. If the new password is shorter than 8 characters, the confirmation does not match, or the current password is wrong, the dialog stays open and shows the error. Sessions signed in elsewhere keep working until their access token expires.
 
 <Tip>
-The first developer account is seeded with the value of `ADMIN_PASSWORD` from the environment. Changing `ADMIN_PASSWORD` later does not update an existing account, except for the production case described below, so change the password here instead.
+The first developer account is seeded with the value of `ADMIN_PASSWORD` from the environment. Changing `ADMIN_PASSWORD` later does not update an account whose password has already been changed, so change it here instead. Only the `ADMIN_EMAIL` account that still uses the public default password is moved to `ADMIN_PASSWORD` on the next backend start, in any environment (see below).
 </Tip>
 
 ### Default password prompt
 
-With `ENVIRONMENT=production` signing in with the public default password (`your-secure-password`) is refused, and the login page explains how to replace it: on the backend set `ADMIN_EMAIL` to that account's email and `ADMIN_PASSWORD` to a new password, then restart it. Only the account whose email matches `ADMIN_EMAIL` is updated. On startup the backend changes the `ADMIN_EMAIL` account's password to `ADMIN_PASSWORD` and revokes its refresh tokens, so you can then sign in with the new password. Access tokens issued before that stay valid until they expire (`ACCESS_TOKEN_EXPIRE_MINUTES`, 60 minutes by default).
+With `ENVIRONMENT=production` signing in with the public default password (`your-secure-password`) is refused, and the login page explains how to replace it: on the backend set `ADMIN_EMAIL` to that account's email and `ADMIN_PASSWORD` to a new password, then restart it. Only the account whose email matches `ADMIN_EMAIL` is updated. On startup the backend changes the `ADMIN_EMAIL` account's password to `ADMIN_PASSWORD` (it does the same outside production) and revokes its refresh tokens, so you can then sign in with the new password. Access tokens issued before that stay valid until they expire (`ACCESS_TOKEN_EXPIRE_MINUTES`, 60 minutes by default).
 
 In any other environment signing in with the default opens a **Change the default password** page instead of the dashboard. You can click **Not now** and continue, and the page comes back at the next sign-in.
 
