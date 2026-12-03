@@ -34,6 +34,10 @@
   "favicon": "/favicon.svg",
   "redirects": [
     {
+      "source": "/developer-portal/settings/change-password",
+      "destination": "/developer-portal/settings/team#changing-your-password"
+    },
+    {
       "source": "/dev-guides/backend-e2e-integration",
       "destination": "/dev-guides/integration-guide"
     },
@@ -156,7 +160,6 @@
                   "developer-portal/settings/priorities",
                   "developer-portal/settings/data-lifecycle",
                   "developer-portal/settings/team",
-                  "developer-portal/settings/change-password",
                   "developer-portal/settings/seed-data-generator"
                 ]
               }
