@@ -11242,6 +11242,48 @@
         ]
       }
     },
+    "/api/v1/auth/password-policy": {
+      "get": {
+        "tags": [
+          "Internal: Auth"
+        ],
+        "summary": "Get Password Policy",
+        "description": "Public: the invitation page has no session yet, and the rule itself is no secret.",
+        "operationId": "get_password_policy_api_v1_auth_password_policy_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordPolicy"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/change-password": {
       "post": {
         "tags": [
@@ -18511,6 +18553,21 @@
         ],
         "title": "PasswordChangePrompt",
         "description": "How the portal should ask a developer who signed in with the default password to change it."
+      },
+      "PasswordPolicy": {
+        "properties": {
+          "min_length": {
+            "type": "integer",
+            "title": "Min Length",
+            "description": "Fewest characters a developer password may have (MIN_PASSWORD_LENGTH)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "min_length"
+        ],
+        "title": "PasswordPolicy",
+        "description": "What a new developer password must meet, so a client can check it before sending it."
       },
       "PersonalRecordResponse": {
         "properties": {

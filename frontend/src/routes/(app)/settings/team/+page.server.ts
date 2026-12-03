@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { attempt, describe, field } from '$lib/server/form';
 import { requireToken } from '$lib/server/guard';
+import { readMinPasswordLength } from '$lib/server/password';
 import { newPasswordProblem } from '$lib/settings/password';
 import {
 	changePassword,
@@ -16,12 +17,13 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals }) => {
 	const accessToken = await requireToken(locals);
 
-	const [developers, invitations] = await Promise.all([
+	const [developers, invitations, minPasswordLength] = await Promise.all([
 		listDevelopers(accessToken),
-		listInvitations(accessToken)
+		listInvitations(accessToken),
+		readMinPasswordLength()
 	]);
 
-	return { developers, invitations };
+	return { developers, invitations, minPasswordLength };
 };
 
 export const actions: Actions = {
@@ -66,7 +68,11 @@ export const actions: Actions = {
 		};
 
 		const action = 'changePassword';
-		const problem = newPasswordProblem(body.new_password, body.confirm_password);
+		const problem = newPasswordProblem(
+			body.new_password,
+			body.confirm_password,
+			await readMinPasswordLength()
+		);
 		if (problem) return fail(400, { action, message: problem });
 
 		try {

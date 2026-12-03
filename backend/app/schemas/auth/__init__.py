@@ -7,6 +7,9 @@ from .connection_status import (
 from .live_sync_mode import (
     LiveSyncMode,
 )
+from .password_policy import (
+    PasswordPolicy,
+)
 from .sdk_auth import (
     SDKAuthContext,
     SDKTokenRequest,
@@ -33,6 +36,8 @@ __all__ = [
     "ConnectionStatus",
     # Live sync mode
     "LiveSyncMode",
+    # Password policy
+    "PasswordPolicy",
     # Authentication method
     "AuthenticationMethod",
 ]

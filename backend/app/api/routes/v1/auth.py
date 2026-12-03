@@ -5,7 +5,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from app.config import DEFAULT_ADMIN_PASSWORD, settings
 from app.database import DbSession
-from app.schemas.auth import PasswordChangePrompt, TokenResponse
+from app.schemas.auth import PasswordChangePrompt, PasswordPolicy, TokenResponse
 from app.schemas.model_crud.user_management import DeveloperRead, DeveloperUpdate, PasswordChange
 from app.services import DeveloperDep, developer_service, refresh_token_service
 from app.utils import login_throttle
@@ -96,6 +96,12 @@ def login(
 def logout(_developer: DeveloperDep):
     """Logout developer. Revoke the refresh token with POST /api/v1/token/revoke."""
     return {"message": "Successfully logged out"}
+
+
+@router.get("/password-policy")
+def get_password_policy() -> PasswordPolicy:
+    """Public: the invitation page has no session yet, and the rule itself is no secret."""
+    return PasswordPolicy(min_length=settings.min_password_length)
 
 
 @router.post("/change-password")
