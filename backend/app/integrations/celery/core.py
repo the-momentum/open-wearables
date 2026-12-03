@@ -291,20 +291,6 @@ def create_celery() -> Celery:
             "kwargs": {},
         }
 
-    if settings.ow_scores_enabled:
-        celery_app.conf.beat_schedule["fill-missing-sleep-scores"] = {
-            "task": CeleryTask.FILL_MISSING_SLEEP_SCORES,
-            "schedule": float(settings.sleep_score_interval_seconds),
-            "args": (),
-            "kwargs": {},
-        }
-        celery_app.conf.beat_schedule["fill-missing-resilience-scores"] = {
-            "task": CeleryTask.FILL_MISSING_RESILIENCE_SCORES,
-            "schedule": float(settings.resilience_score_interval_seconds),
-            "args": (),
-            "kwargs": {},
-        }
-
     if settings.telemetry_enabled:
         # Hourly due-check, not an hourly ping: the task delivers at most one
         # ping per 24h (see TelemetryService) and the hourly cadence doubles as

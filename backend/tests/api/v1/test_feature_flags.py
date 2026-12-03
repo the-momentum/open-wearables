@@ -4,13 +4,10 @@ Tests for env-driven feature flags.
 Tests cover:
 - GET /api/v1/config - exposes data_lifecycle_enabled to the admin panel
 - /api/v1/settings/archival - 503 when DATA_LIFECYCLE_ENABLED is off
-- Celery beat schedule - archival and OW score tasks registered only when enabled
-- Sleep session merges - OW sleep score not recomputed when OW_SCORES_ENABLED is off
+- Celery beat schedule - archival registered only when enabled
 """
 
-from datetime import date
 from unittest.mock import patch
-from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,7 +16,6 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.integrations.celery.core import create_celery
-from app.services.event_record_service import event_record_service
 from tests.factories import DeveloperFactory
 from tests.utils import developer_auth_headers
 
@@ -72,8 +68,6 @@ class TestArchivalDisabled:
 class TestBeatSchedule:
     GATED = {
         "run-daily-archival": "data_lifecycle_enabled",
-        "fill-missing-sleep-scores": "ow_scores_enabled",
-        "fill-missing-resilience-scores": "ow_scores_enabled",
     }
 
     def test_all_registered_when_enabled(self) -> None:
@@ -92,13 +86,3 @@ class TestBeatSchedule:
         assert not dropped & set(schedule)
         assert set(self.GATED) - dropped <= set(schedule)
         assert "sync-all-users-periodic" in schedule
-
-
-def test_sleep_merge_skips_score_recompute_when_disabled(db: Session) -> None:
-    with (
-        patch.object(settings, "ow_scores_enabled", False),
-        patch("app.services.event_record_service.sleep_score_service", autospec=True) as mock_scores,
-    ):
-        event_record_service._recompute_sleep_scores(db, uuid4(), {date(2026, 9, 1)})
-
-    mock_scores.build_internal_sleep_scores.assert_not_called()
