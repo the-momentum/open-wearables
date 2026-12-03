@@ -86,17 +86,17 @@
             ]
           },
           {
-            "group": "Health Scores",
-            "pages": [
-              "scores/health-scores"
-            ]
-          },
-          {
             "group": "Providers",
             "pages": [
               "providers/supported",
               "providers/coverage",
               "providers/historical-data"
+            ]
+          },
+          {
+            "group": "Health Scores",
+            "pages": [
+              "scores/health-scores"
             ]
           },
           {
