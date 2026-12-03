@@ -30,10 +30,9 @@ def list_health_scores(
 ) -> PaginatedResponse[HealthScoreResponse]:
     """Returns health scores (sleep, recovery, readiness, etc.) for a user.
 
-    One OW score (provider `internal`) per category and day, from the highest-priority source.
-
-    Scores computed by Open Wearables (`provider: internal`) are deprecated: no new ones are
-    computed starting November 6, 2026. Previously computed scores are still returned.
+    Provider scores are returned as the provider sent them. Scores computed by Open Wearables
+    (provider `internal`), by the Health Scores add-on or by versions before November 2026,
+    come one per category and day, from the highest-priority source.
     """
     params = HealthScoreQueryParams(
         start_datetime=parse_query_datetime(start_date) if start_date else None,

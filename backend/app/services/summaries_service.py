@@ -5,7 +5,6 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
-from app.algorithms.sleep import awakenings, significant_awakenings
 from app.database import DbSession
 from app.models import DataSource, EventRecord, HealthScore, SeriesSample, User
 from app.repositories import DataSourceRepository, EventRecordRepository
@@ -56,6 +55,7 @@ from app.utils.pagination import (
     encode_activity_cursor,
     encode_cursor,
 )
+from app.utils.sleep_stages import awakenings, significant_awakenings
 from app.utils.structured_logging import get_logger
 
 logger = get_logger(__name__)
