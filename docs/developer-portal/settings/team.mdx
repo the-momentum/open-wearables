@@ -103,11 +103,11 @@ The remove button on another developer's row deletes that account after you conf
 Click **Change password** on your own row (the one marked **You**). You can only change the password of the account you are signed in with, not another developer's.
 
 1. Enter your **Current password**.
-2. Enter a **New password** of at least 8 characters.
+2. Enter a **New password** of at least `MIN_PASSWORD_LENGTH` characters (8 by default; the backend setting can require more).
 3. Repeat it in **Confirm new password**.
 4. Click **Update password**.
 
-On success the dialog closes. If the new password is shorter than 8 characters, the confirmation does not match, or the current password is wrong, the dialog stays open and shows the error. Sessions signed in elsewhere keep working until their access token expires.
+On success the dialog closes. If the new password is too short, the confirmation does not match, or the current password is wrong, the dialog stays open and shows the error. Sessions signed in elsewhere keep working until their access token expires.
 
 <Tip>
 The first developer account is seeded with the value of `ADMIN_PASSWORD` from the environment. Changing `ADMIN_PASSWORD` later does not update an account whose password has already been changed, so change it here instead. Only the `ADMIN_EMAIL` account that still uses the public default password is moved to `ADMIN_PASSWORD` on the next backend start, in any environment (see below).
