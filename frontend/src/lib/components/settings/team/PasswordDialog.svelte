@@ -5,14 +5,14 @@
 	import PasswordField from '$lib/components/ui/PasswordField.svelte';
 	import Sheet from '$lib/components/ui/Sheet.svelte';
 	import { MICRO } from '$lib/components/ui/typography';
-	import { MIN_PASSWORD_LENGTH } from '$lib/settings/password';
 	import { createSubmitFlag } from '$lib/utils/forms.svelte';
 
 	let {
 		open = $bindable(false),
 		email,
+		minLength,
 		message
-	}: { open?: boolean; email: string; message?: string } = $props();
+	}: { open?: boolean; email: string; minLength: number; message?: string } = $props();
 
 	// Clears on success, unlike every other form here: leaving a password in the
 	// box after it has been changed is the one case where keeping input is wrong.
@@ -43,7 +43,7 @@
 			name="new_password"
 			label="New password"
 			autocomplete="new-password"
-			placeholder="At least {MIN_PASSWORD_LENGTH} characters"
+			placeholder="At least {minLength} characters"
 		/>
 		<PasswordField
 			name="confirm_password"

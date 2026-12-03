@@ -99,6 +99,7 @@
 <PasswordDialog
 	bind:open={passwordOpen}
 	email={page.data.developer?.email ?? ''}
+	minLength={data.minPasswordLength}
 	message={messageFor('changePassword')}
 />
 
