@@ -316,6 +316,9 @@ class Settings(BaseSettings):
     license_server_url: str = "https://licenses.openwearables.io"
     # Version of the Connect app free plan terms the administrator accepts when registering.
     connect_app_terms_version: str = "2026-10"
+    # Shows Settings > Mobile app in the developer portal: the Connect app registration, the
+    # organisation and its legal documents. Off by default; the app's own endpoints answer either way.
+    mobile_app_enabled: bool = False
 
     # Lifetime of the token a shareable pairing link carries.
     connect_token_expire_days: int = 7
