@@ -22,7 +22,7 @@
 		invitation,
 		appEnabled,
 		seats,
-		settingsLink = false,
+		mobileApp = false,
 		sentTo,
 		emailMessage
 	}: {
@@ -31,8 +31,8 @@
 		invitation: InvitationCode | null;
 		appEnabled: boolean;
 		seats: AppEntitlement | null;
-		/** Settings > Mobile app is switched on (MOBILE_APP_ENABLED), so the alert can point there. */
-		settingsLink?: boolean;
+		/** MOBILE_APP_ENABLED: off, the dialog shows the code and server only and never names the Connect app. */
+		mobileApp?: boolean;
 		sentTo?: string;
 		emailMessage?: string;
 	} = $props();
@@ -77,9 +77,26 @@
 	}
 </script>
 
+{#snippet manual(code: InvitationCode)}
+	{#if apiUrl}
+		<CopyField label="Server" value={server} />
+	{:else}
+		<Alert>No VITE_API_URL is configured, so the address a device should dial is unknown.</Alert>
+	{/if}
+	<CopyField label="Invitation code" value={displayCode} mono />
+	<p class="text-xs text-muted-foreground">
+		Expires {formatDateTime(code.expires_at)}
+	</p>
+{/snippet}
+
 <Sheet bind:open title="Connect mobile app">
 	<div class="flex flex-col gap-5 px-4 pb-2">
-		{#if appEnabled && invitation}
+		{#if !mobileApp}
+			<p class="text-sm text-muted-foreground">
+				Enter these in the Open Wearables app. The code is single use and issuing it expires any
+				earlier one.
+			</p>
+		{:else if appEnabled && invitation}
 			<p class="text-sm text-muted-foreground">
 				Scan with the phone camera or open the link on the phone. The Open Wearables Connect app
 				opens with everything filled in. The invitation works once and replaces any earlier one.
@@ -138,31 +155,21 @@
 			<Alert tone="warning">
 				The Open Wearables Connect app is not enabled for this instance, so it cannot connect people
 				yet.
-				{#if settingsLink}
-					<a class="font-medium underline" href={resolve('/settings/mobile-app')}
-						>Register in Settings</a
-					>
-				{/if}
+				<a class="font-medium underline" href={resolve('/settings/mobile-app')}
+					>Register in Settings</a
+				>
 			</Alert>
 		{/if}
 
 		{#if invitation}
-			<details class="text-sm" open={!appEnabled}>
-				<summary class="cursor-pointer font-medium">Enter manually</summary>
-				<div class="mt-3 flex flex-col gap-3">
-					{#if apiUrl}
-						<CopyField label="Server" value={server} />
-					{:else}
-						<Alert
-							>No VITE_API_URL is configured, so the address a device should dial is unknown.</Alert
-						>
-					{/if}
-					<CopyField label="Invitation code" value={displayCode} mono />
-					<p class="text-xs text-muted-foreground">
-						Expires {formatDateTime(invitation.expires_at)}
-					</p>
-				</div>
-			</details>
+			{#if mobileApp}
+				<details class="text-sm" open={!appEnabled}>
+					<summary class="cursor-pointer font-medium">Enter manually</summary>
+					<div class="mt-3 flex flex-col gap-3">{@render manual(invitation)}</div>
+				</details>
+			{:else}
+				<div class="flex flex-col gap-3 text-sm">{@render manual(invitation)}</div>
+			{/if}
 		{/if}
 	</div>
 </Sheet>
