@@ -33,8 +33,6 @@ class SessionMatch(StrEnum):
 
     # The sleep of the same data source whose window holds recorded_at.
     SLEEP_CONTAINING = "sleep_containing"
-    # The sleep with the sample's external_id, else the one ending at recorded_at.
-    SLEEP_BY_ID_OR_END = "sleep_by_id_or_end"
     # The latest main sleep that ended within 24 hours before recorded_at.
     SLEEP_ENDED_BEFORE = "sleep_ended_before"
     # The workout ending at recorded_at.
@@ -56,26 +54,10 @@ def _own(*series: SeriesType) -> tuple[tuple[SeriesType, StatColumn | None], ...
     return tuple((series_type, None) for series_type in series)
 
 
-_DAILY_TOTAL = "s.is_daily_total IS TRUE"
 _UTC_MIDNIGHT = "s.recorded_at = date_trunc('day', s.recorded_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
 _SDK = frozenset({ProviderName.APPLE, ProviderName.SAMSUNG, ProviderName.HEALTH_CONNECT})
 
 HISTORY_RULES: tuple[HistoryRule, ...] = (
-    # Garmin dailies at the local midnight; steps and energy share their keys with epochs.
-    HistoryRule(
-        frozenset({ProviderName.GARMIN}),
-        _own(
-            SeriesType.steps,
-            SeriesType.active_energy,
-            SeriesType.basal_energy,
-            SeriesType.flights_climbed,
-            SeriesType.distance_walking_running,
-            SeriesType.active_time,
-            SeriesType.exercise_time,
-        ),
-        where=_DAILY_TOTAL,
-        day=DayAnchor.LOCAL,
-    ),
     HistoryRule(frozenset({ProviderName.GARMIN}), _own(SeriesType.resting_heart_rate), day=DayAnchor.LOCAL),
     # Garmin lastNightAvg carries the bare summaryId; its per-reading values carry "summaryId:offset".
     HistoryRule(
@@ -120,19 +102,6 @@ HISTORY_RULES: tuple[HistoryRule, ...] = (
     HistoryRule(
         frozenset({ProviderName.POLAR}),
         _own(
-            SeriesType.steps,
-            SeriesType.active_energy,
-            SeriesType.basal_energy,
-            SeriesType.distance_walking_running,
-            SeriesType.active_time,
-            SeriesType.exercise_time,
-        ),
-        where=_DAILY_TOTAL,
-        day=DayAnchor.UTC_DATE,
-    ),
-    HistoryRule(
-        frozenset({ProviderName.POLAR}),
-        _own(
             SeriesType.heart_rate_variability_rmssd,
             SeriesType.respiratory_rate,
             SeriesType.skin_temperature,
@@ -158,23 +127,6 @@ HISTORY_RULES: tuple[HistoryRule, ...] = (
         frozenset({ProviderName.WITHINGS}),
         _own(SeriesType.resting_heart_rate),
         session=SessionMatch.SLEEP_CONTAINING,
-    ),
-    HistoryRule(
-        frozenset({ProviderName.SUUNTO}),
-        _own(SeriesType.steps, SeriesType.active_energy),
-        where=_DAILY_TOTAL,
-        day=DayAnchor.LOCAL_MIDNIGHT_NO_OFFSET,
-    ),
-    # Suunto wrote its nightly values with is_daily_total even for averages, at the sleep's end.
-    HistoryRule(
-        frozenset({ProviderName.SUUNTO}),
-        (
-            (SeriesType.resting_heart_rate, None),
-            (SeriesType.heart_rate_variability_rmssd, None),
-            (SeriesType.oxygen_saturation, "max"),
-        ),
-        where=_DAILY_TOTAL,
-        session=SessionMatch.SLEEP_BY_ID_OR_END,
     ),
     # Whoop cycles: the local midnight of the cycle's day (its start before 2026-09-30).
     HistoryRule(frozenset({ProviderName.WHOOP}), _own(SeriesType.total_energy, SeriesType.steps), day=DayAnchor.LOCAL),
@@ -209,12 +161,6 @@ HISTORY_RULES: tuple[HistoryRule, ...] = (
             SeriesType.skin_temperature_deviation,
         ),
         day=DayAnchor.LOCAL_MIDNIGHT_NO_OFFSET,
-    ),
-    HistoryRule(
-        frozenset({ProviderName.GOOGLE_HEALTH}),
-        _own(SeriesType.exercise_time, SeriesType.basal_energy),
-        where=f"{_DAILY_TOTAL} AND {_UTC_MIDNIGHT}",
-        day=DayAnchor.UTC_DATE,
     ),
     # SDK workout statistics, stored at the workout's end without an external_id (a genuine record ending there,
     # an Apple VO2 max estimate say, carries its own); mean and max cadence shared one row, read as the mean.
