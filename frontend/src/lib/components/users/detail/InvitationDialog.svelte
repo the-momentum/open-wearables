@@ -22,6 +22,7 @@
 		invitation,
 		appEnabled,
 		seats,
+		settingsLink = false,
 		sentTo,
 		emailMessage
 	}: {
@@ -30,6 +31,8 @@
 		invitation: InvitationCode | null;
 		appEnabled: boolean;
 		seats: AppEntitlement | null;
+		/** Settings > Mobile app is switched on (MOBILE_APP_ENABLED), so the alert can point there. */
+		settingsLink?: boolean;
 		sentTo?: string;
 		emailMessage?: string;
 	} = $props();
@@ -135,9 +138,11 @@
 			<Alert tone="warning">
 				The Open Wearables Connect app is not enabled for this instance, so it cannot connect people
 				yet.
-				<a class="font-medium underline" href={resolve('/settings/mobile-app')}
-					>Register in Settings</a
-				>
+				{#if settingsLink}
+					<a class="font-medium underline" href={resolve('/settings/mobile-app')}
+						>Register in Settings</a
+					>
+				{/if}
 			</Alert>
 		{/if}
 

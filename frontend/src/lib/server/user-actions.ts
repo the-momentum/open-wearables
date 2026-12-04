@@ -4,6 +4,7 @@ import { resolve } from '$app/paths';
 import { attempt, describe, field } from './form';
 import { requireToken } from './guard';
 import { fetchAppEntitlement, fetchAppRegistration } from './app-registration';
+import { readFeatures } from './config';
 import { emailInvitationCode, generateInvitationCode } from './invitations';
 import { deleteUser, readUserInput, updateUser } from './users';
 
@@ -22,13 +23,16 @@ export const userActions: Actions = {
 		const accessToken = await requireToken(locals);
 
 		try {
-			const [invitation, registration] = await Promise.all([
+			const [invitation, registration, features] = await Promise.all([
 				generateInvitationCode(params.id!, accessToken),
-				fetchAppRegistration(accessToken).catch(() => null)
+				fetchAppRegistration(accessToken).catch(() => null),
+				readFeatures(accessToken)
 			]);
 			const appEnabled = registration?.status === 'active';
 			const seats = appEnabled ? await fetchAppEntitlement(accessToken).catch(() => null) : null;
-			return { action: 'invite', invitation, appEnabled, seats };
+			// Whether Settings > Mobile app is there to point at (MOBILE_APP_ENABLED).
+			const settingsLink = features.mobileApp;
+			return { action: 'invite', invitation, appEnabled, seats, settingsLink };
 		} catch (error) {
 			return fail(400, { action: 'invite', message: describe(error) });
 		}

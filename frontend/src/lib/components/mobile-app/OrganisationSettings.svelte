@@ -8,31 +8,38 @@
 	import SwitchField from '$lib/components/ui/SwitchField.svelte';
 	import TextField from '$lib/components/ui/TextField.svelte';
 	import { MICRO } from '$lib/components/ui/typography';
+	import type { InstanceSettings } from '$lib/server/instance';
 	import { createSubmitFlag, messageFrom } from '$lib/utils/forms.svelte';
-	import type { ActionData, PageData } from './$types';
 
-	let { data, form }: { data: PageData; form: ActionData } = $props();
+	/** How the instance introduces itself in the app, and its own legal documents. */
+	let {
+		settings,
+		form
+	}: {
+		settings: InstanceSettings;
+		form: { action?: string; message?: string; saved?: boolean } | null | undefined;
+	} = $props();
 
 	const submit = createSubmitFlag();
 	const legalSubmit = createSubmitFlag();
 
 	// Writable deriveds: edited freely, reset to the saved values when the page data reloads.
-	let name = $derived(data.settings.organization_name ?? '');
-	let logoUrl = $derived(data.settings.logo_url ?? '');
-	let supportEmail = $derived(data.settings.support_email ?? '');
+	let name = $derived(settings.organization_name ?? '');
+	let logoUrl = $derived(settings.logo_url ?? '');
+	let supportEmail = $derived(settings.support_email ?? '');
 
-	let privacyPolicyUrl = $derived(data.settings.privacy_policy_url ?? '');
-	let termsUrl = $derived(data.settings.terms_url ?? '');
-	let requireAcceptance = $derived(data.settings.require_acceptance);
+	let privacyPolicyUrl = $derived(settings.privacy_policy_url ?? '');
+	let termsUrl = $derived(settings.terms_url ?? '');
+	let requireAcceptance = $derived(settings.require_acceptance);
 	const hasDocuments = $derived(Boolean(privacyPolicyUrl.trim() || termsUrl.trim()));
 
 	const message = $derived(messageFrom(form, 'save'));
-	const saved = $derived(form?.action === 'save' && 'saved' in form);
+	const saved = $derived(form?.action === 'save' && form.saved === true);
 	const legalMessage = $derived(
 		messageFrom(form, 'saveLegal') ?? messageFrom(form, 'publishLegal')
 	);
 	const legalSaved = $derived(
-		(form?.action === 'saveLegal' || form?.action === 'publishLegal') && 'saved' in form
+		(form?.action === 'saveLegal' || form?.action === 'publishLegal') && form?.saved === true
 	);
 </script>
 
@@ -83,7 +90,6 @@
 	icon={Scale}
 	title="Legal documents"
 	description="Shown in the Open Wearables Connect app before a user connects. An organisation that collects other people's health data (a clinic, a coach) should link its own privacy policy, and terms if it has them. A self-hosted instance used only by you does not need to."
-	class="mt-6"
 >
 	<form
 		method="POST"
@@ -123,14 +129,14 @@
 			/>
 		{/if}
 		<p class={MICRO}>
-			Version {data.settings.legal_documents_version}. Changing a URL publishes a new version; when
-			the text behind the same URL changes, publish one by hand. Users who must accept the documents
-			are asked again in the app the next time they open it.
+			Version {settings.legal_documents_version}. Changing a URL publishes a new version; when the
+			text behind the same URL changes, publish one by hand. Users who must accept the documents are
+			asked again in the app the next time they open it.
 		</p>
 
 		<div class="flex flex-wrap items-center justify-end gap-3">
 			{#if legalSaved && !legalSubmit.submitting}<span class={MICRO} role="status">Saved</span>{/if}
-			{#if data.settings.privacy_policy_url || data.settings.terms_url}
+			{#if settings.privacy_policy_url || settings.terms_url}
 				<Button
 					type="submit"
 					variant="outline"

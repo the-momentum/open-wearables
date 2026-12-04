@@ -14,6 +14,10 @@ keywords: ["Open Wearables Connect", "mobile app", "app seats", "license", "invi
 
 The **Mobile app** tab in **Settings** enables the Open Wearables Connect app from the App Store and Google Play for your instance. Until you register, nothing changes: the API and SDK work as before and the instance never contacts the license server. Only the app needs the registration.
 
+The tab is hidden unless the backend runs with `MOBILE_APP_ENABLED=true`. The flag only shows or hides the tab: the API and SDK endpoints the app uses answer either way.
+
+The tab holds everything the app shows about your instance: the registration, your organisation (name, logo and support email) and your legal documents.
+
 ## Register
 
 1. Open **Settings → Mobile app**.
@@ -22,6 +26,10 @@ The **Mobile app** tab in **Settings** enables the Open Wearables Connect app fr
 4. Click **Register instance** and open the link in the email. The tab updates by itself once the address is confirmed.
 
 Registering sends `licenses.openwearables.io` a random instance id (separate from the telemetry id), a public key and the admin email. It never sends this server's address, user data or health data. The private key stays in your database.
+
+## Organisation and legal documents
+
+The **Organisation** card sets the name, logo and support email the app shows before someone connects. Under **Legal documents**, link your privacy policy and optional terms, and choose whether people must accept them before connecting. Changing a URL publishes a new version; when the text behind the same URL changes, click **Publish new version**. People who must accept are asked again the next time they open the app.
 
 ## Seats
 
