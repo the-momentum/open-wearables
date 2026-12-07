@@ -4513,7 +4513,7 @@
           "External: Health Scores"
         ],
         "summary": "List Health Scores",
-        "description": "Returns health scores (sleep, recovery, readiness, etc.) for a user.\n\nProvider scores are returned as the provider sent them. `internal` scores, computed by the\nHealth Scores add-on or by Open Wearables before November 2026, come one per category and\nday, from the highest-priority source.",
+        "description": "Returns health scores (sleep, recovery, readiness, etc.) for a user.\n\nProvider scores are all returned, one record per score the provider sent. `internal` scores,\ncomputed by the Health Scores add-on or by earlier versions of Open Wearables, come one per\ncategory and day, from the highest-priority source.",
         "operationId": "list_health_scores_api_v1_users__user_id__health_scores_get",
         "security": [
           {
