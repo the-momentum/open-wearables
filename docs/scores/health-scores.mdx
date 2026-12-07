@@ -49,13 +49,13 @@ The scores are meant to help users understand their habits and surface trends ov
 - **In your deployment.** The module runs inside your Open Wearables backend as an extension. Data never leaves your infrastructure to be scored.
 - **The same endpoint.** Its scores are served by `GET /api/v1/users/{user_id}/health-scores` next to the provider scores, with `"provider": "internal"`. No new pipeline to build.
 - **Scored after each sync.** A user's nights and days are scored shortly after a sync, and on a schedule for what no sync brings. A night that grows after it was scored, for example as a ring syncs it in parts, is scored again.
-- **Trends from day one.** The module scores the history already in your database, so the feature launches with weeks of trend instead of an empty chart.
+- **Trends from day one.** The module scores the history already in your database, the last 30 days by default (`SCORE_BACKFILL_DAYS`), so the feature launches with weeks of trend instead of an empty chart.
 
 ### What the module adds
 
 Besides the scores, the module adds its own endpoints under `/api/v1/ext/health_scores`:
 
-- **Score status:** per date and score, whether a score is available and, if not, why: still waiting for data (and until when), about to be computed, or missing data that won't arrive. Your app can tell the user to wait or what to sync instead of showing an empty card.
+- **Score status:** per date and score, whether a score is available and, if not, why: still waiting for data (and until when), about to be computed, or lacking the data it needs (and which). Your app can tell the user to wait or what to sync instead of showing an empty card.
 - **Sleep rating** (optional): users rate their night from 0 to 5 in your app, and the rating counts in that night's sleep score.
 
 ### Which score the API returns
@@ -72,7 +72,8 @@ Until November 2026, Open Wearables computed two scores of its own in the open-s
 
 - Scores computed before the removal stay in the database, and the endpoint keeps returning them.
 - Without the module, Open Wearables computes no new `internal` scores. Provider scores are not affected.
-- `OW_SCORES_ENABLED`, `SLEEP_SCORE_INTERVAL_SECONDS` and `RESILIENCE_SCORE_INTERVAL_SECONDS` no longer change anything in the core and can be removed from your `.env`.
+- `SLEEP_SCORE_INTERVAL_SECONDS` and `RESILIENCE_SCORE_INTERVAL_SECONDS` no longer do anything and can be removed from your `.env`.
+- Remove `OW_SCORES_ENABLED` from your `.env` too, or set it to `false`. It now defaults to `false`, and Open Wearables Health Scores computes no sleep scores while it is `true`.
 
 These records were written by the core:
 
