@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import create_autospec, patch
 from uuid import UUID, uuid4
 
+from pytest_mock import MockerFixture
 from sqlalchemy.orm import Session
 
 from app.repositories.data_type_coverage_repository import data_type_coverage_repository
@@ -486,6 +487,19 @@ class TestEnsureSdkConnection:
 
         assert emit.call_count == 1
         assert emit.call_args.kwargs["connected_at"] == first.created_at.isoformat()
+
+    def test_connection_created_by_concurrent_batch_is_reused(self, db: Session, mocker: MockerFixture) -> None:
+        """A first batch that loses the insert to another batch of the same user must not fail."""
+        user = UserFactory()
+        concurrent = UserConnectionFactory(user=user, provider="health_connect", status=ConnectionStatus.ACTIVE)
+        # The lookup ran just before the other batch committed its connection.
+        mocker.patch.object(user_connection_service.crud, "get_by_user_and_provider", side_effect=[None, concurrent])
+        emit = mocker.patch("app.services.user_connection_service.on_connection_created", autospec=True)
+
+        connection = user_connection_service.ensure_sdk_connection(db, user.id, "health_connect")
+
+        assert connection.id == concurrent.id
+        emit.assert_not_called()
 
 
 class TestUserConnectionServiceDeregisterFromProvider:

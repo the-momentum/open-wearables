@@ -3,6 +3,7 @@ from typing import cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import CursorResult, and_, func, or_, select, tuple_, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Query
 from sqlalchemy.orm.exc import MultipleResultsFound
 
@@ -451,19 +452,26 @@ class UserConnectionRepository(CrudRepository[UserConnection, UserConnectionCrea
                 return existing, SdkConnectionOutcome.REACTIVATED
             return existing, SdkConnectionOutcome.EXISTING
 
-        # Create new SDK connection (no tokens needed)
-        connection = UserConnection(
-            id=uuid4(),
-            user_id=user_id,
-            provider=provider,
-            access_token=None,
-            refresh_token=None,
-            token_expires_at=None,
-            status=ConnectionStatus.ACTIVE,
-            created_at=datetime.now(timezone.utc),
-            updated_at=datetime.now(timezone.utc),
-        )
-        db_session.add(connection)
+        # Create new SDK connection (no tokens needed). A user's first batches can be processed
+        # at once and all find no row above, so the insert must not fail when another one wins.
+        now = datetime.now(timezone.utc)
+        connection = db_session.scalars(
+            insert(self.model)
+            .values(
+                id=uuid4(),
+                user_id=user_id,
+                provider=provider,
+                status=ConnectionStatus.ACTIVE,
+                created_at=now,
+                updated_at=now,
+            )
+            .on_conflict_do_nothing(index_elements=["user_id", "provider"])
+            .returning(self.model)
+        ).one_or_none()
         db_session.commit()
+        if connection is None:
+            # The winner inserted it as active, so there is nothing to reactivate.
+            existing = cast(UserConnection, self.get_by_user_and_provider(db_session, user_id, provider))
+            return existing, SdkConnectionOutcome.EXISTING
         db_session.refresh(connection)
         return connection, SdkConnectionOutcome.CREATED
