@@ -38,9 +38,9 @@
 	{:else}
 		<Facts>
 			<Fact label="Scope">{humanise(stored.scope)}</Fact>
-			<Fact label="Data covered"
-				>{formatWindow(stored.window_start, stored.window_end) ?? DASH}</Fact
-			>
+			<Fact label="Data covered">
+				{formatWindow(stored.window_start, stored.window_end) ?? DASH}
+			</Fact>
 			<Fact label="Took">{formatDuration(stored.started_at, stored.ended_at) ?? DASH}</Fact>
 			<Fact label="Saved">
 				<SavedCounts inserted={stored.items_inserted} updated={stored.items_updated} />
@@ -52,9 +52,9 @@
 				{#each stored.data_types as type (type.data_type)}
 					{@const covered = formatWindow(type.covered_start, type.covered_end)}
 					<li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-						<span class="min-w-0 flex-1 truncate text-secondary-foreground"
-							>{humanise(type.data_type)}</span
-						>
+						<span class="min-w-0 flex-1 truncate text-secondary-foreground">
+							{humanise(type.data_type)}
+						</span>
 						<RunStatus run={type} />
 						<SavedCounts inserted={type.items_inserted} updated={type.items_updated} />
 						{#if covered}
