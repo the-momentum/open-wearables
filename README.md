@@ -228,3 +228,7 @@ Open Wearables is created and maintained by [Momentum](https://themomentum.ai/?u
     <img src="docs/images/readme/momentum-logo-dark.svg" alt="Momentum" width="240">
   </picture>
 </a>
+
+## Related MCP resources
+
+- [ClinicalTrials.gov Biotech Studies MCP](https://mcpstamp.com/free-servers/clinicaltrials-gov-biotech-studies-mcp/) exposes zero-key searches over ClinicalTrials.gov studies, protocols, and eligibility criteria for MCP clients.
