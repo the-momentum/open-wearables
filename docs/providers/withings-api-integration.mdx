@@ -29,20 +29,20 @@ Everything Open Wearables currently imports from Withings, with the Withings API
 |-----------|------------------|-----------|
 | Body composition | Weight, height, body fat % and mass, lean body mass, skeletal muscle mass, body water mass, bone mass | Yes |
 | Blood pressure & heart rate | Systolic, diastolic, spot heart rate | Yes |
-| Blood oxygen (SpO2) | Spot measurements | Partial - manual readings only; automatic SpO2 from watches needs a paid plan |
+| Blood oxygen (SpO2) | Spot measurements | Partial - manual readings only; automatic SpO2 from watches needs Advanced Biomarkers |
 | Body temperature | Thermo readings | Yes |
-| Skin temperature | Spot measurements | No - paid plans only |
-| Blood glucose | Spot measurements | Unknown - not on Withings' biomarker pack list |
-| Pulse wave velocity | Spot measurements | No - paid plans only |
-| VO2 max, cardiovascular age | Spot measurements | No - paid plans only |
-| Metabolic age | Spot measurements | Unknown - not on Withings' biomarker pack list |
+| Skin temperature | Spot measurements | No - needs Advanced Biomarkers |
+| Blood glucose | Spot measurements | Unknown - not on Withings' biomarker list |
+| Pulse wave velocity | Spot measurements | No - needs Advanced Biomarkers |
+| VO2 max, cardiovascular age | Spot measurements | No - needs Advanced Biomarkers |
+| Metabolic age | Spot measurements | Unknown - not on Withings' biomarker list |
 | Daily activity | Steps, distance, active calories, passive calories (derived as total minus active), moderate and intense activity minutes | Yes |
-| Intraday activity | Timestamped steps, distance and active calories within the day, alongside the daily totals | Unknown - not specified on Withings' biomarker pack list |
-| Sleep | Nightly summary: total duration, time in bed, efficiency, deep/light/REM/awake totals, naps (Withings sends no nap flag; Open Wearables flags them, see `is_nap` in [Data types](/architecture/data-types)), the night's lowest heart rate (stored as resting heart rate), plus the stage timeline from Sleep v2 - Get | Yes |
-| Sleep HRV | RMSSD and SDNN readings through the night, from Sleep v2 - Get | No - paid plans only |
+| Intraday activity | Timestamped steps, distance and active calories within the day, alongside the daily totals | Unknown - not specified on Withings' biomarker list |
+| Sleep | Nightly summary: total duration, time in bed, efficiency, deep/light/REM/awake totals, naps (Withings sends no nap flag; Open Wearables flags them, see `is_nap` in [Data types](/architecture/data-types)), the night's lowest heart rate (stored as resting heart rate), plus the stage timeline from Sleep v2 - Get | Yes, except heart rate from Withings Sleep mats, which needs Advanced Biomarkers |
+| Sleep HRV | RMSSD and SDNN readings through the night, from Sleep v2 - Get | No - needs Advanced Biomarkers |
 | Workouts | Type, duration, average/min/max heart rate, steps, calories, distance | Yes |
 
-The **Free plan** column reflects Withings' *Basic Biomarker Pack*. Metrics in the *Total Biomarker Pack* are not available on the free plan and require an Enterprise, Healthcare or Research plan (some as paid add-ons). See [Available Health Data](https://developer.withings.com/developer-guide/v3/data-api/all-available-health-data/) for the per-metric and per-device breakdown.
+The **Free plan** column reflects the core biomarkers in Withings' *Start for Free* plan. The Enterprise plan has the same biomarkers; the rest need the *Advanced Biomarkers* plan. See [Available Health Data](https://developer.withings.com/developer-guide/v3/data-api/all-available-health-data/) for the per-metric and per-device breakdown.
 
 Not imported today: sleep score, ECG, segmental body composition, visceral fat, nerve health scores.
 
@@ -66,8 +66,28 @@ Withings defaults to **pull** rather than webhooks, unlike Oura. Enabling webhoo
 ## Prerequisites
 
 - A [Withings account](https://www.withings.com) - the same one used by device owners. Withings recommends creating a dedicated account for your organization if you're integrating on behalf of others, but a personal account works too.
-- No partner approval process: Withings Public API access is free and self-serve.
-- The free plan is capped at **1,000 active users** per application and exposes only the basic biomarkers (activity, sleep, body, heart). Larger deployments need an Enterprise, Healthcare or Research plan, which lift the user cap and raise the rate limit - see [Withings API plans](https://developer.withings.com/developer-guide/v3/withings-solutions/withings-api-plans/) and the [Rate Limits](#rate-limits) section below.
+- No approval needed to start: Withings Public API access is free and self-serve. Withings reviews your app only when you need more than 100 users on the free plan.
+- A plan that fits your users and data - see [Withings API plans](#withings-api-plans) below.
+
+## Withings API plans
+
+| | Start for Free | Enterprise | Advanced Biomarkers |
+|---|---|---|---|
+| Active users | 100, more after Withings reviews your app | Unlimited | Unlimited |
+| Biomarkers | Core: activity, sleep, body, heart | Core | Core plus advanced, e.g. HRV, VO2 max, automatic SpO2 |
+| Withings+ membership | Required for users with newer accounts | Can be removed for specific use cases | Can be removed for specific use cases |
+| Hosting | EU | US, HIPAA compliant | US, HIPAA compliant |
+| Price | Free | Custom, contract with Withings | Custom, contract with Withings |
+
+To go past 100 users on the free plan, submit your app for review from the [Withings API plans](https://developer.withings.com/developer-guide/v3/withings-solutions/withings-api-plans/) page. You need your Withings client ID, a link to the live app or a demo, and a privacy policy URL. Apps that were live before October 12, 2026 keep their existing user limit.
+
+<Warning>
+**Some of your users need a paid Withings+ membership.** On the free plan, anyone who created their Withings account after **October 12, 2026** needs an active [Withings+](https://www.withings.com/pages/withings-plus) membership to share data with your app, even if your app was already live. Older accounts are not affected.
+
+- If the membership lapses, sharing pauses until it is active again.
+- Syncing Withings data through Apple Health or Health Connect does not avoid this: the same requirement applies there.
+- Enterprise and Advanced Biomarkers lift the requirement only for the use cases covered by your agreement. Withings lists Cellular Solutions, SDK and Research partners, so confirm that a Public API integration qualifies before you sign.
+</Warning>
 
 ## Application walkthrough
 
@@ -250,11 +270,11 @@ The scopes requested by Open Wearables are controlled by `WITHINGS_DEFAULT_SCOPE
 | Limit | Free plan | Paid plans |
 |-------|-----------|------------|
 | Requests per minute (application-wide) | 120 | 1,500+ |
-| Active users per application | 1,000 | Unlimited |
+| Active users per application | 100, more after Withings reviews your app | Unlimited |
 
 Withings enforces the request limit once per registered application, not per user - calling an endpoint for two users counts as two requests against the same allowance. Open Wearables does not pace calls against it: in pull mode every periodic sync fetches measures, activity, sleep and workouts for every connected user in one burst, and calls that hit 429 are retried a few times and then dropped. Beyond a few dozen users this will exhaust the allowance on every tick, so switch Withings to **webhook mode** (see **Enable webhooks (optional)** above) - then Open Wearables only fetches data for users Withings has just notified about.
 
-The user cap applies to the free plan only. Paid plans (Enterprise, Healthcare, Research) remove it and raise the request limit - see [Withings API plans](https://developer.withings.com/developer-guide/v3/withings-solutions/withings-api-plans/). Separately, an app that never registers a compliant webhook callback URL is capped at 10 linked users - see the webhook step above.
+The user cap applies to the free plan only. Enterprise and Advanced Biomarkers remove it and raise the request limit - see [Withings API plans](#withings-api-plans). Separately, an app that never registers a compliant webhook callback URL is capped at 10 linked users - see the webhook step above.
 
 ## Next Steps
 
