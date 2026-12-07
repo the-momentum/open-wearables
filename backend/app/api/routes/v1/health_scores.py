@@ -30,9 +30,9 @@ def list_health_scores(
 ) -> PaginatedResponse[HealthScoreResponse]:
     """Returns health scores (sleep, recovery, readiness, etc.) for a user.
 
-    Provider scores are all returned, one record per score the provider sent. `internal` scores,
+    Provider scores are returned as stored, without picking among sources. `internal` scores,
     computed by the Health Scores add-on or by earlier versions of Open Wearables, come one per
-    category and day, from the highest-priority source.
+    category and day: with several sources, the one from the highest-priority source.
     """
     params = HealthScoreQueryParams(
         start_datetime=parse_query_datetime(start_date) if start_date else None,
