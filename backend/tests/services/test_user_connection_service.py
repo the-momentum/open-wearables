@@ -501,6 +501,21 @@ class TestEnsureSdkConnection:
         assert connection.id == concurrent.id
         emit.assert_not_called()
 
+    def test_concurrent_connection_revoked_before_it_is_read_is_reactivated(
+        self, db: Session, mocker: MockerFixture
+    ) -> None:
+        """A disconnect can land between the lost insert and the read; the batch reactivates it as usual."""
+        user = UserFactory()
+        revoked = UserConnectionFactory(user=user, provider="health_connect", status=ConnectionStatus.REVOKED)
+        mocker.patch.object(user_connection_service.crud, "get_by_user_and_provider", side_effect=[None, revoked])
+        emit = mocker.patch("app.services.user_connection_service.on_connection_created", autospec=True)
+
+        connection = user_connection_service.ensure_sdk_connection(db, user.id, "health_connect")
+
+        assert connection.id == revoked.id
+        assert connection.status == ConnectionStatus.ACTIVE
+        emit.assert_called_once()
+
 
 class TestUserConnectionServiceDeregisterFromProvider:
     """Deregistration must use a valid token, refreshing a stale one first."""
