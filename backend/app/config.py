@@ -168,8 +168,7 @@ class Settings(BaseSettings):
 
     # SCORE SETTINGS
     # Open Wearables no longer computes scores of its own; provider-reported scores are stored as before.
-    # Both settings are read by the Health Scores extension, which computes provider="internal" scores.
-    # It skips its sleep scores while ow_scores_enabled is on, from when the core computed them too.
+    # ow_scores_enabled does nothing in the core; it stays for extensions that still read it.
     ow_scores_enabled: bool = False
     score_backfill_days: int = 30  # How far back the extension's missing-score queries look
 

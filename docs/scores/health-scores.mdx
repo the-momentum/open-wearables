@@ -72,8 +72,7 @@ Until November 2026, Open Wearables computed two scores of its own in the open-s
 
 - Scores computed before the removal stay in the database, and the endpoint keeps returning them.
 - Without the module, Open Wearables computes no new `internal` scores. Provider scores are not affected.
-- `SLEEP_SCORE_INTERVAL_SECONDS` and `RESILIENCE_SCORE_INTERVAL_SECONDS` no longer do anything and can be removed from your `.env`.
-- Remove `OW_SCORES_ENABLED` from your `.env` too, or set it to `false`. It now defaults to `false`, and Open Wearables Health Scores computes no sleep scores while it is `true`.
+- `OW_SCORES_ENABLED`, `SLEEP_SCORE_INTERVAL_SECONDS` and `RESILIENCE_SCORE_INTERVAL_SECONDS` no longer do anything and can be removed from your `.env`.
 
 These records were written by the core:
 
