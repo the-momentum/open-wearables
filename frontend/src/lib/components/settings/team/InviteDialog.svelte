@@ -62,9 +62,9 @@
 					<span>
 						Email delivery is not configured on this instance, so no email is sent. Create a link
 						and share it yourself, or configure SMTP or Resend as the
-						<a href={EMAIL_DOCS} target="_blank" rel="noopener noreferrer" class="underline"
-							>team settings guide</a
-						> describes.
+						<a href={EMAIL_DOCS} target="_blank" rel="noopener noreferrer" class="underline">
+							team settings guide
+						</a> describes.
 					</span>
 				</Alert>
 			{/if}

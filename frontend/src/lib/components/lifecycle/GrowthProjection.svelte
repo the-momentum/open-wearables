@@ -52,8 +52,9 @@
 		<div class="flex flex-col gap-1 {MICRO}">
 			{#if storage.live_row_count > 0}
 				<p>
-					Daily ingest ≈ <strong class="font-medium">{formatBytes(dailyIngest(storage))}/day</strong
-					>
+					Daily ingest ≈ <strong class="font-medium">
+						{formatBytes(dailyIngest(storage))}/day
+					</strong>
 					- the live table ({formatBytes(liveBytes(storage))}) over the {Math.max(
 						storage.live_data_span_days,
 						1
