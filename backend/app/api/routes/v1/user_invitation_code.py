@@ -14,6 +14,7 @@ from app.schemas.model_crud.credentials import (
     UserInvitationCodeGenerated,
     UserInvitationCodeRedeem,
 )
+from app.services import DeveloperDep
 from app.services.user_invitation_code_service import user_invitation_code_service
 from app.utils.auth import DeveloperOptionalDep, validate_api_key
 from app.utils.rate_limit import rate_limit
