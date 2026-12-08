@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import User, UserConnection
+from app.models import User
 from app.schemas.auth import ConnectionStatus
 from app.utils.security import create_access_token
 from tests.factories import (
@@ -137,34 +137,6 @@ class TestOwnConnections:
     def test_cannot_list_another_user(self, client: TestClient, db: Session) -> None:
         response = client.get(
             f"/api/v1/sdk/users/{UserFactory().id}/connections", headers=sdk_headers(UserFactory().id)
-        )
-
-        assert response.status_code == 403
-
-    def test_user_disconnects_own_cloud_account(self, client: TestClient, db: Session) -> None:
-        user = UserFactory()
-        UserConnectionFactory(
-            user=user,
-            provider="garmin",
-            status=ConnectionStatus.ACTIVE,
-            access_token="secret",
-            refresh_token="refresh",
-        )
-
-        with patch("app.services.user_connection_service.UserConnectionService.deregister_from_provider"):
-            response = client.delete(f"/api/v1/sdk/users/{user.id}/connections/garmin", headers=sdk_headers(user.id))
-
-        assert response.status_code == 204
-        connection = db.query(UserConnection).filter_by(user_id=user.id, provider="garmin").one()
-        assert connection.status != ConnectionStatus.ACTIVE
-        assert connection.access_token is None
-
-    def test_cannot_disconnect_another_user(self, client: TestClient, db: Session) -> None:
-        user = UserFactory()
-        UserConnectionFactory(user=user, provider="garmin", status=ConnectionStatus.ACTIVE)
-
-        response = client.delete(
-            f"/api/v1/sdk/users/{user.id}/connections/garmin", headers=sdk_headers(UserFactory().id)
         )
 
         assert response.status_code == 403

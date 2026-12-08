@@ -5,15 +5,13 @@ from fastapi import APIRouter, HTTPException, Response, status
 
 from app.database import DbSession
 from app.models import ProviderSetting
-from app.schemas.auth import ConnectionStatus, LiveSyncMode, SDKAuthContext
+from app.schemas.auth import ConnectionStatus, LiveSyncMode
 from app.schemas.enums import ProviderName
 from app.schemas.model_crud.user_management import UserConnectionWithCapabilities
 from app.services import ApiKeyDep, user_connection_service
 from app.services.provider_settings_service import provider_settings_service
-from app.services.providers.base_strategy import BaseProviderStrategy
 from app.services.providers.factory import ProviderFactory
 from app.utils.auth import CombinedAuthDep, SdkUserDep
-from app.utils.exceptions import unknown_provider
 
 router = APIRouter()
 factory = ProviderFactory()
@@ -66,22 +64,6 @@ def get_own_connections_endpoint(user_id: SdkUserDep, db: DbSession):
     return _connections(db, user_id, include_linked=False)
 
 
-@router.delete("/sdk/users/{user_id}/connections/{provider}", status_code=status.HTTP_204_NO_CONTENT)
-def disconnect_own_provider_endpoint(user_id: SdkUserDep, provider: ProviderName, db: DbSession) -> Response:
-    """The user disconnects one of their own accounts from an app, cloud providers included.
-
-    Unlike an SDK sign-out on ``DELETE /users/{user_id}/connections/{provider}``, this is the
-    user's explicit choice in the app, so the provider tokens are revoked as from the dashboard,
-    whoever added the connection.
-    """
-    try:
-        strategy = factory.get_provider(provider.value)
-    except ValueError:
-        raise unknown_provider(provider.value, ("path", "provider"), (p.value for p in ProviderName)) from None
-    user_connection_service.disconnect(db, user_id, provider.value, oauth=strategy.oauth, reason="app_disconnect")
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
 def _connections(db: DbSession, user_id: UUID, include_linked: bool = True) -> list[UserConnectionWithCapabilities]:
     # Linked ids are other users' ids: never for the user's own app.
     settings_map = provider_settings_service.get_settings_map(db)
@@ -102,29 +84,6 @@ def _connections(db: DbSession, user_id: UUID, include_linked: bool = True) -> l
     ]
 
 
-def _assert_sdk_token_may_disconnect(
-    db: DbSession,
-    auth: SDKAuthContext,
-    user_id: UUID,
-    strategy: BaseProviderStrategy,
-) -> None:
-    """Confine an SDK-token caller to its own user's SDK-fed connections.
-
-    The token carries no provider claim, so ``client_sdk`` gates which providers are
-    reachable at all. The token check behind it is defence in depth: no SDK provider
-    holds OAuth tokens today, and an SDK sign-out must never force a re-authorization.
-    """
-    if auth.user_id != user_id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Token does not match user_id")
-
-    if not strategy.capabilities.client_sdk:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "SDK tokens cannot disconnect this provider")
-
-    connection = user_connection_service.get_connection(db, user_id, strategy.name)
-    if connection and (connection.access_token or connection.refresh_token):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "SDK tokens cannot disconnect an OAuth connection")
-
-
 @router.delete("/users/{user_id}/connections/{provider}", status_code=status.HTTP_204_NO_CONTENT)
 def disconnect_provider_endpoint(
     user_id: UUID,
@@ -134,17 +93,22 @@ def disconnect_provider_endpoint(
 ) -> Response:
     """Disconnect a user from a provider, revoking the connection and clearing tokens.
 
-    Also takes an SDK user token, so the mobile SDK can report a sign-out its local-only
-    ``signOut()`` would otherwise hide. That path skips provider deregistration: leaving an
-    app is no reason to unregister the user from the provider's API.
+    Also takes an SDK user token, for that user's own connections only. On an SDK-fed provider
+    it reports a sign-out the local-only ``signOut()`` would otherwise hide, so nothing is
+    deregistered. On a cloud provider it is the user disconnecting the account in the app, so
+    the user is deregistered from the provider's API as from the dashboard.
     """
+    if auth.auth_type == "sdk_token" and auth.user_id != user_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Token does not match user_id")
+
     strategy = ProviderFactory().get_provider(provider.value)
 
-    if auth.auth_type == "sdk_token":
-        _assert_sdk_token_may_disconnect(db, auth, user_id, strategy)
+    if auth.auth_type != "sdk_token":
+        user_connection_service.disconnect(db, user_id, provider.value, oauth=strategy.oauth)
+    elif strategy.capabilities.client_sdk:
         user_connection_service.disconnect(db, user_id, provider.value, oauth=None, reason="sdk_sign_out")
     else:
-        user_connection_service.disconnect(db, user_id, provider.value, oauth=strategy.oauth)
+        user_connection_service.disconnect(db, user_id, provider.value, oauth=strategy.oauth, reason="app_disconnect")
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

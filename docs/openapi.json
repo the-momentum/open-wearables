@@ -1437,99 +1437,13 @@
         }
       }
     },
-    "/api/v1/sdk/users/{user_id}/connections/{provider}": {
-      "delete": {
-        "tags": [
-          "External: Connections"
-        ],
-        "summary": "Disconnect Own Provider Endpoint",
-        "description": "The user disconnects one of their own accounts from an app, cloud providers included.\n\nUnlike an SDK sign-out on ``DELETE /users/{user_id}/connections/{provider}``, this is the\nuser's explicit choice in the app, so the provider tokens are revoked as from the dashboard,\nwhoever added the connection.",
-        "operationId": "disconnect_own_provider_endpoint_api_v1_sdk_users__user_id__connections__provider__delete",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "provider",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ProviderName"
-            }
-          },
-          {
-            "name": "user_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "User Id"
-            }
-          },
-          {
-            "name": "X-Open-Wearables-API-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Open-Wearables-Api-Key"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblem"
-                }
-              }
-            }
-          },
-          "4XX": {
-            "description": "Client error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "5XX": {
-            "description": "Server error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/users/{user_id}/connections/{provider}": {
       "delete": {
         "tags": [
           "External: Connections"
         ],
         "summary": "Disconnect Provider Endpoint",
-        "description": "Disconnect a user from a provider, revoking the connection and clearing tokens.\n\nAlso takes an SDK user token, so the mobile SDK can report a sign-out its local-only\n``signOut()`` would otherwise hide. That path skips provider deregistration: leaving an\napp is no reason to unregister the user from the provider's API.",
+        "description": "Disconnect a user from a provider, revoking the connection and clearing tokens.\n\nAlso takes an SDK user token, for that user's own connections only. On an SDK-fed provider\nit reports a sign-out the local-only ``signOut()`` would otherwise hide, so nothing is\nderegistered. On a cloud provider it is the user disconnecting the account in the app, so\nthe user is deregistered from the provider's API as from the dashboard.",
         "operationId": "disconnect_provider_endpoint_api_v1_users__user_id__connections__provider__delete",
         "security": [
           {

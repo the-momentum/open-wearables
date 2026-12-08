@@ -113,15 +113,18 @@ curl -X DELETE "https://api.openwearables.io/api/v1/users/$USER_ID/connections/a
 
 A `204` means the connection is revoked. The endpoint is idempotent, so a retry after a failed sign-out is safe, and a `404` means there was no connection to revoke.
 
-An SDK token is deliberately narrower here than a developer JWT or an API key:
+An SDK token only reaches its own user's connections: when the `user_id` in the path is another user, the response is `403`.
 
-| Rule | Response when violated |
-|------|------------------------|
-| The token's user must be the `user_id` in the path | `403` |
-| The provider must be one that can be fed by the SDK (Apple Health, Health Connect, Samsung Health) | `403` |
-| The connection must not hold OAuth tokens - cloud connections such as Google Health are out of the app's reach | `403` |
+### Cloud accounts
 
-No provider deregistration runs on this path: signing out of an app is not a reason to unregister the user from the provider's API. The resulting `connection.revoked` webhook carries `reason: "sdk_sign_out"`, which distinguishes it from a disconnect made in the dashboard.
+The same call disconnects a cloud account the user connected, such as Garmin or Oura, so an app can offer Disconnect without going through your backend. What happens depends on the provider:
+
+| Provider | Deregistered from the provider's API | `reason` in the `connection.revoked` webhook |
+|----------|--------------------------------------|----------------------------------------------|
+| Apple Health, Health Connect, Samsung Health | No | `sdk_sign_out` |
+| Cloud providers | Yes, where the provider supports it | `app_disconnect` |
+
+Disconnecting a cloud account clears its OAuth tokens, so the user has to authorize again to reconnect. Signing out of the app does not disconnect cloud accounts: call the endpoint for each one the user wants to disconnect.
 
 <Note>
   Revoking permissions in the iOS Settings app and deleting the app cannot be reported - the SDK never runs again to make the call. Treat a connection that stops uploading as a separate signal from one that was explicitly revoked.
