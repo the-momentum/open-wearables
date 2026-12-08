@@ -17,7 +17,7 @@ export type CategorySpec = {
 	icon: Component;
 	/**
 	 * Where the readable score lives, when `value` is not it. Only resilience
-	 * needs this: the resilience scores OW computed until November 2026 store the HRV
+	 * needs this: the resilience scores OW computed up to version 0.11 store the HRV
 	 * coefficient of variation in `value` and the 0-100 score beside it.
 	 */
 	scoreComponent?: string;

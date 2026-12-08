@@ -68,7 +68,7 @@ An activity score of a day can only be computed once that day is over, so it is 
 
 ## Scores computed by earlier versions
 
-Until November 2026, Open Wearables computed two scores of its own in the open-source core: a Sleep Score and a Resilience Score (the stability of overnight HRV). Both were removed from this repository; their successors are part of [Open Wearables Health Scores](#open-wearables-health-scores).
+Up to version 0.11, Open Wearables computed two scores of its own in the open-source core: a Sleep Score and a Resilience Score (the stability of overnight HRV). Both were removed from this repository. [Open Wearables Health Scores](#open-wearables-health-scores) has a new sleep score; it has no resilience score.
 
 - Scores computed before the removal stay in the database, and the endpoint keeps returning them.
 - Without the module, Open Wearables computes no new `internal` scores. Provider scores are not affected.
