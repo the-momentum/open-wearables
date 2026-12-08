@@ -102,7 +102,7 @@ HealthKit has no sleep session object, only stage samples, so Open Wearables bui
    - a night uploaded later than that as soon as it arrives.
 
    Due sessions are closed every 5 minutes (`SLEEP_SYNC_INTERVAL_SECONDS`). A piece from the same source that arrives after its night was closed is merged into it; one from another source is stored as its own session.
-3. With OW scores on (`OW_SCORES_ENABLED`, the default), the OW sleep score follows within about 10 minutes.
+3. With [Open Wearables Health Scores](/scores/health-scores#open-wearables-health-scores) installed, the night's sleep score follows shortly after.
 
 An Apple Watch night is usually available 15 to 20 minutes after it reaches Open Wearables, which can be hours after waking up.
 

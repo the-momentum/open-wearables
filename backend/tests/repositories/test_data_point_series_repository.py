@@ -775,7 +775,7 @@ class TestDataPointSeriesRepository:
     def test_bulk_create_null_fields_round_trip_through_copy(
         self, db: Session, series_repo: DataPointSeriesRepository
     ) -> None:
-        """external_id/zone_offset/is_daily_total=None must survive COPY, not become
+        """external_id/zone_offset=None must survive COPY, not become
         placeholder strings or fail to load - COPY has different NULL-encoding rules
         than a parameterized query, so this is worth checking explicitly.
         """
@@ -789,7 +789,6 @@ class TestDataPointSeriesRepository:
             series_type=SeriesType.steps,
             external_id=None,
             zone_offset=None,
-            is_daily_total=None,
             data_source_id=None,
         )
 
@@ -801,7 +800,6 @@ class TestDataPointSeriesRepository:
         stored = db.query(SeriesSample).filter(SeriesSample.recorded_at == sample.recorded_at).one()
         assert stored.external_id is None
         assert stored.zone_offset is None
-        assert stored.is_daily_total is None
         assert stored.value == Decimal("1.5")
 
     def test_bulk_create_keeps_seven_places_past_the_old_column(
@@ -837,58 +835,6 @@ class TestDataPointSeriesRepository:
         assert {series_type: stored[get_series_type_id(series_type)] for series_type in values} == {
             series_type: expected for series_type, (_, expected) in values.items()
         }
-
-    def test_a_sample_is_stored_without_a_daily_total_flag(
-        self, db: Session, series_repo: DataPointSeriesRepository
-    ) -> None:
-        user = UserFactory()
-        ts = datetime(2099, 1, 4, tzinfo=timezone.utc)
-        bulk, single = (
-            TimeSeriesSampleCreate(
-                user_id=user.id,
-                source="garmin",
-                recorded_at=ts + timedelta(minutes=n),
-                value=120,
-                series_type=SeriesType.steps,
-                is_daily_total=False,
-            )
-            for n in range(2)
-        )
-
-        series_repo.bulk_create(db, [bulk])
-        series_repo.create(db, single)
-        db.commit()
-
-        stored = (
-            db.query(SeriesSample.is_daily_total)
-            .filter(SeriesSample.recorded_at.in_([bulk.recorded_at, single.recorded_at]))
-            .all()
-        )
-        assert [flag for (flag,) in stored] == [None, None]
-
-    # ------------------------------------------------------------------
-    # get_daily_activity_aggregates — prefer-daily-total-else-sum logic
-    # ------------------------------------------------------------------
-
-    def _steps(
-        self,
-        user_id: UUID,
-        source: str,
-        device_model: str | None,
-        recorded_at: datetime,
-        value: int,
-        is_daily_total: bool | None,
-    ) -> TimeSeriesSampleCreate:
-        return TimeSeriesSampleCreate(
-            user_id=user_id,
-            source=source,
-            device_model=device_model,
-            recorded_at=recorded_at,
-            zone_offset="+00:00",
-            value=value,
-            series_type=SeriesType.steps,
-            is_daily_total=is_daily_total,
-        )
 
 
 class TestPerTypeWriteCounts:

@@ -3,6 +3,7 @@ from typing import cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import CursorResult, and_, func, or_, select, tuple_, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Query
 from sqlalchemy.orm.exc import MultipleResultsFound
 
@@ -440,30 +441,36 @@ class UserConnectionRepository(CrudRepository[UserConnection, UserConnectionCrea
         this on every batch, so EXISTING must stay silent.
         """
         existing = self.get_by_user_and_provider(db_session, user_id, provider)
-        if existing:
-            # Reactivate if revoked
-            if existing.status != ConnectionStatus.ACTIVE:
-                existing.status = ConnectionStatus.ACTIVE
-                existing.updated_at = datetime.now(timezone.utc)
-                db_session.add(existing)
-                db_session.commit()
-                db_session.refresh(existing)
-                return existing, SdkConnectionOutcome.REACTIVATED
-            return existing, SdkConnectionOutcome.EXISTING
+        if existing is None:
+            # Create new SDK connection (no tokens needed). A user's first batches can be processed
+            # at once and all find no row above, so the insert must not fail when another one wins.
+            now = datetime.now(timezone.utc)
+            connection = db_session.scalars(
+                insert(self.model)
+                .values(
+                    id=uuid4(),
+                    user_id=user_id,
+                    provider=provider,
+                    status=ConnectionStatus.ACTIVE,
+                    created_at=now,
+                    updated_at=now,
+                )
+                .on_conflict_do_nothing(index_elements=["user_id", "provider"])
+                .returning(self.model)
+            ).one_or_none()
+            db_session.commit()
+            if connection is not None:
+                db_session.refresh(connection)
+                return connection, SdkConnectionOutcome.CREATED
+            # Another batch won the insert. Its row may have been revoked since, so check it below.
+            existing = cast(UserConnection, self.get_by_user_and_provider(db_session, user_id, provider))
 
-        # Create new SDK connection (no tokens needed)
-        connection = UserConnection(
-            id=uuid4(),
-            user_id=user_id,
-            provider=provider,
-            access_token=None,
-            refresh_token=None,
-            token_expires_at=None,
-            status=ConnectionStatus.ACTIVE,
-            created_at=datetime.now(timezone.utc),
-            updated_at=datetime.now(timezone.utc),
-        )
-        db_session.add(connection)
-        db_session.commit()
-        db_session.refresh(connection)
-        return connection, SdkConnectionOutcome.CREATED
+        # Reactivate if revoked
+        if existing.status != ConnectionStatus.ACTIVE:
+            existing.status = ConnectionStatus.ACTIVE
+            existing.updated_at = datetime.now(timezone.utc)
+            db_session.add(existing)
+            db_session.commit()
+            db_session.refresh(existing)
+            return existing, SdkConnectionOutcome.REACTIVATED
+        return existing, SdkConnectionOutcome.EXISTING

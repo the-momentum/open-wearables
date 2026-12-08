@@ -4829,7 +4829,7 @@
           "External: Health Scores"
         ],
         "summary": "List Health Scores",
-        "description": "Returns health scores (sleep, recovery, readiness, etc.) for a user.\n\nOne OW score (provider `internal`) per category and day, from the highest-priority source.\n\nScores computed by Open Wearables (`provider: internal`) are deprecated: no new ones are\ncomputed starting November 6, 2026. Previously computed scores are still returned.",
+        "description": "Returns health scores (sleep, recovery, readiness, etc.) for a user.\n\nProvider scores are returned as stored, without picking among sources. `internal` scores,\ncomputed by the Health Scores add-on or by earlier versions of Open Wearables, come one per\ncategory and day: with several sources, the one from the highest-priority source.",
         "operationId": "list_health_scores_api_v1_users__user_id__health_scores_get",
         "security": [
           {

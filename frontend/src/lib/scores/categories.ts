@@ -17,7 +17,7 @@ export type CategorySpec = {
 	icon: Component;
 	/**
 	 * Where the readable score lives, when `value` is not it. Only resilience
-	 * needs this: `fill_missing_resilience_scores_task` stores the HRV
+	 * needs this: the resilience scores OW computed up to version 0.11 store the HRV
 	 * coefficient of variation in `value` and the 0-100 score beside it.
 	 */
 	scoreComponent?: string;

@@ -29,8 +29,10 @@
 					{#each group.items as item, index (item.name)}
 						{#if index > 0 || group.groupEvent}<span
 								aria-hidden="true"
-								class="text-muted-foreground/60">·</span
-							>{/if}
+								class="text-muted-foreground/60"
+							>
+								·
+							</span>{/if}
 						<span title="{item.name}{item.description ? `: ${item.description}` : ''}">
 							{item.label}
 						</span>

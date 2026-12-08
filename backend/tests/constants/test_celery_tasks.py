@@ -12,7 +12,7 @@ from app.integrations.celery.core import create_celery
 
 
 def _celery_app() -> Celery:
-    flags = dict.fromkeys(("data_lifecycle_enabled", "ow_scores_enabled", "telemetry_enabled"), True)
+    flags = dict.fromkeys(("data_lifecycle_enabled", "telemetry_enabled"), True)
     with patch.multiple(settings, **flags):
         celery_app = create_celery()
     celery_app.loader.import_default_modules()

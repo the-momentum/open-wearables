@@ -167,14 +167,10 @@ class Settings(BaseSettings):
     default_data_granularity: DataGranularity = DataGranularity.RAW
 
     # SCORE SETTINGS
-    # Compute OW's own (provider="internal") sleep and resilience scores. Device-reported scores
-    # from providers are stored regardless. The fill tasks are idempotent, so re-enabling backfills the gap.
-    ow_scores_enabled: bool = True
-    score_backfill_days: int = 30  # How far back the missing-score query looks
-    sleep_score_interval_seconds: int = 600  # How often to run the fill-missing-scores task (default: 10 min)
-    resilience_score_interval_seconds: int = (
-        600  # How often to run the fill-missing-resilience-scores task (default: 10 min)
-    )
+    # Open Wearables no longer computes scores of its own; provider-reported scores are stored as before.
+    # ow_scores_enabled does nothing in the core; it stays for extensions that still read it.
+    ow_scores_enabled: bool = False
+    score_backfill_days: int = 30  # How far back the extension's missing-score queries look
 
     # SYNC RUN TRACKING
     sync_run_tracking_enabled: bool = True
