@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Re-key existing Whoop whole-day strain, energy and steps onto the day the cycle covers.
+"""Re-key existing Whoop whole-day strain onto the day the cycle covers.
 
 All were written with recorded_at = the cycle's start. A Whoop cycle runs from one
 sleep onset to the next, so for anyone who falls asleep before local midnight the start
@@ -62,20 +62,6 @@ _HEALTH_SCORE = _Table(
     ),
     user_id="t.user_id",
     key="t.user_id, t.provider, t.category",
-)
-
-_DATA_POINT_SERIES = _Table(
-    name="series_sample",
-    label="series_sample (active_energy, total_energy, steps)",
-    eligible=(
-        "t.is_daily_total IS TRUE"
-        " AND EXISTS (SELECT 1 FROM data_source ds WHERE ds.id = t.data_source_id AND ds.provider = 'whoop')"
-        " AND EXISTS (SELECT 1 FROM series_type_definition std"
-        "             WHERE std.id = t.series_type_definition_id"
-        "               AND std.code IN ('active_energy', 'total_energy', 'steps'))"
-    ),
-    user_id="(SELECT ds.user_id FROM data_source ds WHERE ds.id = t.data_source_id)",
-    key="t.data_source_id, t.series_type_definition_id",
 )
 
 
@@ -171,7 +157,7 @@ def _rekey(db: Session, table: _Table, *, dry_run: bool) -> int:
 
 def rekey_whoop_cycle_days(db: Session, *, dry_run: bool) -> int:
     """Re-key Whoop cycle rows onto the day they cover. Does not commit -- caller owns the transaction."""
-    moved = sum(_rekey(db, table, dry_run=dry_run) for table in (_HEALTH_SCORE, _DATA_POINT_SERIES))
+    moved = _rekey(db, _HEALTH_SCORE, dry_run=dry_run)
     if dry_run:
         print("\nDry run -- no changes made.")
     return moved

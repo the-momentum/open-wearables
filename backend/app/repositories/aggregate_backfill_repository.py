@@ -73,7 +73,7 @@ _FIRST_ARCHIVED = text("SELECT min(bucket_start_at) FROM data_point_series_archi
 # One series' next rows after :after in time, so each batch reads only its own range of the index.
 _GARMIN_EPOCH_WINDOWS = text("""
     WITH batch AS (
-        SELECT s.recorded_at, s.window_seconds IS NULL AND s.is_daily_total IS NOT TRUE
+        SELECT s.recorded_at, s.window_seconds IS NULL
             AND s.external_id ~ '^[^-]+-[0-9a-f]+$'
             AND split_part(s.external_id, '-', 2) = to_hex(extract(epoch FROM s.recorded_at)::bigint) AS epoch
         FROM series_sample s
@@ -241,10 +241,6 @@ _RECORDS = {
         WHERE e.data_source_id = s.data_source_id AND e.category = 'sleep'
             AND e.start_datetime <= s.recorded_at AND e.end_datetime >= s.recorded_at
         ORDER BY e.end_datetime - e.start_datetime DESC LIMIT 1""",
-    SessionMatch.SLEEP_BY_ID_OR_END: """SELECT e.id FROM event_record e
-        WHERE e.data_source_id = s.data_source_id AND e.category = 'sleep'
-            AND (e.external_id = s.external_id OR e.end_datetime = s.recorded_at)
-        ORDER BY (e.external_id = s.external_id) DESC LIMIT 1""",
     SessionMatch.SLEEP_ENDED_BEFORE: """SELECT e.id FROM event_record e LEFT JOIN sleep_details d ON d.record_id = e.id
         WHERE e.data_source_id = s.data_source_id AND e.category = 'sleep' AND d.is_nap IS NOT TRUE
             AND e.end_datetime <= s.recorded_at AND e.end_datetime > s.recorded_at - interval '24 hours'
@@ -336,7 +332,7 @@ def _stat_params(rule: HistoryRule) -> dict[str, list[int]]:
 
 _BACKUP_COLUMNS = (
     "external_id, data_source_id, recorded_at, zone_offset, window_seconds, value, series_type_definition_id,"
-    " is_daily_total, created_at"
+    " created_at"
 )
 
 

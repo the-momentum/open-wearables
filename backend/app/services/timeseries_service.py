@@ -753,7 +753,7 @@ class TimeSeriesService(
                 sample.zone_offset,
                 sample.series_type_definition_id,
                 sample.value,
-                sample.is_daily_total,
+                None,
                 data_source,
                 window_seconds=sample.window_seconds,
             )
