@@ -8,6 +8,7 @@ from app.schemas.enums import (
     CervicalMucusAppearance,
     ContraceptiveMethod,
     HormoneTestResult,
+    MenopausalState,
     MenstrualFlow,
     OvulationTestResult,
     ReproductiveHealthType,
@@ -27,6 +28,10 @@ SDK_TYPE_TO_REPRODUCTIVE_HEALTH_TYPE: dict[str, ReproductiveHealthType] = {
     f"{_HK}Contraceptive": ReproductiveHealthType.CONTRACEPTIVE,
     f"{_HK}Pregnancy": ReproductiveHealthType.PREGNANCY,
     f"{_HK}Lactation": ReproductiveHealthType.LACTATION,
+    f"{_HK}BleedingDuringPregnancy": ReproductiveHealthType.BLEEDING_DURING_PREGNANCY,
+    f"{_HK}BleedingAfterPregnancy": ReproductiveHealthType.BLEEDING_AFTER_PREGNANCY,
+    f"{_HK}BleedingAfterMenopause": ReproductiveHealthType.BLEEDING_AFTER_MENOPAUSE,
+    f"{_HK}MenopausalState": ReproductiveHealthType.MENOPAUSAL_STATE,
     f"{_HK}InfrequentMenstrualCycles": ReproductiveHealthType.INFREQUENT_MENSTRUAL_CYCLES,
     f"{_HK}IrregularMenstrualCycles": ReproductiveHealthType.IRREGULAR_MENSTRUAL_CYCLES,
     f"{_HK}ProlongedMenstrualPeriods": ReproductiveHealthType.PROLONGED_MENSTRUAL_PERIODS,
@@ -49,16 +54,27 @@ HEALTH_CONNECT_REPRODUCTIVE_HEALTH_TYPES: frozenset[ReproductiveHealthType] = fr
 
 _HORMONE_TEST = {1: HormoneTestResult.NEGATIVE, 2: HormoneTestResult.POSITIVE, 3: HormoneTestResult.INDETERMINATE}
 
+# HKCategoryValueVaginalBleeding, which HKCategoryValueMenstrualFlow was renamed to in iOS 18
+_HK_BLEEDING = {
+    1: MenstrualFlow.UNSPECIFIED,
+    2: MenstrualFlow.LIGHT,
+    3: MenstrualFlow.MEDIUM,
+    4: MenstrualFlow.HEAVY,
+    5: MenstrualFlow.NONE,
+}
+
 # An SDK type's `value` number -> normalized value. A type not listed carries no value: the entry
 # itself is the signal (HealthKit sends 0, Health Connect 1).
 SDK_REPRODUCTIVE_HEALTH_VALUES: dict[str, dict[int, str]] = {
-    # HKCategoryValueMenstrualFlow
-    f"{_HK}MenstrualFlow": {
-        1: MenstrualFlow.UNSPECIFIED,
-        2: MenstrualFlow.LIGHT,
-        3: MenstrualFlow.MEDIUM,
-        4: MenstrualFlow.HEAVY,
-        5: MenstrualFlow.NONE,
+    f"{_HK}MenstrualFlow": _HK_BLEEDING,
+    f"{_HK}BleedingDuringPregnancy": _HK_BLEEDING,
+    f"{_HK}BleedingAfterPregnancy": _HK_BLEEDING,
+    f"{_HK}BleedingAfterMenopause": _HK_BLEEDING,
+    # HKCategoryValueMenopausalState
+    f"{_HK}MenopausalState": {
+        1: MenopausalState.MENOPAUSE,
+        2: MenopausalState.PERIMENOPAUSE,
+        3: MenopausalState.NONE,
     },
     # MenstruationFlowRecord.FLOW_*
     "MENSTRUAL_FLOW": {

@@ -102,6 +102,9 @@ class TestValue:
             (f"{HK}ProgesteroneTestResult", 3, "indeterminate"),
             (f"{HK}Contraceptive", 4, "iud"),
             (f"{HK}Contraceptive", 6, "oral"),
+            (f"{HK}BleedingDuringPregnancy", 4, "heavy"),
+            (f"{HK}BleedingAfterMenopause", 5, "none"),
+            (f"{HK}MenopausalState", 2, "perimenopause"),
         ],
     )
     def test_platform_number_becomes_shared_value(self, sdk_type: str, number: int, expected: str) -> None:

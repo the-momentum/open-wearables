@@ -19,6 +19,10 @@ class ReproductiveHealthType(StrEnum):
     CONTRACEPTIVE = "contraceptive"
     PREGNANCY = "pregnancy"
     LACTATION = "lactation"
+    BLEEDING_DURING_PREGNANCY = "bleeding_during_pregnancy"
+    BLEEDING_AFTER_PREGNANCY = "bleeding_after_pregnancy"
+    BLEEDING_AFTER_MENOPAUSE = "bleeding_after_menopause"
+    MENOPAUSAL_STATE = "menopausal_state"
     # Cycle deviations HealthKit detects itself (iOS 16+), named as the Health app shows them.
     INFREQUENT_MENSTRUAL_CYCLES = "infrequent_menstrual_cycles"
     IRREGULAR_MENSTRUAL_CYCLES = "irregular_menstrual_cycles"
@@ -75,9 +79,19 @@ class ContraceptiveMethod(StrEnum):
     PATCH = "patch"
 
 
+class MenopausalState(StrEnum):
+    MENOPAUSE = "menopause"
+    PERIMENOPAUSE = "perimenopause"
+    NONE = "none"
+
+
 # The values each type takes; a type not listed has none.
 REPRODUCTIVE_HEALTH_VALUE_ENUMS: dict[ReproductiveHealthType, type[StrEnum]] = {
     ReproductiveHealthType.MENSTRUAL_FLOW: MenstrualFlow,
+    ReproductiveHealthType.BLEEDING_DURING_PREGNANCY: MenstrualFlow,
+    ReproductiveHealthType.BLEEDING_AFTER_PREGNANCY: MenstrualFlow,
+    ReproductiveHealthType.BLEEDING_AFTER_MENOPAUSE: MenstrualFlow,
+    ReproductiveHealthType.MENOPAUSAL_STATE: MenopausalState,
     ReproductiveHealthType.CERVICAL_MUCUS: CervicalMucusAppearance,
     ReproductiveHealthType.OVULATION_TEST: OvulationTestResult,
     ReproductiveHealthType.PREGNANCY_TEST: HormoneTestResult,

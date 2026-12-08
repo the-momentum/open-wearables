@@ -368,6 +368,10 @@ HealthKit and Health Connect number their values differently. Open Wearables map
 | `contraceptive` | `unspecified`, `implant`, `injection`, `iud`, `intravaginal_ring`, `oral`, `patch` | ✅ | ❌ |
 | `pregnancy` | null; the pregnancy runs from `start_time` to `end_time` | ✅ | ❌ |
 | `lactation` | null | ✅ | ❌ |
+| `bleeding_during_pregnancy` | `unspecified`, `none`, `light`, `medium`, `heavy` | ✅ (iOS 18+) | ❌ |
+| `bleeding_after_pregnancy` | `unspecified`, `none`, `light`, `medium`, `heavy` | ✅ (iOS 18+) | ❌ |
+| `bleeding_after_menopause` | `unspecified`, `none`, `light`, `medium`, `heavy` | ✅ (iOS 27+) | ❌ |
+| `menopausal_state` | `menopause`, `perimenopause`, `none` | ✅ (iOS 27+) | ❌ |
 | `infrequent_menstrual_cycles` | null | ✅ (iOS 16+) | ❌ |
 | `irregular_menstrual_cycles` | null | ✅ (iOS 16+) | ❌ |
 | `prolonged_menstrual_periods` | null | ✅ (iOS 16+) | ❌ |

@@ -19607,7 +19607,7 @@
               }
             ],
             "title": "Value",
-            "description": "Normalized value, by `type`: `menstrual_flow`: unspecified, none, light, medium, heavy; `cervical_mucus`: unknown, dry, sticky, creamy, watery, egg_white, unusual; `ovulation_test`: negative, lh_surge, estrogen_surge, indeterminate; `pregnancy_test`: negative, positive, indeterminate; `progesterone_test`: negative, positive, indeterminate; `contraceptive`: unspecified, implant, injection, iud, intravaginal_ring, oral, patch. Null for the other types, where the entry itself is the signal.",
+            "description": "Normalized value, by `type`: `menstrual_flow`: unspecified, none, light, medium, heavy; `bleeding_during_pregnancy`: unspecified, none, light, medium, heavy; `bleeding_after_pregnancy`: unspecified, none, light, medium, heavy; `bleeding_after_menopause`: unspecified, none, light, medium, heavy; `menopausal_state`: menopause, perimenopause, none; `cervical_mucus`: unknown, dry, sticky, creamy, watery, egg_white, unusual; `ovulation_test`: negative, lh_surge, estrogen_surge, indeterminate; `pregnancy_test`: negative, positive, indeterminate; `progesterone_test`: negative, positive, indeterminate; `contraceptive`: unspecified, implant, injection, iud, intravaginal_ring, oral, patch. Null for the other types, where the entry itself is the signal.",
             "example": "light"
           },
           "cycle_start": {
@@ -19672,6 +19672,10 @@
           "contraceptive",
           "pregnancy",
           "lactation",
+          "bleeding_during_pregnancy",
+          "bleeding_after_pregnancy",
+          "bleeding_after_menopause",
+          "menopausal_state",
           "infrequent_menstrual_cycles",
           "irregular_menstrual_cycles",
           "prolonged_menstrual_periods",
