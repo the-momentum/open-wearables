@@ -71,7 +71,6 @@ from app.schemas.enums import (
     EventCategory,
     PeriodKind,
     ProviderName,
-    Resolution,
     SeriesType,
     TimelineBucket,
     TimelineGroupBy,
@@ -378,15 +377,13 @@ class DataPointSeriesRepository(
         data_source = self.data_source_repo.ensure_for_creator(db_session, creator)
 
         creation_data = creator.model_dump(
-            exclude={*DATA_SOURCE_FIELDS, "series_type", "data_source_id", "period", "session"}
+            exclude={*DATA_SOURCE_FIELDS, "series_type", "data_source_id", "period", "session", "is_daily_total"}
         )
 
         # Set the proper values
         creation_data["data_source_id"] = data_source.id
         creation_data["series_type_definition_id"] = get_series_type_id(creator.series_type)
         creation_data["value"] = round(creator.value, SERIES_VALUE_SCALE)
-        # Day values live in the aggregate tables: a sample is a reading, the column waits to be dropped.
-        creation_data["is_daily_total"] = None
 
         creation = self.model(**creation_data)
         if creator.period is not None or creator.session is not None:
@@ -587,7 +584,6 @@ class DataPointSeriesRepository(
         window_seconds: int | None
         value: Decimal | float | int
         series_type_definition_id: int
-        is_daily_total: bool | None
 
     # Single source of truth for the COPY/INSERT column list, derived from _StagingRow's
     # own field names above so the SQL text and the row shape can't drift apart.
@@ -615,7 +611,6 @@ class DataPointSeriesRepository(
                     window_seconds=creator.window_seconds,
                     value=round(creator.value, SERIES_VALUE_SCALE),
                     series_type_definition_id=get_series_type_id(creator.series_type),
-                    is_daily_total=None,
                 )
             )
 
@@ -671,13 +666,11 @@ class DataPointSeriesRepository(
                             external_id = excluded.external_id,
                             value = excluded.value,
                             zone_offset = excluded.zone_offset,
-                            window_seconds = excluded.window_seconds,
-                            is_daily_total = excluded.is_daily_total
+                            window_seconds = excluded.window_seconds
                         WHERE series_sample.value IS DISTINCT FROM excluded.value
                            OR series_sample.external_id IS DISTINCT FROM excluded.external_id
                            OR series_sample.zone_offset IS DISTINCT FROM excluded.zone_offset
                            OR series_sample.window_seconds IS DISTINCT FROM excluded.window_seconds
-                           OR series_sample.is_daily_total IS DISTINCT FROM excluded.is_daily_total
                         RETURNING (xmax = 0) AS was_insert, series_type_definition_id
                     )
                     SELECT series_type_definition_id, count(*) FILTER (WHERE was_insert) AS inserted
@@ -837,8 +830,6 @@ class DataPointSeriesRepository(
             )
             .join(DataSource, self.model.data_source_id == DataSource.id)
             .filter(DataSource.user_id == user_id)
-            # A day's own total would land inside one bucket and double-count the day.
-            .filter(self.model.is_daily_total.isnot(True))
             .group_by(bucket, self.model.series_type_definition_id, self.model.data_source_id)
             .order_by(
                 bucket.desc() if backward else bucket,
@@ -944,11 +935,11 @@ class DataPointSeriesRepository(
                 available.extend([at < end + OFFSET_REACH, (end - timedelta(microseconds=1)).date() >= LOCAL_DAY])
             probe = (SeriesAggregate.data_source_id, SeriesAggregate.series_type_definition_id, at, available)
         else:
-            probe = self._sample_probe(start, end, intraday_only=params.resolution is not Resolution.RAW)
+            probe = self._sample_probe(start, end)
         # Each (series, source) pair with the probe that found it: a tie is broken by counting with that probe.
         found = dict.fromkeys(self._populated(db_session, pairs, *probe), probe)
         if params.resolution in PERIOD_RESOLUTIONS and sample_sources:
-            sample_probe = self._sample_probe(start, end, intraday_only=True, local_days=True)
+            sample_probe = self._sample_probe(start, end, local_days=True)
             unfound = [pair for pair in pairs if pair[1] in sample_sources and pair not in found]
             found |= dict.fromkeys(self._populated(db_session, unfound, *sample_probe), sample_probe)
 
@@ -985,9 +976,7 @@ class DataPointSeriesRepository(
             winners[type_id] = min(counts, key=lambda row: (-row[1], str(row[0])))[0]
         return winners
 
-    def _sample_probe(
-        self, start: datetime | None, end: datetime | None, intraday_only: bool, local_days: bool = False
-    ) -> tuple:
+    def _sample_probe(self, start: datetime | None, end: datetime | None, local_days: bool = False) -> tuple:
         """The source, series and instant columns of samples, and the conditions a sample in the window meets;
         with ``local_days``, a sample of the window's local days, as day reads count them."""
         at = self.model.recorded_at
@@ -1000,10 +989,6 @@ class DataPointSeriesRepository(
             available.append(day >= start.date())
         if local_days and end is not None:
             available.append(day <= (end - timedelta(microseconds=1)).date())
-        if intraday_only:
-            # Bucketed and sample-counted day reads drop daily totals, so a source holding only those has
-            # nothing to offer there and must not outrank one with real intraday samples.
-            available.append(self.model.is_daily_total.isnot(True))
         return self.model.data_source_id, self.model.series_type_definition_id, at, available
 
     @staticmethod
@@ -1420,7 +1405,6 @@ class DataPointSeriesRepository(
                 DataSource.user_id == user_id,
                 *self._local_day_window(local_date, start_date, end_date),
                 self.model.series_type_definition_id == steps_id,
-                self.model.is_daily_total.isnot(True),
             )
             .group_by(
                 local_date,

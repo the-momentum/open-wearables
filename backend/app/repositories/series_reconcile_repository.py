@@ -66,8 +66,8 @@ INSTANT_SECONDS = 60
 
 
 def _mergeable(alias: str) -> str:
-    """Samples that cover part of a day: a day's own total or a whole-day window has no time to split."""
-    return f"{alias}.is_daily_total IS NOT TRUE AND coalesce({alias}.window_seconds, 0) < 86400"
+    """Samples that cover part of a day: a whole-day window has no time to split."""
+    return f"coalesce({alias}.window_seconds, 0) < 86400"
 
 
 def _length(alias: str) -> str:

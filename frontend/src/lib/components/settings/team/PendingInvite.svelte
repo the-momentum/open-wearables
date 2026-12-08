@@ -27,9 +27,9 @@
 <SettingRow below>
 	{#snippet title()}
 		<span class="truncate text-sm font-medium text-foreground">{invitation.email}</span>
-		<Badge tone={invitationTone(invitation.status)} class="max-sm:ml-auto"
-			>{invitation.status}</Badge
-		>
+		<Badge tone={invitationTone(invitation.status)} class="max-sm:ml-auto">
+			{invitation.status}
+		</Badge>
 	{/snippet}
 
 	{#snippet meta()}

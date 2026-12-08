@@ -547,14 +547,6 @@ class TestSeriesRollup:
         self._sample(source, heart_rate, datetime(2099, 1, 1, 22, 30, tzinfo=timezone.utc), "60", zone_offset="+02:00")
         self._sample(source, steps, datetime(2099, 1, 1, 10, tzinfo=timezone.utc), "300", zone_offset="+02:00")
         self._sample(source, steps, datetime(2099, 1, 1, 11, tzinfo=timezone.utc), "500", zone_offset="+02:00")
-        self._sample(
-            source,
-            steps,
-            datetime(2099, 1, 1, 0, tzinfo=timezone.utc),
-            "9000",
-            zone_offset="+02:00",
-            is_daily_total=True,
-        )
 
         SeriesRollupRepository().roll_up(db, source.id, [DAY])
 
@@ -563,7 +555,6 @@ class TestSeriesRollup:
         # 23:30 UTC on Dec 31 is 01:30 on Jan 1 at +02:00; 22:30 UTC on Jan 1 is already Jan 2.
         assert (hr.min, hr.max, hr.last, hr.count, hr.sum) == (Decimal("50"), Decimal("90"), Decimal("90"), 2, None)
         assert (hr.period_start, hr.zone_offset) == (CalendarPeriod.of_date(DAY, "+02:00").start, "+02:00")
-        # The provider's daily total is not one of the samples.
         assert (step.sum, step.count) == (Decimal("800"), 2)
 
     def test_a_day_rolled_up_again_recomputes_the_series_with_samples_and_keeps_the_rest(self, db: Session) -> None:

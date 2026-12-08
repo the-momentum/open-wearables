@@ -504,36 +504,6 @@ class TestTimeSeriesServiceGetTimeseries:
         # Assert
         assert [s.timestamp for s in result.data] == [far_off + timedelta(minutes=m) for m in range(3)]
 
-    def test_daily_totals_do_not_land_in_intraday_buckets(self, db: Session) -> None:
-        """A day's step total must not be summed into a minute alongside the intraday samples."""
-        # Arrange - 3 samples of 10 steps, plus the provider's own daily total for that day
-        user = UserFactory()
-        mapping = DataSourceFactory(user=user)
-        series_type = SeriesTypeDefinitionFactory.get_or_create_steps()
-        for second in range(3):
-            DataPointSeriesFactory(
-                mapping=mapping,
-                series_type=series_type,
-                recorded_at=self._START + timedelta(seconds=second),
-                value=10,
-                is_daily_total=False,
-            )
-        DataPointSeriesFactory(
-            mapping=mapping,
-            series_type=series_type,
-            recorded_at=self._START + timedelta(seconds=30),
-            value=12000,
-            is_daily_total=True,
-        )
-
-        # Act
-        result = timeseries_service.get_timeseries(
-            db, user.id, [SeriesType.steps], self._params(resolution=Resolution.ONE_MIN)
-        )
-
-        # Assert - the minute reports the 30 steps actually taken, not 12030
-        assert [s.value for s in result.data] == [30]
-
     def test_paging_backward_returns_buckets_adjacent_to_the_cursor(self, db: Session) -> None:
         """Paging back must land on the buckets just before the cursor, not the oldest in range."""
         # Arrange
@@ -747,37 +717,6 @@ class TestTimeSeriesServiceGetTimeseries:
 
         # Assert - without this the two filters intersect to nothing
         assert {(s.value, s.source.provider) for s in result.data} == {(200, "whoop")}
-
-    def test_priority_skips_a_source_holding_only_daily_totals(self, db: Session) -> None:
-        """Bucketed reads drop daily totals, so a source with nothing else must not win."""
-        # Arrange - the watch outranks the band but only reported the day's own step total
-        user = UserFactory()
-        watch = DataSourceFactory(user=user, provider="garmin", source="garmin", device_type="watch")
-        band = DataSourceFactory(user=user, provider="whoop", source="whoop", device_type="band")
-        steps = SeriesTypeDefinitionFactory.get_or_create_steps()
-        DataPointSeriesFactory(
-            mapping=watch, series_type=steps, recorded_at=self._START, value=9000, is_daily_total=True
-        )
-        for second in range(3):
-            DataPointSeriesFactory(
-                mapping=band,
-                series_type=steps,
-                recorded_at=self._START + timedelta(seconds=second),
-                value=10,
-                is_daily_total=False,
-            )
-
-        # Act
-        result = timeseries_service.get_timeseries(
-            db,
-            user.id,
-            [SeriesType.steps],
-            self._params(resolution=Resolution.ONE_MIN),
-            source_selection=SourceSelection.PER_RANGE,
-        )
-
-        # Assert - without this the watch wins and the bucket it would fill is then discarded
-        assert [(s.value, s.source.provider) for s in result.data] == [(30, "whoop")]
 
     def test_priority_on_days_takes_the_source_holding_day_rows(self, db: Session) -> None:
         """With the rollup on and caught up, day reads come from the day rows: a source with only a provider day

@@ -70,7 +70,7 @@ uv run python scripts/data_migrations/backfill_whoop_strain_event_record.py \
 
 
 # TODO: Remove this after ~2026-11-01 once all deployments have migrated.
-# Moves Whoop whole-day strain and energy off the cycle's start onto the day the cycle
+# Moves Whoop whole-day strain off the cycle's start onto the day the cycle
 # covers. Must stay after the strain backfill above, which is what tells cycle strain
 # apart from legacy workout strain. Idempotent, no-op once re-keyed.
 echo 'Running Whoop cycle day re-key...'

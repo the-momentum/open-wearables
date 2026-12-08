@@ -13,23 +13,23 @@ dependencies = [
     "fastapi-cli>=0.0.34",
     "celery>=5.7.0",
     "flower>=2.2.0",
-    "redis>=8.1.0",
+    "redis>=8.2.0",
     "sentry-sdk[fastapi]>=2.75.0",
     "python-multipart>=0.0.34",
     "python-jose[cryptography]>=3.5.0",
     "httpx[http2]>=0.28.1",
     "alembic>=1.20.1",
-    "boto3>=1.44.9",
+    "boto3>=1.44.14",
     "requests>=2.34.2",
     "bcrypt>=5.0.0",
     "isodate>=0.7.2",
-    "resend>=2.54.0",
+    "resend>=2.56.0",
     "pyyaml>=6.0.4",
-    "svix>=2.10.0",
-    "faker>=40.54.0",
+    "svix>=2.11.1",
+    "faker>=40.63.0",
     "fitdecode>=0.11.0",
-    "google-auth>=2.62.2",
-    "packaging>=26.3",
+    "google-auth>=2.63.1",
+    "packaging>=26.4",
 ]
 
 [project.optional-dependencies]
@@ -45,7 +45,7 @@ otel = [
 code-quality = [
     "pre-commit>=4.7.0",
     "ruff>=0.17.6",
-    "ty>=0.0.108",
+    "ty>=0.0.114",
 ]
 dev = [
     "pytest>=9.2.0",
