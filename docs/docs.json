@@ -38,6 +38,14 @@
       "destination": "/developer-portal/settings/team#changing-your-password"
     },
     {
+      "source": "/scores/sleep-score",
+      "destination": "/scores/health-scores"
+    },
+    {
+      "source": "/scores/resilience-score",
+      "destination": "/scores/health-scores"
+    },
+    {
       "source": "/dev-guides/backend-e2e-integration",
       "destination": "/dev-guides/integration-guide"
     },
@@ -78,19 +86,17 @@
             ]
           },
           {
-            "group": "Health Scores",
-            "pages": [
-              "scores/health-scores",
-              "scores/sleep-score",
-              "scores/resilience-score"
-            ]
-          },
-          {
             "group": "Providers",
             "pages": [
               "providers/supported",
               "providers/coverage",
               "providers/historical-data"
+            ]
+          },
+          {
+            "group": "Health Scores",
+            "pages": [
+              "scores/health-scores"
             ]
           },
           {

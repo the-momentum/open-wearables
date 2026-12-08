@@ -26,7 +26,6 @@ dependencies = [
     "resend>=2.56.0",
     "pyyaml>=6.0.4",
     "svix>=2.11.1",
-    "numpy>=2.5.5",
     "faker>=40.63.0",
     "fitdecode>=0.11.0",
     "google-auth>=2.63.1",
