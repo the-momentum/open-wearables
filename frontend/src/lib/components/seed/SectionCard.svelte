@@ -10,6 +10,7 @@
 		title: name,
 		summary,
 		on = $bindable(true),
+		gap = 'gap-5',
 		children
 	}: {
 		icon: Component;
@@ -17,6 +18,8 @@
 		/** What the section holds, in one line, for while it is folded. */
 		summary: string;
 		on?: boolean;
+		/** Between the body's rows: closer where they are fewer and lighter. */
+		gap?: 'gap-3' | 'gap-4' | 'gap-5';
 		children: Snippet;
 	} = $props();
 </script>
@@ -28,7 +31,7 @@
 	{#snippet control()}<Switch bind:checked={on} label="Generate {name.toLowerCase()}" />{/snippet}
 
 	{#snippet details()}
-		<div class="flex flex-col gap-4 border-t border-border pt-4" class:opacity-50={!on}>
+		<div class="flex flex-col {gap}" class:opacity-50={!on}>
 			{@render children()}
 		</div>
 	{/snippet}

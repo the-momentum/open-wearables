@@ -1,12 +1,12 @@
 from collections.abc import Sequence
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import event as sa_event
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Query
 
-from app.config import settings
 from app.database import DbSession
 from app.integrations.rollup_queue import mark_dirty_days
 from app.models import (
@@ -34,7 +34,7 @@ from app.repositories.data_point_series_repository import WorkoutWindow
 from app.repositories.data_type_coverage_repository import data_type_coverage_repository
 from app.repositories.event_record_repository import local_days
 from app.schemas.data_type_coverage import CoverageSpan
-from app.schemas.enums import EventCategory, HealthScoreCategory, SeriesType, SourceSelection, get_series_type_unit
+from app.schemas.enums import EventCategory, SeriesType, SourceSelection, get_series_type_unit
 from app.schemas.model_crud.activities import (
     EventRecordCreate,
     EventRecordDetailCreate,
@@ -76,7 +76,6 @@ from app.services.outgoing_webhooks.events import (
     on_workout_created,
 )
 from app.services.priority_service import priority_service
-from app.services.scores.sleep_service import sleep_score_service
 from app.services.services import AppService
 from app.services.sleep_finality import final_record_ids
 from app.services.sleep_naps import reclassify_naps
@@ -214,21 +213,6 @@ class EventRecordService(
 
         return result
 
-    @staticmethod
-    def _to_local(dt: datetime, zone_offset: str | None) -> datetime:
-        """Shift a datetime into the session's local zone (mirrors SQL logic in fill task)."""
-        dt = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
-        if zone_offset is not None:
-            sign = 1 if zone_offset[0] == "+" else -1
-            hours, minutes = int(zone_offset[1:3]), int(zone_offset[4:6])
-            dt = dt.astimezone(timezone(timedelta(hours=sign * hours, minutes=sign * minutes)))
-        return dt
-
-    @classmethod
-    def _local_sleep_date(cls, start_datetime: datetime, zone_offset: str | None) -> date:
-        """Return the local calendar date of a sleep session start."""
-        return cls._to_local(start_datetime, zone_offset).date()
-
     def _widen_sleep_coverage(self, db_session: DbSession, session: EventRecord) -> None:
         """Widen the provider's sleep coverage to a session re-sent over a longer window.
 
@@ -247,64 +231,6 @@ class EventRecordService(
         )
         data_type_coverage_repository.record(db_session, [span])
 
-    def _recompute_sleep_scores(
-        self,
-        db_session: DbSession,
-        user_id: UUID,
-        sleep_dates: set[date],
-    ) -> None:
-        """Delete existing internal sleep scores for each date and recompute them immediately.
-
-        Accepts multiple dates so callers can cover both the old and new local
-        date when a session shifts across midnight.  The session data has already
-        been flushed, so sleep_score_service sees up-to-date rows within the
-        same transaction.
-
-        Scores per session rather than per date, matching fill_missing_sleep_scores.
-        The two writers have to agree: recorded_at is what the unique constraint keys
-        on, so a second convention here produces a duplicate score instead of
-        replacing the existing one.
-        """
-        if not settings.ow_scores_enabled:
-            return
-
-        # Widened by a day either side so a session whose local start lands on a target
-        # date is still inside the window whatever its zone offset.
-        window_start = datetime.combine(min(sleep_dates), time.min, tzinfo=timezone.utc) - timedelta(days=1)
-        window_end = datetime.combine(max(sleep_dates), time.min, tzinfo=timezone.utc) + timedelta(days=2)
-
-        scorable = [
-            (record, self._to_local(record.end_datetime, record.zone_offset))
-            for record, details in self.crud.get_sleep_records_with_details(
-                db_session, user_id, window_start, window_end
-            )
-            if details is not None and not details.is_nap and details.sleep_total_duration_minutes
-        ]
-
-        # A session running past midnight is scored on the day it ends, so clear the wake
-        # dates of the sessions the caller named as well as the start dates themselves.
-        stale_dates = sleep_dates | {
-            local_end.date()
-            for record, local_end in scorable
-            if self._local_sleep_date(record.start_datetime, record.zone_offset) in sleep_dates
-        }
-
-        # Rebuild every session scored on a cleared date, not just the caller's — an
-        # earlier session ending that morning is scored there too and would otherwise
-        # be deleted without being rewritten.
-        sessions = [
-            (record.id, record.data_source_id, local_end)
-            for record, local_end in scorable
-            if local_end.date() in stale_dates
-        ]
-
-        for d in stale_dates:
-            self.health_score_repo.delete_for_user_date(db_session, user_id, d, HealthScoreCategory.SLEEP)
-
-        creators = sleep_score_service.build_internal_sleep_scores(db_session, user_id, sessions)
-        if creators:
-            self.health_score_repo.bulk_create(db_session, creators)
-
     def reclassify_sleep_naps(
         self,
         db_session: DbSession,
@@ -314,15 +240,9 @@ class EventRecordService(
     ) -> int:
         """Re-flag a data source's naps around the given local wake dates (its whole history for None).
 
-        A session that became or stopped being a nap is rescored with its day. The caller commits.
-        Returns how many flags changed.
+        The caller commits. Returns how many flags changed.
         """
-        changes = reclassify_naps(db_session, data_source_id, wake_dates)
-        if changes:
-            # Per day: the score query caps its rows from the window's start, so far-apart days would lose scores
-            for wake_date in sorted({change.wake_date for change in changes}):
-                self._recompute_sleep_scores(db_session, user_id, {wake_date})
-        return len(changes)
+        return len(reclassify_naps(db_session, data_source_id, wake_dates))
 
     def reclassify_sleep_naps_after_write(self, db_session: DbSession, user_id: UUID, record: EventRecord) -> bool:
         """Re-flag the naps around a stored sleep session and commit; True when a flag changed.
@@ -341,6 +261,10 @@ class EventRecordService(
                 "Nap re-flagging failed after sleep write", exc_info=e, record_id=str(record_id), user_id=str(user_id)
             )
         return False
+
+    def claim_sleep_stored_without_id(self, db_session: DbSession, user_id: UUID, record: EventRecordCreate) -> None:
+        """Give the record's external_id to the overlapping night of its provider stored without one."""
+        self.crud.claim_sleep_stored_without_id(db_session, user_id, record)
 
     def find_adjacent_sleep_record(
         self,
@@ -393,8 +317,12 @@ class EventRecordService(
         record: EventRecordCreate,
         detail: EventRecordDetailCreate,
         threshold_minutes: int,
+        merge_adjacent: bool = True,
     ) -> EventRecord:
         """Create a sleep record, merging with any adjacent session within threshold_minutes.
+
+        A session already stored under the record's external_id is refreshed in place wherever it sits.
+        Without merge_adjacent, no other session is merged into it.
 
         When an adjacent session already exists in the database within the gap threshold,
         the two records are merged: the time window expands to cover both, stage minutes
@@ -405,7 +333,7 @@ class EventRecordService(
         never loses the original data.
         """
         result, inserted, final_detail = self._create_or_merge_sleep_inner(
-            db_session, user_id, record, detail, threshold_minutes
+            db_session, user_id, record, detail, threshold_minutes, merge_adjacent
         )
         is_nap = final_detail.is_nap
         if self.reclassify_sleep_naps_after_write(db_session, user_id, result) and result.sleep_detail is not None:
@@ -469,16 +397,27 @@ class EventRecordService(
         record: EventRecordCreate,
         detail: EventRecordDetailCreate,
         threshold_minutes: int,
+        merge_adjacent: bool = True,
     ) -> tuple[EventRecord, bool, EventRecordDetailCreate]:
-        adjacent = self.find_adjacent_sleep_record(
-            db_session,
-            user_id,
-            record.start_datetime,
-            record.end_datetime,
-            threshold_minutes,
-            source=record.source,
-            provider=record.provider,
-        )
+        adjacent = None
+        if record.external_id is not None:
+            adjacent = self.crud.find_sleep_by_external_id(
+                db_session,
+                user_id,
+                self.data_source_repo.provider_of(record).value,
+                record.external_id,
+                record.start_datetime,
+            )
+        if adjacent is None and merge_adjacent:
+            adjacent = self.crud.find_adjacent_sleep_record(
+                db_session,
+                user_id,
+                record.start_datetime,
+                record.end_datetime,
+                threshold_minutes,
+                source=record.source,
+                provider=record.provider,
+            )
 
         if adjacent is not None:
             # Same external_id → re-ingestion of the same session (e.g. webhook
@@ -486,15 +425,23 @@ class EventRecordService(
             # of accumulating them on top of the existing ones.
             if record.external_id is not None and adjacent.external_id == record.external_id:
                 old_start, old_end, old_zone = adjacent.start_datetime, adjacent.end_datetime, adjacent.zone_offset
-                for field in ("start_datetime", "end_datetime", "zone_offset"):
-                    new_val = getattr(record, field, None)
-                    if new_val is not None:
-                        setattr(adjacent, field, new_val)
-                adjacent.duration_seconds = int((adjacent.end_datetime - adjacent.start_datetime).total_seconds())
+                nested = db_session.begin_nested()
+                try:
+                    for field in ("start_datetime", "end_datetime", "zone_offset"):
+                        new_val = getattr(record, field, None)
+                        if new_val is not None:
+                            setattr(adjacent, field, new_val)
+                    adjacent.duration_seconds = int((adjacent.end_datetime - adjacent.start_datetime).total_seconds())
+                    db_session.flush()
+                    nested.commit()
+                except IntegrityError:
+                    # Another night holds the delivery's window: like an insert that conflicts, it is not stored
+                    nested.rollback()
+                    db_session.refresh(adjacent)
+                    return adjacent, False, detail
                 if adjacent.end_datetime != old_end:
                     # Its provider score sits at the old end, which a shortened night leaves outside its window.
                     self.health_score_repo.drop_provider_sleep_score(db_session, adjacent.data_source_id, old_end)
-                db_session.flush()
                 self._widen_sleep_coverage(db_session, adjacent)
                 # Its session rows are rolled up over the window it has now, on the days it left and joined.
                 mark_dirty_days(
@@ -514,14 +461,6 @@ class EventRecordService(
                     db_session,
                     detail.model_copy(update={"record_id": adjacent.id}),
                     detail_type=EventCategory.SLEEP,
-                )
-                self._recompute_sleep_scores(
-                    db_session,
-                    user_id,
-                    {
-                        self._local_sleep_date(old_start, old_zone),
-                        self._local_sleep_date(adjacent.start_datetime, adjacent.zone_offset),
-                    },
                 )
                 db_session.commit()
                 return adjacent, False, detail
@@ -653,11 +592,6 @@ class EventRecordService(
                     detail.model_copy(update={"record_id": adjacent.id, **merged_detail_fields}),
                     detail_type=EventCategory.SLEEP,
                 )
-                self._recompute_sleep_scores(
-                    db_session,
-                    user_id,
-                    {self._local_sleep_date(adjacent.start_datetime, adjacent.zone_offset)},
-                )
                 db_session.commit()
                 return adjacent, False, detail
 
@@ -680,11 +614,6 @@ class EventRecordService(
                     detail.model_copy(update={"record_id": adjacent.id, **merged_detail_fields}),
                     detail_type=EventCategory.SLEEP,
                 )
-                self._recompute_sleep_scores(
-                    db_session,
-                    user_id,
-                    {self._local_sleep_date(adjacent.start_datetime, adjacent.zone_offset)},
-                )
                 db_session.commit()
                 return adjacent, False, detail
 
@@ -694,24 +623,22 @@ class EventRecordService(
                 merged_final_detail,
                 detail_type=EventCategory.SLEEP,
             )
-            adj_start, adj_zone = adjacent.start_datetime, adjacent.zone_offset
             # The first segment's session values (the provider's lowest heart rate, our rollup) would go with
             # its record; they move to the merged night, where the next segment's values combine with them.
             self.aggregate_repo.move_record(db_session, adjacent.id, created_record.id)
             self.crud.delete_flush(db_session, adjacent)
-            self._recompute_sleep_scores(
-                db_session,
-                user_id,
-                {
-                    self._local_sleep_date(adj_start, adj_zone),
-                    self._local_sleep_date(created_record.start_datetime, created_record.zone_offset),
-                },
-            )
             db_session.commit()
             return created_record, True, merged_final_detail
 
         created_record = self.crud.create_and_flush(db_session, record)
         new_detail = detail.model_copy(update={"record_id": created_record.id})
+        if created_record.id != record.id:
+            # A stored night under another external_id holds this window: it is this session, re-issued
+            created_record.external_id = record.external_id
+            self.event_record_detail_repo.delete_by_record_id(db_session, created_record.id, EventCategory.SLEEP)
+            self.event_record_detail_repo.create_and_flush(db_session, new_detail, detail_type=EventCategory.SLEEP)
+            db_session.commit()
+            return created_record, False, new_detail
         self.event_record_detail_repo.create_and_flush(
             db_session,
             new_detail,
@@ -849,6 +776,26 @@ class EventRecordService(
         # Webhooks are not emitted for bulk-created records; they fire from
         # bulk_create_details() when the matching details are inserted.
         return self.crud.bulk_create(db_session, records)
+
+    def bulk_create_with_details(
+        self,
+        db_session: DbSession,
+        items: list[tuple[EventRecordCreate, EventRecordDetailCreate]],
+        detail_type: DetailType = EventCategory.WORKOUT,
+    ) -> int:
+        """Insert records and their details in batches. Returns how many records were stored, new or refreshed.
+
+        Records matched on external_id refresh their details; only new ones fire webhooks. Caller commits.
+        """
+        stored = self.bulk_create(db_session, [record for record, _ in items])
+        inserted = {record_id for record_id, stored_id in stored.items() if record_id == stored_id}
+        details = [
+            detail.model_copy(update={"record_id": stored[detail.record_id]})
+            for _, detail in items
+            if detail.record_id in stored
+        ]
+        self.bulk_create_details(db_session, details, detail_type=detail_type, created=inserted)
+        return len(set(stored.values()))
 
     def bulk_create_details(
         self,

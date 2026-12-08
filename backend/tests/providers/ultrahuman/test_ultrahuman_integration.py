@@ -550,7 +550,7 @@ class TestUltrahumanActivitySamplesIntegration:
 
         assert len(samples) > 0, "No heart rate samples found"
         for sample in samples:
-            with subtests.test(sample_id=sample.id):
+            with subtests.test(recorded_at=sample.recorded_at):
                 value = float(sample.value)
                 assert 40 <= value <= 200, f"Heart rate {value} is outside realistic range"
 
@@ -589,7 +589,7 @@ class TestUltrahumanActivitySamplesIntegration:
 
         assert len(samples) > 0, "No temperature samples found"
         for sample in samples:
-            with subtests.test(sample_id=sample.id):
+            with subtests.test(recorded_at=sample.recorded_at):
                 value = float(sample.value)
                 assert 29 <= value <= 42, f"Temperature {value} is outside realistic range"
 
@@ -619,7 +619,7 @@ class TestUltrahumanActivitySamplesIntegration:
 
         assert len(samples) > 0, "No activity samples found"
         for sample in samples:
-            with subtests.test(sample_id=sample.id):
+            with subtests.test(recorded_at=sample.recorded_at):
                 assert sample.recorded_at.tzinfo is not None, f"Timestamp {sample.recorded_at} has no timezone info"
                 assert sample.recorded_at.utcoffset().total_seconds() == 0, f"Timestamp {sample.recorded_at} is not UTC"
 

@@ -161,7 +161,10 @@ class TestBackfillSteps:
 
         aggregate_backfill_service.run(db, budget_seconds=60)
 
-        assert {s.id: s.window_seconds for s in db.query(SeriesSample)} == {epoch.id: 900, other.id: None}
+        assert {s.recorded_at: s.window_seconds for s in db.query(SeriesSample)} == {
+            epoch.recorded_at: 900,
+            other.recorded_at: None,
+        }
 
     def test_big_sources_go_a_batch_at_a_time(self, db: Session) -> None:
         """No statement covers a whole source: Suunto speeds and Garmin epochs go a batch at a time."""
@@ -418,19 +421,9 @@ def _days(db: Session) -> list[tuple[str, date, str, Decimal | None, Decimal | N
 
 
 class TestHistoryValues:
-    def test_garmin_daily_totals_and_nightly_hrv_but_not_their_samples(self, db: Session) -> None:
+    def test_garmin_resting_hr_and_nightly_hrv_but_not_their_readings(self, db: Session) -> None:
         source = DataSourceFactory(provider=ProviderName.GARMIN)
         midnight = datetime(2025, 6, 1, 22, tzinfo=timezone.utc)  # 2025-06-02 00:00 at +02:00
-        _sample(db, source, SeriesType.steps, midnight, "8432", zone_offset="+02:00", is_daily_total=True)
-        _sample(
-            db,
-            source,
-            SeriesType.steps,
-            midnight + timedelta(minutes=15),
-            "120",
-            zone_offset="+02:00",
-            is_daily_total=False,
-        )
         _sample(db, source, SeriesType.resting_heart_rate, midnight, "52", zone_offset="+02:00")
         _sample(
             db,
@@ -456,7 +449,6 @@ class TestHistoryValues:
         assert _days(db) == [
             ("heart_rate_variability_rmssd", date(2025, 6, 2), "+02:00", None, Decimal("84")),
             ("resting_heart_rate", date(2025, 6, 2), "+02:00", None, Decimal("52")),
-            ("steps", date(2025, 6, 2), "+02:00", Decimal("8432"), None),
         ]
 
     def test_a_source_left_halfway_goes_on_from_its_last_window(self, db: Session) -> None:
@@ -490,29 +482,8 @@ class TestHistoryValues:
 
         assert _days(db) == [("heart_rate_variability_rmssd", date(2025, 6, 2), "+02:00", None, Decimal("84"))]
 
-    def test_suunto_days_recover_the_offset_they_lost(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.SUUNTO)
-        _sample(
-            db, source, SeriesType.steps, datetime(2025, 6, 1, 22, tzinfo=timezone.utc), "9000", is_daily_total=True
-        )
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert _days(db) == [("steps", date(2025, 6, 2), "+02:00", Decimal("9000"), None)]
-
-    def test_suunto_days_at_plus_thirteen_recover_their_offset_too(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.SUUNTO)
-        # 2025-01-02 00:00 in New Zealand's summer (+13:00)
-        _sample(
-            db, source, SeriesType.steps, datetime(2025, 1, 1, 11, tzinfo=timezone.utc), "9000", is_daily_total=True
-        )
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert _days(db) == [("steps", date(2025, 1, 2), "+13:00", Decimal("9000"), None)]
-
     def test_a_day_sent_more_than_once_is_its_latest_value(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.GARMIN)
+        source = DataSourceFactory(provider=ProviderName.OURA)
         midnight = datetime(2025, 6, 1, 22, tzinfo=timezone.utc)  # 2025-06-02 00:00 at +02:00
         _sample(
             db,
@@ -521,9 +492,8 @@ class TestHistoryValues:
             midnight + timedelta(hours=12),
             "9500",
             zone_offset="+02:00",
-            is_daily_total=True,
         )
-        _sample(db, source, SeriesType.steps, midnight, "8432", zone_offset="+02:00", is_daily_total=True)
+        _sample(db, source, SeriesType.steps, midnight, "8432", zone_offset="+02:00")
 
         aggregate_backfill_service.run(db, budget_seconds=60)
 
@@ -549,7 +519,6 @@ class TestHistoryValues:
 
     def test_nightly_values_land_on_their_sleep(self, db: Session) -> None:
         oura = DataSourceFactory(provider=ProviderName.OURA)
-        suunto = DataSourceFactory(provider=ProviderName.SUUNTO)
         whoop = DataSourceFactory(provider=ProviderName.WHOOP)
         start, end = datetime(2025, 6, 1, 22, tzinfo=timezone.utc), datetime(2025, 6, 2, 6, tzinfo=timezone.utc)
         sleeps = {
@@ -561,20 +530,15 @@ class TestHistoryValues:
                 end_datetime=end,
                 duration_seconds=8 * 3600,
             )
-            for source in (oura, suunto, whoop)
+            for source in (oura, whoop)
         }
         _sample(db, oura, SeriesType.resting_heart_rate, start, "48")
-        _sample(db, suunto, SeriesType.oxygen_saturation, end, "98", is_daily_total=True)
         _sample(db, whoop, SeriesType.heart_rate_variability_rmssd, end + timedelta(hours=1), "61")
 
         aggregate_backfill_service.run(db, budget_seconds=60)
 
         rows = {row.record_id: row for row in db.query(EventRecordAggregate)}
         assert rows[sleeps[ProviderName.OURA].id].avg == Decimal("48")
-        assert (rows[sleeps[ProviderName.SUUNTO].id].max, rows[sleeps[ProviderName.SUUNTO].id].avg) == (
-            Decimal("98"),
-            None,
-        )
         assert rows[sleeps[ProviderName.WHOOP].id].avg == Decimal("61")
 
     def test_an_xml_import_at_a_workouts_end_is_a_genuine_record(self, db: Session) -> None:
@@ -719,12 +683,12 @@ class TestHistoryValuesMovedToTheBackup:
         at = datetime(2025, 6, 2, tzinfo=timezone.utc)
         _sample(db, source, SeriesType.heart_rate_variability_rmssd, at, "61", external_id="night-1")
         (sample,) = db.query(SeriesSample)
-        before = (sample.id, sample.external_id, sample.recorded_at, sample.zone_offset, sample.created_at)
+        before = (sample.external_id, sample.recorded_at, sample.zone_offset, sample.created_at)
 
         aggregate_backfill_service.run(db, budget_seconds=60)
 
         (moved,) = db.query(SeriesSampleBackup)
-        assert (moved.id, moved.external_id, moved.recorded_at, moved.zone_offset, moved.created_at) == before
+        assert (moved.external_id, moved.recorded_at, moved.zone_offset, moved.created_at) == before
         assert (moved.data_source_id, moved.value) == (source.id, Decimal("61"))
 
     def test_a_day_value_leaves_the_samples_and_our_day(self, db: Session) -> None:

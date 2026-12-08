@@ -29,8 +29,8 @@ reviews:
       instructions: Apply when the PR changes SQLAlchemy models under backend/app/models/ or adds migrations.
     - label: health-scores
       instructions: >-
-        Apply when the PR changes health score calculation or storage (sleep score, stress, etc.),
-        e.g. backend/app/services/scores/ or backend/app/services/health_score_service.py.
+        Apply when the PR changes how health scores are stored or served (provider sleep scores, stress, etc.),
+        e.g. backend/app/services/health_score_service.py or backend/app/repositories/health_score_repository.py.
     - label: women's health
       instructions: Apply when the PR changes menstrual cycle or other women's health data.
     - label: fit-files

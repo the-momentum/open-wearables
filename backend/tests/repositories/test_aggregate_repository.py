@@ -209,7 +209,6 @@ class TestDayValuesMirroredFromSamples:
         self, user_id: object, series_type: SeriesType, period: CalendarPeriod | None
     ) -> TimeSeriesSampleCreate:
         return TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user_id,
             source="garmin",
             recorded_at=datetime(2099, 1, 1, 12, tzinfo=timezone.utc),
@@ -246,7 +245,6 @@ class TestDayValuesMirroredFromSamples:
     def test_a_duplicate_single_create_still_mirrors_its_period(self, db: Session) -> None:
         source = DataSourceFactory()
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=source.user_id,
             source=source.source,
             recorded_at=datetime(2099, 1, 1, tzinfo=timezone.utc),
@@ -278,7 +276,6 @@ class TestSessionValuesMirrored:
         source = DataSourceFactory()
         sleep = EventRecordFactory(category="sleep", data_source=source)
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=source.user_id,
             source="suunto",
             recorded_at=datetime(2099, 1, 1, 7, tzinfo=timezone.utc),
@@ -361,7 +358,6 @@ class TestSessionValuesMirrored:
         value: with no record to sit on, it is stored as the sample it was before the aggregate tables."""
         source = DataSourceFactory()
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=source.user_id,
             source="oura",
             recorded_at=datetime(2099, 1, 1, 7, tzinfo=timezone.utc),
@@ -400,7 +396,6 @@ class TestRollupQueue:
     def test_a_write_queues_the_local_day_of_each_sample_once_committed(self, db: Session) -> None:
         user = UserFactory()
         late_evening = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="garmin",
             recorded_at=datetime(2099, 1, 1, 23, 30, tzinfo=timezone.utc),
@@ -458,7 +453,6 @@ class TestQueuedDaysOfASource:
     def test_a_committed_write_names_its_day_for_its_source(self, db: Session) -> None:
         user = UserFactory()
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="garmin",
             recorded_at=datetime(2099, 1, 1, 12, tzinfo=timezone.utc),
@@ -553,14 +547,6 @@ class TestSeriesRollup:
         self._sample(source, heart_rate, datetime(2099, 1, 1, 22, 30, tzinfo=timezone.utc), "60", zone_offset="+02:00")
         self._sample(source, steps, datetime(2099, 1, 1, 10, tzinfo=timezone.utc), "300", zone_offset="+02:00")
         self._sample(source, steps, datetime(2099, 1, 1, 11, tzinfo=timezone.utc), "500", zone_offset="+02:00")
-        self._sample(
-            source,
-            steps,
-            datetime(2099, 1, 1, 0, tzinfo=timezone.utc),
-            "9000",
-            zone_offset="+02:00",
-            is_daily_total=True,
-        )
 
         SeriesRollupRepository().roll_up(db, source.id, [DAY])
 
@@ -569,7 +555,6 @@ class TestSeriesRollup:
         # 23:30 UTC on Dec 31 is 01:30 on Jan 1 at +02:00; 22:30 UTC on Jan 1 is already Jan 2.
         assert (hr.min, hr.max, hr.last, hr.count, hr.sum) == (Decimal("50"), Decimal("90"), Decimal("90"), 2, None)
         assert (hr.period_start, hr.zone_offset) == (CalendarPeriod.of_date(DAY, "+02:00").start, "+02:00")
-        # The provider's daily total is not one of the samples.
         assert (step.sum, step.count) == (Decimal("800"), 2)
 
     def test_a_day_rolled_up_again_recomputes_the_series_with_samples_and_keeps_the_rest(self, db: Session) -> None:

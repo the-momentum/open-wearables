@@ -316,7 +316,9 @@ class Ultrahuman247Data(Base247DataTemplate):
             sleep_stages=normalized_sleep.get("stage_timestamps") or None,
         )
 
-        event_record_service.create_or_merge_sleep(db, user_id, record, detail, settings.sleep_end_gap_minutes)
+        event_record_service.create_or_merge_sleep(
+            db, user_id, record, detail, settings.sleep_end_gap_minutes, merge_adjacent=False
+        )
         return True
 
     # -------------------------------------------------------------------------
@@ -475,7 +477,6 @@ class Ultrahuman247Data(Base247DataTemplate):
                     recorded_at = datetime.fromisoformat(recorded_at_str.replace("Z", "+00:00"))
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             provider=self.provider_name,
                             recorded_at=recorded_at,
@@ -600,7 +601,6 @@ class Ultrahuman247Data(Base247DataTemplate):
             recorded_at = datetime.fromtimestamp(day_start, tz=timezone.utc)
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     provider=self.provider_name,
                     recorded_at=recorded_at,

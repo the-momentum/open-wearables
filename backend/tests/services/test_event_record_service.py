@@ -8,7 +8,7 @@ Tests cover:
 - create_or_merge_sleep: adjacent session merging
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 from unittest.mock import patch
@@ -700,30 +700,6 @@ class TestCreateOrMergeSleep:
         db.expire_all()
         assert db.get(SleepDetails, nap.id).is_nap is False
 
-    def test_a_session_that_becomes_a_nap_loses_its_internal_sleep_score(self, db: Session) -> None:
-        data_source = DataSourceFactory(provider=ProviderName.WITHINGS, source="withings")
-        nap = self._record(data_source, self._dt(13), self._dt(14, 30))
-        event_record_service.create_or_merge_sleep(
-            db, data_source.user_id, nap, self._nap_detail(nap.id), self.THRESHOLD
-        )
-        # Scored as the day's main sleep, as fill_missing_sleep_scores would
-        HealthScoreFactory(
-            user_id=data_source.user_id,
-            data_source_id=data_source.id,
-            provider=ProviderName.INTERNAL,
-            category=HealthScoreCategory.SLEEP,
-            recorded_at=self._dt(14, 30),
-            event_record_id=nap.id,
-        )
-
-        night = self._record(data_source, self._dt(22, day=20), self._dt(6))
-        event_record_service.create_or_merge_sleep(
-            db, data_source.user_id, night, self._detail(night.id), self.THRESHOLD
-        )
-
-        db.expire_all()
-        assert db.query(HealthScore).filter(HealthScore.event_record_id == nap.id).count() == 0
-
     def test_the_sleep_created_webhook_carries_the_inferred_nap_flag(self, db: Session) -> None:
         data_source = DataSourceFactory(provider=ProviderName.WITHINGS, source="withings")
         night = self._record(data_source, self._dt(22, day=20), self._dt(6))
@@ -1127,6 +1103,113 @@ class TestCreateOrMergeSleep:
 
         assert not db.query(HealthScore).filter(HealthScore.provider == ProviderName.WHOOP).all()
 
+    def _sleeps(self, db: Session, data_source: DataSource) -> list[EventRecord]:
+        db.expire_all()
+        return (
+            db.query(EventRecord)
+            .filter(EventRecord.data_source_id == data_source.id, EventRecord.category == "sleep")
+            .order_by(EventRecord.start_datetime)
+            .all()
+        )
+
+    def test_a_night_moved_past_the_threshold_refreshes_its_record(self, db: Session) -> None:
+        data_source = DataSourceFactory(provider=ProviderName.WHOOP, source="whoop")
+        stored = EventRecordFactory(
+            mapping=data_source,
+            category="sleep",
+            type_="sleep_session",
+            external_id="night-1",
+            start_datetime=self._dt(22, day=20),
+            end_datetime=self._dt(6),
+        )
+        record = self._record(data_source, self._dt(22, day=22), self._dt(6, day=23)).model_copy(
+            update={"external_id": "night-1"}
+        )
+
+        event_record_service.create_or_merge_sleep(
+            db, data_source.user_id, record, self._detail(record.id), self.THRESHOLD
+        )
+
+        [night] = self._sleeps(db, data_source)
+        assert night.id == stored.id
+        assert night.start_datetime == self._dt(22, day=22)
+
+    def test_a_night_moved_onto_another_nights_window_is_not_stored(self, db: Session) -> None:
+        """Like an insert that conflicts: both nights stay, and the session takes later writes."""
+        data_source = DataSourceFactory(provider=ProviderName.WHOOP, source="whoop")
+
+        def stored(external_id: str, start: datetime, end: datetime) -> EventRecord:
+            return EventRecordFactory(
+                mapping=data_source,
+                category="sleep",
+                type_="sleep_session",
+                external_id=external_id,
+                start_datetime=start,
+                end_datetime=end,
+            )
+
+        night = stored("night-1", self._dt(22, day=20), self._dt(6))
+        other = stored("night-2", self._dt(22, day=22), self._dt(6, day=23))
+        record = self._record(data_source, self._dt(22, day=22), self._dt(6, day=23)).model_copy(
+            update={"external_id": "night-1"}
+        )
+
+        result = event_record_service.create_or_merge_sleep(
+            db, data_source.user_id, record, self._detail(record.id), self.THRESHOLD
+        )
+        db.commit()
+
+        assert result.id == night.id
+        assert [(sleep.id, sleep.start_datetime) for sleep in self._sleeps(db, data_source)] == [
+            (night.id, self._dt(22, day=20)),
+            (other.id, self._dt(22, day=22)),
+        ]
+
+    def test_another_users_night_with_the_same_id_is_not_matched(self, db: Session) -> None:
+        other = DataSourceFactory(provider=ProviderName.WHOOP, source="whoop")
+        EventRecordFactory(
+            mapping=other,
+            category="sleep",
+            type_="sleep_session",
+            external_id="night-1",
+            start_datetime=self._dt(22, day=20),
+            end_datetime=self._dt(6),
+        )
+        data_source = DataSourceFactory(provider=ProviderName.WHOOP, source="whoop")
+        record = self._record(data_source, self._dt(22, day=22), self._dt(6, day=23)).model_copy(
+            update={"external_id": "night-1"}
+        )
+
+        event_record_service.create_or_merge_sleep(
+            db, data_source.user_id, record, self._detail(record.id), self.THRESHOLD
+        )
+
+        assert len(self._sleeps(db, other)) == 1
+        assert len(self._sleeps(db, data_source)) == 1
+
+    def test_nights_with_distinct_ids_keep_their_data_across_resyncs(self, db: Session) -> None:
+        data_source = DataSourceFactory(provider=ProviderName.POLAR, source="polar")
+
+        def save(external_id: str, start: datetime, end: datetime, in_bed: int) -> None:
+            record = self._record(data_source, start, end).model_copy(update={"external_id": external_id})
+            event_record_service.create_or_merge_sleep(
+                db,
+                data_source.user_id,
+                record,
+                self._detail(record.id, in_bed=in_bed),
+                self.THRESHOLD,
+                merge_adjacent=False,
+            )
+
+        for in_bed in (240, 250):
+            save("sleep-2026-03-21", self._dt(1), self._dt(5), in_bed)
+            save("sleep-2026-03-22", self._dt(6), self._dt(10), in_bed + 1)
+        save("sleep-2026-03-21", self._dt(1), self._dt(5), 260)
+
+        first, second = self._sleeps(db, data_source)
+        assert (first.external_id, first.sleep_detail.sleep_time_in_bed_minutes) == ("sleep-2026-03-21", 260)
+        assert (second.external_id, second.sleep_detail.sleep_time_in_bed_minutes) == ("sleep-2026-03-22", 251)
+
     def test_adjacent_outside_threshold_not_merged(self, db: Session) -> None:
         """Sessions further apart than threshold create two separate records."""
         user = UserFactory()
@@ -1509,79 +1592,6 @@ class TestCreateOrMergeSleep:
         assert self._sleep_coverage_end_after_sending(db, data_source, self._dt(8)) == self._dt(8)
         assert self._sleep_coverage_end_after_sending(db, data_source, self._dt(7)) == self._dt(8)
         assert self._sleep_coverage_end_after_sending(db, data_source, self._dt(9)) == self._dt(9)
-
-
-class TestRecomputeSleepScores:
-    """Test the internal sleep score recompute triggered by create_or_merge_sleep."""
-
-    def _session(self, data_source: DataSource, start: datetime, end: datetime) -> EventRecord:
-        record = EventRecordFactory(
-            mapping=data_source,
-            category="sleep",
-            type_="sleep_session",
-            start_datetime=start,
-            end_datetime=end,
-        )
-        SleepDetailsFactory(event_record=record, sleep_total_duration_minutes=420, is_nap=False)
-        return record
-
-    def _internal_sleep_scores(self, db: Session, user_id: UUID) -> list[HealthScore]:
-        return (
-            db.query(HealthScore)
-            .filter(
-                HealthScore.user_id == user_id,
-                HealthScore.provider == ProviderName.INTERNAL,
-                HealthScore.category == HealthScoreCategory.SLEEP,
-            )
-            .all()
-        )
-
-    def test_earlier_midnight_spanning_session_keeps_its_score(self, db: Session) -> None:
-        """Recomputing one session must not drop the score of the one that woke that morning.
-
-        Both sessions are scored on the day they wake, so clearing the later session's
-        start date also clears the earlier session's score — it has to be rewritten too.
-        """
-        user = UserFactory()
-        data_source = DataSourceFactory(user=user)
-
-        # Wakes on the 21st, so it is scored on the 21st.
-        earlier = self._session(
-            data_source,
-            datetime(2026, 3, 20, 23, 0, tzinfo=timezone.utc),
-            datetime(2026, 3, 21, 7, 0, tzinfo=timezone.utc),
-        )
-        # Also starts on the 21st, so recomputing it clears the 21st.
-        later = self._session(
-            data_source,
-            datetime(2026, 3, 21, 23, 0, tzinfo=timezone.utc),
-            datetime(2026, 3, 22, 7, 0, tzinfo=timezone.utc),
-        )
-        db.commit()
-
-        event_record_service._recompute_sleep_scores(db, user.id, {date(2026, 3, 21)})
-        db.commit()
-
-        scored = {s.event_record_id for s in self._internal_sleep_scores(db, user.id)}
-        assert earlier.id in scored
-        assert later.id in scored
-
-    def test_repeated_recompute_does_not_duplicate(self, db: Session) -> None:
-        """Running the recompute twice replaces the score rather than adding a second."""
-        user = UserFactory()
-        data_source = DataSourceFactory(user=user)
-        self._session(
-            data_source,
-            datetime(2026, 3, 21, 23, 0, tzinfo=timezone.utc),
-            datetime(2026, 3, 22, 7, 0, tzinfo=timezone.utc),
-        )
-        db.commit()
-
-        for _ in range(2):
-            event_record_service._recompute_sleep_scores(db, user.id, {date(2026, 3, 21)})
-            db.commit()
-
-        assert len(self._internal_sleep_scores(db, user.id)) == 1
 
 
 class TestGetSleepSessions:

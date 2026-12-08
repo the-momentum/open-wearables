@@ -70,7 +70,7 @@ uv run python scripts/data_migrations/backfill_whoop_strain_event_record.py \
 
 
 # TODO: Remove this after ~2026-11-01 once all deployments have migrated.
-# Moves Whoop whole-day strain and energy off the cycle's start onto the day the cycle
+# Moves Whoop whole-day strain off the cycle's start onto the day the cycle
 # covers. Must stay after the strain backfill above, which is what tells cycle strain
 # apart from legacy workout strain. Idempotent, no-op once re-keyed.
 echo 'Running Whoop cycle day re-key...'
@@ -197,8 +197,8 @@ uv run python scripts/data_migrations/register_strava_token_callback.py \
     || echo "Warning: Strava webhook re-registration not queued — will retry on next startup."
 
 # TODO: Remove this after ~2027-05-01 once all deployments have migrated.
-# Queues the flagging of the stored naps of providers that don't report them; it runs in Celery and rebuilds
-# the internal sleep scores of the days that change. Queued until done (data_migration).
+# Queues the flagging of the stored naps of providers that don't report them; it runs in Celery.
+# Queued until done (data_migration).
 echo 'Queueing sleep nap classification...'
 uv run python scripts/data_migrations/classify_sleep_naps.py \
     || echo "Warning: sleep nap classification not queued — will retry on next startup."
@@ -216,6 +216,13 @@ uv run python scripts/data_migrations/repair_condensed_series.py \
 echo 'Running workout external_id dedupe...'
 uv run python scripts/data_migrations/dedupe_workouts_by_external_id.py \
     || echo "Warning: workout external_id dedupe failed — will retry on next startup."
+
+# TODO: Remove this after ~2027-05-01 once all deployments have migrated.
+# Gives Garmin naps their own external_id, then deletes sleeps stored twice under one external_id after a
+# re-delivery moved them, keeping the newest. Runs once per instance (data_migration).
+echo 'Running sleep external_id dedupe...'
+uv run python scripts/data_migrations/dedupe_sleep_by_external_id.py \
+    || echo "Warning: sleep external_id dedupe failed — will retry on next startup."
 
 # Initialize archival settings
 echo 'Initializing archival settings...'

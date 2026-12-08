@@ -48,6 +48,7 @@ AGGREGATION_METHOD_BY_TYPE: dict[SeriesType, AggregationMethod] = {
     SeriesType.body_temperature: AggregationMethod.AVG,
     SeriesType.skin_temperature: AggregationMethod.AVG,
     SeriesType.waist_circumference: AggregationMethod.AVG,
+    SeriesType.hip_circumference: AggregationMethod.AVG,
     SeriesType.bone_mass: AggregationMethod.AVG,
     SeriesType.body_water_mass: AggregationMethod.AVG,
     SeriesType.body_water_percentage: AggregationMethod.AVG,
@@ -177,7 +178,7 @@ def get_aggregation_method(series_type: SeriesType) -> AggregationMethod:
 
 
 def daily_total_flag(series_type: SeriesType, is_daily: bool) -> bool | None:
-    """Value for SeriesSample.is_daily_total at ingestion.
+    """Value for TimeSeriesSampleCreate.is_daily_total at ingestion.
 
     Only summable (SUM) series have a meaningful daily-total vs intraday-sample
     distinction — they are the ones the prefer-daily aggregation sums, so a daily

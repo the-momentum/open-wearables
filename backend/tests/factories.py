@@ -400,7 +400,6 @@ class DataPointSeriesFactory(BaseFactory):
     class Meta:
         model = SeriesSample
 
-    id = LazyFunction(uuid4)
     value = LazyFunction(lambda: Decimal("72.0"))
     recorded_at = LazyFunction(lambda: datetime.now(timezone.utc))
 
