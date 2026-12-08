@@ -42,7 +42,7 @@ Everything Open Wearables currently imports from Withings, with the Withings API
 | Sleep HRV | RMSSD and SDNN readings through the night, from Sleep v2 - Get | No - needs Advanced Biomarkers |
 | Workouts | Type, duration, average/min/max heart rate, steps, calories, distance | Yes |
 
-The **Free plan** column reflects the core biomarkers in Withings' *Start for Free* plan. The Enterprise plan has the same biomarkers; the rest need the *Advanced Biomarkers* plan. See [Available Health Data](https://developer.withings.com/developer-guide/v3/data-api/all-available-health-data/) for the per-metric and per-device breakdown.
+The **Free plan** column reflects the core biomarkers in Withings' *Start for Free* plan. The Enterprise plan has the same biomarkers. Entries marked *needs Advanced Biomarkers* require that plan; for entries marked *Unknown*, Withings doesn't say which plan they need, so check with Withings before relying on them. See [Available Health Data](https://developer.withings.com/developer-guide/v3/data-api/all-available-health-data/) for the per-metric and per-device breakdown.
 
 Not imported today: sleep score, ECG, segmental body composition, visceral fat, nerve health scores.
 
@@ -66,20 +66,24 @@ Withings defaults to **pull** rather than webhooks, unlike Oura. Enabling webhoo
 ## Prerequisites
 
 - A [Withings account](https://www.withings.com) - the same one used by device owners. Withings recommends creating a dedicated account for your organization if you're integrating on behalf of others, but a personal account works too.
-- No approval needed to start: Withings Public API access is free and self-serve. Withings reviews your app only when you need more than 100 users on the free plan.
+- No approval needed to start: Withings Public API access is free and self-serve. Withings reviews your app only when you need to go past the free plan's starting user cap.
 - A plan that fits your users and data - see [Withings API plans](#withings-api-plans) below.
 
 ## Withings API plans
 
 | | Start for Free | Enterprise | Advanced Biomarkers |
 |---|---|---|---|
-| Active users | 100, more after Withings reviews your app | Unlimited | Unlimited |
+| Active users | 10 or 100 (see below), more after Withings reviews your app | Unlimited | Unlimited |
 | Biomarkers | Core: activity, sleep, body, heart | Core | Core plus advanced, e.g. HRV, VO2 max, automatic SpO2 |
 | Withings+ membership | Required for users with newer accounts | Can be removed for specific use cases | Can be removed for specific use cases |
-| Hosting | EU | US, HIPAA compliant | US, HIPAA compliant |
+| Hosting listed by Withings | EU | US, HIPAA compliant | US, HIPAA compliant |
 | Price | Free | Custom, contract with Withings | Custom, contract with Withings |
 
-To go past 100 users on the free plan, submit your app for review from the [Withings API plans](https://developer.withings.com/developer-guide/v3/withings-solutions/withings-api-plans/) page. You need your Withings client ID, a link to the live app or a demo, and a privacy policy URL. Apps that were live before October 12, 2026 keep their existing user limit.
+Withings' own pages disagree on the free plan's starting cap: the [plans page](https://developer.withings.com/developer-guide/v3/withings-solutions/withings-api-plans/) says 100 users, the [review form](https://www.withings.com/en-eu/pages/withings-api-plans-form) says 10. Plan for 10 until your app is reviewed. To raise the cap, submit that form with your Withings client ID, a link to the live app or a demo, and a privacy policy URL. Apps that were live before October 12, 2026 keep their existing user limit.
+
+<Note>
+**Open Wearables only works with Withings' EU cloud**, whichever plan you have. It always calls `https://wbsapi.withings.net`, while the US Medical Cloud is a [separate environment](https://developer.withings.com/developer-guide/v3/integration-guide/dropship-only/developer-account/create-your-accesses) with its own endpoints. Accounts created in the regular Withings app are on the EU cloud too. Withings lists the EU cloud as HIPAA compliant on its [security and compliance](https://developer.withings.com/developer-guide/v3/withings-solutions/security-and-compliance) page; if you need a BAA or US data residency, talk to Withings first.
+</Note>
 
 <Warning>
 **Some of your users need a paid Withings+ membership.** On the free plan, anyone who created their Withings account after **October 12, 2026** needs an active [Withings+](https://www.withings.com/pages/withings-plus) membership to share data with your app, even if your app was already live. Older accounts are not affected.
@@ -270,7 +274,7 @@ The scopes requested by Open Wearables are controlled by `WITHINGS_DEFAULT_SCOPE
 | Limit | Free plan | Paid plans |
 |-------|-----------|------------|
 | Requests per minute (application-wide) | 120 | 1,500+ |
-| Active users per application | 100, more after Withings reviews your app | Unlimited |
+| Active users per application | 10 or 100, more after review - see [Withings API plans](#withings-api-plans) | Unlimited |
 
 Withings enforces the request limit once per registered application, not per user - calling an endpoint for two users counts as two requests against the same allowance. Open Wearables does not pace calls against it: in pull mode every periodic sync fetches measures, activity, sleep and workouts for every connected user in one burst, and calls that hit 429 are retried a few times and then dropped. Beyond a few dozen users this will exhaust the allowance on every tick, so switch Withings to **webhook mode** (see **Enable webhooks (optional)** above) - then Open Wearables only fetches data for users Withings has just notified about.
 
