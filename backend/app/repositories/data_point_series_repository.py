@@ -21,7 +21,6 @@ from sqlalchemy import (
     case,
     cast,
     column,
-    delete,
     func,
     literal,
     literal_column,
@@ -92,7 +91,7 @@ from app.schemas.responses.activity import (
 )
 from app.schemas.sync_status import DataTypeKind
 from app.utils.dates import as_utc, local_date
-from app.utils.pagination import decode_bucket_cursor, decode_cursor
+from app.utils.pagination import decode_bucket_cursor, decode_sample_cursor
 from app.utils.structured_logging import get_logger
 
 logger = get_logger(__name__)
@@ -290,7 +289,6 @@ _STORED_IN_WINDOWS = text("""
 class WindowedSample(NamedTuple):
     """A stored sample with a window, as the condensed series repair reads it."""
 
-    id: UUID
     series_type_definition_id: int
     recorded_at: datetime
     zone_offset: str | None
@@ -313,7 +311,7 @@ _WINDOWED_IN_WORKOUTS = text("""
           AND er.category = :category AND er.start_datetime < :before
     ) w
     CROSS JOIN LATERAL (
-        SELECT s.id, s.series_type_definition_id, s.recorded_at, s.zone_offset, s.value, s.window_seconds,
+        SELECT s.series_type_definition_id, s.recorded_at, s.zone_offset, s.value, s.window_seconds,
             s.external_id
         FROM series_sample s
         WHERE s.data_source_id = :source_id
@@ -325,9 +323,17 @@ _WINDOWED_IN_WORKOUTS = text("""
         OFFSET 0
     ) series
 """)
-_RESTORE_REPLACED = text(
-    "UPDATE series_sample SET value = :value, window_seconds = NULL, external_id = NULL WHERE id = :id"
-)
+_RESTORE_REPLACED = text("""
+    UPDATE series_sample s SET value = k.value, window_seconds = NULL, external_id = NULL
+    FROM unnest(CAST(:type_ids AS int[]), CAST(:times AS timestamptz[]), CAST(:values AS numeric[]))
+        AS k(type_id, recorded_at, value)
+    WHERE s.data_source_id = :source_id AND s.series_type_definition_id = k.type_id AND s.recorded_at = k.recorded_at
+""")
+_DELETE_SAMPLES = text("""
+    DELETE FROM series_sample s
+    USING unnest(CAST(:type_ids AS int[]), CAST(:times AS timestamptz[])) AS k(type_id, recorded_at)
+    WHERE s.data_source_id = :source_id AND s.series_type_definition_id = k.type_id AND s.recorded_at = k.recorded_at
+""")
 
 
 class LatestValue(NamedTuple):
@@ -486,16 +492,25 @@ class DataPointSeriesRepository(
             },
         ).all()
         # A row inside two overlapping workouts comes twice
-        return list({row.id: WindowedSample(*row) for row in rows}.values())
+        return list({(row.series_type_definition_id, row.recorded_at): WindowedSample(*row) for row in rows}.values())
 
-    def restore_replaced(self, db_session: DbSession, replaced: Collection[tuple[UUID, Decimal]]) -> None:
-        """Turn each row back into the sample it replaced: that value, with no window and no external id."""
+    def restore_replaced(
+        self, db_session: DbSession, source_id: UUID, replaced: Collection[tuple[int, datetime, Decimal]]
+    ) -> None:
+        """Turn each (type, time) row of the source back into the sample it replaced, with no window or external id."""
         if replaced:
-            db_session.execute(_RESTORE_REPLACED, [{"id": row_id, "value": value} for row_id, value in replaced])
+            type_ids, times, values = zip(*replaced, strict=True)
+            db_session.execute(
+                _RESTORE_REPLACED,
+                {"source_id": source_id, "type_ids": list(type_ids), "times": list(times), "values": list(values)},
+            )
 
-    def delete_ids(self, db_session: DbSession, ids: Collection[UUID]) -> None:
-        if ids:
-            db_session.execute(delete(SeriesSample).where(SeriesSample.id.in_(list(ids))))
+    def delete_samples(self, db_session: DbSession, source_id: UUID, keys: Collection[tuple[int, datetime]]) -> None:
+        if keys:
+            type_ids, times = zip(*keys, strict=True)
+            db_session.execute(
+                _DELETE_SAMPLES, {"source_id": source_id, "type_ids": list(type_ids), "times": list(times)}
+            )
 
     @staticmethod
     def _with_live_sessions(
@@ -565,7 +580,6 @@ class DataPointSeriesRepository(
     class _StagingRow(NamedTuple):
         """One row as loaded into series_sample_staging via COPY, in column order."""
 
-        id: UUID
         external_id: str | None
         data_source_id: UUID
         recorded_at: datetime
@@ -594,7 +608,6 @@ class DataPointSeriesRepository(
                 owners[source_id] = (creator.user_id, self.data_source_repo.provider_of(creator).value)
             rows.append(
                 self._StagingRow(
-                    id=creator.id,
                     external_id=creator.external_id,
                     data_source_id=source_id,
                     recorded_at=creator.recorded_at,
@@ -748,27 +761,24 @@ class DataPointSeriesRepository(
         total_count = query.count() if params.cursor is None else None
 
         # Cursor pagination (keyset)
+        key = (self.model.recorded_at, self.model.data_source_id, self.model.series_type_definition_id)
         if params.cursor:
-            cursor_ts, cursor_id, direction = decode_cursor(params.cursor)
+            cursor_ts, cursor_source, cursor_type, direction = decode_sample_cursor(params.cursor)
 
             if direction == "prev":
                 # Backward pagination: get items BEFORE cursor
-                query = query.filter(
-                    tuple_(self.model.recorded_at, self.model.id) < (cursor_ts, cursor_id),
-                )
-                query = query.order_by(self.model.recorded_at.desc(), self.model.id.desc())
+                query = query.filter(tuple_(*key) < (cursor_ts, cursor_source, cursor_type))
+                query = query.order_by(*(column.desc() for column in key))
                 # Limit + 1 to check for previous page
                 limit = params.limit or 50
                 results = query.limit(limit + 1).all()
                 # Reverse to get correct order
                 return list(reversed(results)), total_count
             # Forward pagination: get items AFTER cursor
-            query = query.filter(
-                tuple_(self.model.recorded_at, self.model.id) > (cursor_ts, cursor_id),
-            )
+            query = query.filter(tuple_(*key) > (cursor_ts, cursor_source, cursor_type))
 
         # Normal ascending order for forward pagination
-        query = query.order_by(self.model.recorded_at.asc(), self.model.id.asc())
+        query = query.order_by(*(column.asc() for column in key))
 
         # Limit + 1 to check for next page
         limit = params.limit or 50
@@ -1109,7 +1119,7 @@ class DataPointSeriesRepository(
         The types bound the (source, type, time) index to the window; without them it reads the source's history.
         """
         query = (
-            db_session.query(self.model.id)
+            db_session.query(self.model.recorded_at)
             .join(DataSource, self.model.data_source_id == DataSource.id)
             .filter(
                 DataSource.user_id == user_id,
@@ -1124,7 +1134,7 @@ class DataPointSeriesRepository(
 
     def get_total_count(self, db_session: DbSession) -> int:
         """Get total count of all data points."""
-        return db_session.query(func.count(self.model.id)).scalar() or 0
+        return db_session.query(func.count()).select_from(self.model).scalar() or 0
 
     @staticmethod
     def _approximate_row_count(db_session: DbSession, table_name: str) -> int:
@@ -1159,7 +1169,8 @@ class DataPointSeriesRepository(
     def get_count_in_range(self, db_session: DbSession, start_datetime: datetime, end_datetime: datetime) -> int:
         """Get count of data points within a datetime range."""
         return (
-            db_session.query(func.count(self.model.id))
+            db_session.query(func.count())
+            .select_from(self.model)
             .filter(self.model.recorded_at >= start_datetime)
             .filter(self.model.recorded_at < end_datetime)
             .scalar()
@@ -1173,7 +1184,7 @@ class DataPointSeriesRepository(
         """
 
         daily_counts = (
-            db_session.query(cast(self.model.recorded_at, Date).label("date"), func.count(self.model.id).label("count"))
+            db_session.query(cast(self.model.recorded_at, Date).label("date"), func.count().label("count"))
             .filter(self.model.recorded_at >= start_datetime)
             .filter(self.model.recorded_at < end_datetime)
             .group_by(cast(self.model.recorded_at, Date))
@@ -1268,10 +1279,11 @@ class DataPointSeriesRepository(
         Returns list of (source, count) tuples ordered by count descending.
         """
         results = (
-            db_session.query(DataSource.source, func.count(self.model.id).label("count"))
+            db_session.query(DataSource.source, func.count().label("count"))
+            .select_from(self.model)
             .join(DataSource, self.model.data_source_id == DataSource.id)
             .group_by(DataSource.source)
-            .order_by(func.count(self.model.id).desc())
+            .order_by(func.count().desc())
             .all()
         )
         return [(source, count) for source, count in results]
@@ -1646,13 +1658,13 @@ class DataPointSeriesRepository(
             )
             .filter(DataSource.user_id == user_id)
             # DISTINCT ON (PostgreSQL) ensures exactly one result per series type
-            # Order by priorities (lower number = higher priority), then id desc as tiebreaker
+            # Order by priorities (lower number = higher priority), then the source as tiebreaker
             .distinct(self.model.series_type_definition_id)
             .order_by(
                 self.model.series_type_definition_id,
                 ProviderPriority.priority.asc().nulls_last(),
                 DeviceTypePriority.priority.asc().nulls_last(),
-                self.model.id.desc(),
+                self.model.data_source_id.desc(),
             )
             .all()
         )
@@ -1767,7 +1779,7 @@ class DataPointSeriesRepository(
                 func.avg(self.model.value).label("avg_value"),
                 func.min(self.model.value).label("min_value"),
                 func.max(self.model.value).label("max_value"),
-                func.count(self.model.id).label("count"),
+                func.count().label("count"),
             )
             .join(DataSource, self.model.data_source_id == DataSource.id)
             .filter(
@@ -1859,7 +1871,7 @@ class DataPointSeriesRepository(
                 self.model.recorded_at >= start_dt,
                 self.model.recorded_at < end_dt,
             )
-            .order_by(self.model.recorded_at, self.model.id)
+            .order_by(self.model.recorded_at, self.model.data_source_id)
             .all()
         )
         return [(row.recorded_at, float(row.value)) for row in results]

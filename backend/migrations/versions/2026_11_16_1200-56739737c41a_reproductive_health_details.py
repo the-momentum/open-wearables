@@ -1,7 +1,7 @@
 """reproductive health details
 
 Revision ID: 56739737c41a
-Revises: 3f6b9c2d8e41
+Revises: bad2e0ed50a3
 
 Reproductive health entries from the mobile SDKs are event records keyed by their
 external id, like meals: a flow and a mucus entry of one day share their interval.
@@ -15,7 +15,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "56739737c41a"
-down_revision: Union[str, None] = "3f6b9c2d8e41"
+down_revision: Union[str, None] = "bad2e0ed50a3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

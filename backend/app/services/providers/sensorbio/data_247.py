@@ -426,7 +426,6 @@ class SensorBio247Data(Base247DataTemplate):
                 continue
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=timestamp,
@@ -614,7 +613,6 @@ class SensorBio247Data(Base247DataTemplate):
                     continue
                 all_samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=timestamp,
@@ -740,7 +738,6 @@ class SensorBio247Data(Base247DataTemplate):
                 continue
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=timestamp,

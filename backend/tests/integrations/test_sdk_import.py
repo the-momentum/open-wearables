@@ -8,10 +8,12 @@ import json
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, create_autospec, patch
 from uuid import UUID, uuid4
 
 import pytest
+import redis
+from celery import Celery
 from sqlalchemy.orm import Session
 
 from app.constants.celery_tasks import CeleryTask
@@ -43,7 +45,7 @@ SDK_ENVELOPE: dict[str, str] = {
 @pytest.fixture(autouse=True)
 def mock_sleep_redis() -> Any:
     """Mock Redis client and Celery task in sleep_service to prevent connection errors."""
-    mock_redis = MagicMock()
+    mock_redis = MagicMock(spec=redis.Redis)
     mock_redis.get.return_value = None
     mock_redis.set.return_value = True
     mock_redis.expire.return_value = True
@@ -51,8 +53,8 @@ def mock_sleep_redis() -> Any:
     mock_redis.srem.return_value = 1
 
     with (
-        patch("app.services.sdk.sleep_service.get_redis_client") as mock_get_redis,
-        patch("app.services.sdk.sleep_service.celery_app"),
+        patch("app.services.sdk.sleep_service.get_redis_client", autospec=True) as mock_get_redis,
+        patch("app.services.sdk.sleep_service.celery_app", autospec=True),
     ):
         mock_get_redis.return_value = mock_redis
         yield mock_redis
@@ -194,7 +196,8 @@ class TestAppleSDKImport:
         """Another batch of the user holds the sleep lock: the rest is saved now, the sleep goes to a task."""
         mock_sleep_redis.lock.return_value.acquire.return_value = False
 
-        with patch("app.services.sdk.sleep_service.celery_app") as celery:
+        # The autouse fixture has already autospecced celery_app, so a nested autospec would fail.
+        with patch("app.services.sdk.sleep_service.celery_app", new=create_autospec(Celery, instance=True)) as celery:
             result = import_service.load_data(db, sample_sdk_payload, str(UserFactory().id))
 
         assert (result["workouts_saved"], result["sleep_saved"], result["dropped"]) == (1, 0, [])
@@ -1317,6 +1320,21 @@ class TestSDKImportUnitConversion:
         assert samples[0].series_type == SeriesType.blood_glucose
         assert samples[0].value == Decimal("105")
 
+    def test_apple_hip_circumference_maps_to_own_series(
+        self,
+        import_service: ImportService,
+    ) -> None:
+        """iOS 27.3 adds HKQuantityTypeIdentifierHipCircumference beside waist; cm is stored unchanged."""
+        request = self._build_request(
+            "apple",
+            [self._record("HKQuantityTypeIdentifierHipCircumference", 98.0, unit="cm")],
+        )
+        samples = import_service._build_statistic_bundles(request.data.records, request.provider, str(uuid4()))
+
+        assert len(samples) == 1
+        assert samples[0].series_type == SeriesType.hip_circumference
+        assert samples[0].value == Decimal("98.000")
+
 
 class TestSDKImportPercentageScale:
     """Percentage metrics: iOS SDK builds before `APPLE_SDK_PERCENT_SCALE_MIN_VERSION` send a
@@ -1605,8 +1623,8 @@ class TestSDKImportMealCorrelation:
         )
 
         with (
-            patch("app.services.event_record_service.svix_service.is_enabled", return_value=True),
-            patch("app.services.event_record_service.on_meal_created") as on_meal_created,
+            patch("app.services.event_record_service.svix_service.is_enabled", autospec=True, return_value=True),
+            patch("app.services.event_record_service.on_meal_created", autospec=True) as on_meal_created,
         ):
             import_service.load_data(db, payload, str(user.id))
             import_service.load_data(db, payload, str(user.id))
@@ -2071,7 +2089,7 @@ class TestSDKWorkoutRouteAndSamples:
             {"timestamp": "2026-02-24T06:02:00Z", "type": "heartRate", "value": 121.0, "unit": "bpm"},
         ]
 
-        with patch("app.services.sdk.import_service.logger") as logger:
+        with patch("app.services.sdk.import_service.logger", autospec=True) as logger:
             result = import_service.load_data(db, payload, str(user.id))
 
         assert result["workouts_saved"] == 1

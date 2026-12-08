@@ -8434,6 +8434,7 @@
                                     "BASAL_BODY_TEMPERATURE",
                                     "HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances",
                                     "HKQuantityTypeIdentifierWaistCircumference",
+                                    "HKQuantityTypeIdentifierHipCircumference",
                                     "HKQuantityTypeIdentifierInsulinDelivery",
                                     "HKQuantityTypeIdentifierNumberOfTimesFallen",
                                     "HKQuantityTypeIdentifierInhalerUsage",
@@ -10271,7 +10272,7 @@
           "External: Mobile SDK"
         ],
         "summary": "Generate Invitation Code",
-        "description": "Generate a single-use invitation code for standalone SDK onboarding.\n\nIssues a single-use code that a mobile app can redeem (via\n`POST /api/v1/invitation-code/redeem`) to receive SDK access and refresh\ntokens - without your backend having to mint and forward a token itself.\nAny previously generated codes for this user are marked as expired.\n\nThis is a convenience mechanism for apps with no backend of their own (for\nexample the Open Wearables app or quick manual testing). It is not the\nstandard integration path: if your app authenticates users against your own\nbackend, mint a token directly with `POST /api/v1/users/{user_id}/token`\ninstead.\n\nRequires developer authentication.",
+        "description": "Generate a single-use invitation code for standalone SDK onboarding.\n\nIssues a single-use code that a mobile app can redeem (via\n`POST /api/v1/invitation-code/redeem`) to receive SDK access and refresh\ntokens - without your backend having to mint and forward a token itself.\nAny previously generated codes for this user are marked as expired.\n\nThis is a convenience mechanism for apps with no backend of their own (for\nexample the Open Wearables app or quick manual testing). It is not the\nstandard integration path: if your app authenticates users against your own\nbackend, mint a token directly with `POST /api/v1/users/{user_id}/token`\ninstead.\n\nRequires developer authentication or an API key. With an API key, the code\nis recorded as issued by the developer who created the key.",
         "operationId": "generate_invitation_code_api_v1_users__user_id__invitation_code_post",
         "security": [
           {
@@ -10287,6 +10288,22 @@
               "type": "string",
               "format": "uuid",
               "title": "User Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
             }
           }
         ],
@@ -20296,6 +20313,7 @@
           "skin_temperature_deviation",
           "skin_temperature_trend_deviation",
           "waist_circumference",
+          "hip_circumference",
           "body_fat_mass",
           "skeletal_muscle_mass",
           "bone_mass",

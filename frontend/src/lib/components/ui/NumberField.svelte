@@ -12,6 +12,7 @@
 		unit,
 		placeholder,
 		hint,
+		wide = false,
 		class: className
 	}: {
 		label: string;
@@ -24,6 +25,8 @@
 		unit?: string;
 		placeholder?: string;
 		hint?: string;
+		/** Room for a placeholder word or a four-digit count; the default matches a range's boxes. */
+		wide?: boolean;
 		class?: string;
 	} = $props();
 
@@ -44,7 +47,7 @@
 			{placeholder}
 			aria-describedby={hint ? hintId : undefined}
 			bind:value
-			class="{FIELD} w-24 px-3 tabular-nums"
+			class={cn(FIELD, 'px-3 tabular-nums', wide ? 'w-24' : 'w-18')}
 		/>
 		{#if unit}<span class="text-sm whitespace-nowrap text-muted-foreground">{unit}</span>{/if}
 	</div>

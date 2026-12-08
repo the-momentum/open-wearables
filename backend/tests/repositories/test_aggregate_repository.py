@@ -209,7 +209,6 @@ class TestDayValuesMirroredFromSamples:
         self, user_id: object, series_type: SeriesType, period: CalendarPeriod | None
     ) -> TimeSeriesSampleCreate:
         return TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user_id,
             source="garmin",
             recorded_at=datetime(2099, 1, 1, 12, tzinfo=timezone.utc),
@@ -246,7 +245,6 @@ class TestDayValuesMirroredFromSamples:
     def test_a_duplicate_single_create_still_mirrors_its_period(self, db: Session) -> None:
         source = DataSourceFactory()
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=source.user_id,
             source=source.source,
             recorded_at=datetime(2099, 1, 1, tzinfo=timezone.utc),
@@ -278,7 +276,6 @@ class TestSessionValuesMirrored:
         source = DataSourceFactory()
         sleep = EventRecordFactory(category="sleep", data_source=source)
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=source.user_id,
             source="suunto",
             recorded_at=datetime(2099, 1, 1, 7, tzinfo=timezone.utc),
@@ -361,7 +358,6 @@ class TestSessionValuesMirrored:
         value: with no record to sit on, it is stored as the sample it was before the aggregate tables."""
         source = DataSourceFactory()
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=source.user_id,
             source="oura",
             recorded_at=datetime(2099, 1, 1, 7, tzinfo=timezone.utc),
@@ -400,7 +396,6 @@ class TestRollupQueue:
     def test_a_write_queues_the_local_day_of_each_sample_once_committed(self, db: Session) -> None:
         user = UserFactory()
         late_evening = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="garmin",
             recorded_at=datetime(2099, 1, 1, 23, 30, tzinfo=timezone.utc),
@@ -458,7 +453,6 @@ class TestQueuedDaysOfASource:
     def test_a_committed_write_names_its_day_for_its_source(self, db: Session) -> None:
         user = UserFactory()
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="garmin",
             recorded_at=datetime(2099, 1, 1, 12, tzinfo=timezone.utc),
@@ -1085,7 +1079,9 @@ class TestRollupTask:
         db.add(setting)
         db.commit()
 
-        with patch("app.integrations.celery.tasks.archival_task.SessionLocal", return_value=nullcontext(db)):
+        with patch(
+            "app.integrations.celery.tasks.archival_task.SessionLocal", autospec=True, return_value=nullcontext(db)
+        ):
             assert roll_up_queued_days() == {"rolled_up_days": 0}
         assert get_redis_client().get("series_rollup:lock") is None
 
@@ -1094,9 +1090,11 @@ class TestRollupTask:
         requeue_dirty_days([(uuid4(), date(2025, 1, 10))])
 
         with (
-            patch("app.integrations.celery.tasks.archival_task.SessionLocal", return_value=nullcontext(db)),
-            patch.object(archival_service, "roll_up_queued_days", return_value=0),
-            patch.object(roll_up_queued_days, "apply_async") as next_run,
+            patch(
+                "app.integrations.celery.tasks.archival_task.SessionLocal", autospec=True, return_value=nullcontext(db)
+            ),
+            patch.object(archival_service, "roll_up_queued_days", autospec=True, return_value=0),
+            patch.object(roll_up_queued_days, "apply_async", autospec=True) as next_run,
         ):
             roll_up_queued_days()
 

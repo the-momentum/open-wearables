@@ -2,17 +2,18 @@ import { humanise } from '$lib/utils/text';
 import type { SleepSession, StageInterval, StageName } from './types';
 
 /**
- * Awake at the top down to deep, the way a hypnogram is read, and the shade
- * deepens with it. `sleeping` and `in_bed` are the coarse stages sent *instead*
- * of a breakdown, so they sit below the real ones and never appear beside them.
+ * Awake at the top down to deep, the way a hypnogram is read: awake in grey,
+ * then the blue deepens with sleep. `sleeping` and `in_bed` are the coarse stages
+ * sent *instead* of a breakdown, so they sit below the real ones and never appear
+ * beside them.
  */
 const ORDER: { stage: StageName; shade: string }[] = [
-	{ stage: 'awake', shade: 'bg-primary/20' },
+	{ stage: 'awake', shade: 'bg-surface-strong' },
 	{ stage: 'rem', shade: 'bg-primary/45' },
 	{ stage: 'light', shade: 'bg-primary/65' },
 	{ stage: 'deep', shade: 'bg-primary' },
 	{ stage: 'sleeping', shade: 'bg-primary/65' },
-	{ stage: 'in_bed', shade: 'bg-primary/20' },
+	{ stage: 'in_bed', shade: 'bg-surface-strong' },
 	{ stage: 'unknown', shade: 'bg-border' }
 ];
 

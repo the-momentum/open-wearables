@@ -23,7 +23,6 @@ from app.services.endpoint_usage import (
     endpoint_usage,
     usage_bucket,
 )
-from app.services.sdk_token_service import create_sdk_user_token
 from app.utils.security import create_access_token
 
 USER_ID = "3f2b8c1e-0000-4000-8000-000000000001"
@@ -106,7 +105,8 @@ class TestCallerType:
         assert caller_type(f"Bearer {token}", None) == "developer_jwt"
 
     def test_sdk_token(self) -> None:
-        assert caller_type(f"Bearer {create_sdk_user_token('app', USER_ID)}", None) == "sdk_token"
+        sdk_token = create_access_token(subject=USER_ID, scope="sdk", app_id="app")
+        assert caller_type(f"Bearer {sdk_token}", None) == "sdk_token"
 
     def test_jwt_wins_over_api_key(self) -> None:
         assert caller_type(f"Bearer {create_access_token('dev-id')}", "sk-123") == "developer_jwt"
@@ -201,7 +201,7 @@ class TestEndpointUsageMiddleware:
         client = _build_client()
         with (
             patch.object(settings, "telemetry_usage_flush_interval_seconds", 0.0),
-            patch("app.services.endpoint_usage.get_redis_client", side_effect=ConnectionError("down")),
+            patch("app.services.endpoint_usage.get_redis_client", autospec=True, side_effect=ConnectionError("down")),
         ):
             response = client.get(f"{settings.api_v1}/users/{USER_ID}")
 

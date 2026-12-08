@@ -1,17 +1,37 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Header, HTTPException, status
 
 from app.database import DbSession
+from app.models import Developer
 from app.schemas.model_crud.credentials import (
     InvitationCodeRedeemResponse,
     UserInvitationCodeRead,
     UserInvitationCodeRedeem,
 )
-from app.services import DeveloperDep
 from app.services.user_invitation_code_service import user_invitation_code_service
+from app.utils.auth import DeveloperOptionalDep, validate_api_key
 
 router = APIRouter()
+
+
+def _issuing_developer_id(db: DbSession, developer: Developer | None, api_key: str | None) -> UUID:
+    """The developer a code is issued by: the signed-in one, or the one who created the API key."""
+    if developer:
+        return developer.id
+    if api_key:
+        key = validate_api_key(db, api_key)
+        if key.created_by is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This API key has no owner, so it cannot issue invitation codes. Create a new API key.",
+            )
+        return key.created_by
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication required: provide JWT token or API key",
+    )
 
 
 @router.post(
@@ -21,7 +41,8 @@ router = APIRouter()
 def generate_invitation_code(
     user_id: UUID,
     db: DbSession,
-    developer: DeveloperDep,
+    developer: DeveloperOptionalDep = None,
+    x_open_wearables_api_key: Annotated[str | None, Header(alias="X-Open-Wearables-API-Key")] = None,
 ) -> UserInvitationCodeRead:
     """Generate a single-use invitation code for standalone SDK onboarding.
 
@@ -36,9 +57,11 @@ def generate_invitation_code(
     backend, mint a token directly with `POST /api/v1/users/{user_id}/token`
     instead.
 
-    Requires developer authentication.
+    Requires developer authentication or an API key. With an API key, the code
+    is recorded as issued by the developer who created the key.
     """
-    return user_invitation_code_service.generate(db, user_id, developer.id)
+    issuer_id = _issuing_developer_id(db, developer, x_open_wearables_api_key)
+    return user_invitation_code_service.generate(db, user_id, issuer_id)
 
 
 @router.post(

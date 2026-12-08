@@ -33,6 +33,7 @@
 	title="Time series"
 	summary={seriesSummary(series)}
 	bind:on={series.on}
+	gap="gap-4"
 >
 	<GroupedChips groups={chipGroups} bind:chosen={series.types} />
 
@@ -45,5 +46,6 @@
 	<SwitchField
 		label="Blood pressure, as systolic and diastolic pairs"
 		bind:checked={series.bloodPressure}
+		standalone
 	/>
 </SectionCard>

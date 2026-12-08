@@ -73,9 +73,12 @@ _LIVE_PREDICATE = """
 _LIVE_COUNT = text(f"SELECT COUNT(*) FROM series_sample WHERE {_LIVE_PREDICATE}")
 _LIVE_DELETE = text(f"""
     WITH batch AS (
-        SELECT id FROM series_sample WHERE {_LIVE_PREDICATE} LIMIT :batch
+        SELECT data_source_id, series_type_definition_id, recorded_at
+        FROM series_sample WHERE {_LIVE_PREDICATE} LIMIT :batch
     )
-    DELETE FROM series_sample d USING batch WHERE d.id = batch.id
+    DELETE FROM series_sample d USING batch
+    WHERE d.data_source_id = batch.data_source_id AND d.series_type_definition_id = batch.series_type_definition_id
+        AND d.recorded_at = batch.recorded_at
 """)
 
 # Archive rows: no marker, every Health API energy bucket is legacy (see module docstring).
