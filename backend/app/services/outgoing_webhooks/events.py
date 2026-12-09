@@ -207,7 +207,7 @@ def on_reproductive_health_created(
     device: str | None,
     entry_type: str | None,
     start_time: str,
-    end_time: str,
+    end_time: str | None,
     zone_offset: str | None,
     value: str | None = None,
     cycle_start: bool | None = None,

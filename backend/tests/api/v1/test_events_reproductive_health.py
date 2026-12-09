@@ -147,6 +147,19 @@ class TestListReproductiveHealth:
 
         assert [entry["type"] for entry in response.json()["data"]] == ["sexual_activity"]
 
+    def test_an_ongoing_entry_has_no_end_time(self, client: TestClient, db: Session) -> None:
+        user = UserFactory()
+        _entry(DataSourceFactory(user=user), "pregnancy", end=datetime(4001, 1, 1, tzinfo=timezone.utc))
+        api_key = ApiKeyFactory()
+
+        response = client.get(
+            f"/api/v1/users/{user.id}/events/reproductive-health",
+            params=RANGE,
+            headers=api_key_headers(api_key.plain_key),
+        )
+
+        assert response.json()["data"][0]["end_time"] is None
+
     def test_other_categories_are_not_listed(self, client: TestClient, db: Session) -> None:
         user = UserFactory()
         ds = DataSourceFactory(user=user)

@@ -98,6 +98,14 @@ from app.utils.structured_logging import get_logger
 
 logger = get_logger(__name__)
 
+# HealthKit's Date.distantFuture: the end an ongoing entry (pregnancy, contraceptive) is stored with
+_HEALTHKIT_NO_END = datetime(4001, 1, 1, tzinfo=timezone.utc)
+
+
+def _served_end(end: datetime) -> datetime | None:
+    """An entry's end as served: None while it is ongoing."""
+    return None if end >= _HEALTHKIT_NO_END else end
+
 
 def _meal_summary(nutrients: dict[SeriesType, float]) -> tuple[float | None, Macros | None, float | None]:
     """Calories, macros (None when none recorded) and water for a meal, as /events/meals and meal.created show them."""
@@ -804,7 +812,7 @@ class EventRecordService(
                     device=device,
                     entry_type=record.type,
                     start_time=record.start_datetime.isoformat(),
-                    end_time=record.end_datetime.isoformat(),
+                    end_time=end.isoformat() if (end := _served_end(record.end_datetime)) else None,
                     zone_offset=zone_offset,
                     value=detail.value,
                     cycle_start=detail.cycle_start,
@@ -1314,7 +1322,7 @@ class EventRecordService(
                     id=record.id,
                     type=ReproductiveHealthType(record.type),
                     start_time=record.start_datetime,
-                    end_time=record.end_datetime,
+                    end_time=_served_end(record.end_datetime),
                     zone_offset=record.zone_offset,
                     source=self._map_source(data_source),
                     value=details.value if details else None,

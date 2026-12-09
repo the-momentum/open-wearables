@@ -120,7 +120,9 @@ class ReproductiveHealthRecord(BaseModel):
     id: UUID
     type: ReproductiveHealthType = Field(..., description="What the entry records", example="menstrual_flow")
     start_time: datetime
-    end_time: datetime = Field(..., description="Equal to `start_time` for an entry at a single moment")
+    end_time: datetime | None = Field(
+        ..., description="Equal to `start_time` for an entry at a single moment; null while ongoing"
+    )
     zone_offset: str | None = None
     source: SourceMetadata
     value: str | None = Field(None, description=_REPRODUCTIVE_HEALTH_VALUE_DOC, example="light")

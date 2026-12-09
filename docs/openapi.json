@@ -19578,10 +19578,17 @@
             "title": "Start Time"
           },
           "end_time": {
-            "type": "string",
-            "format": "date-time",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "End Time",
-            "description": "Equal to `start_time` for an entry at a single moment"
+            "description": "Equal to `start_time` for an entry at a single moment; null while ongoing"
           },
           "zone_offset": {
             "anyOf": [
