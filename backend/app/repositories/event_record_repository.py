@@ -19,6 +19,7 @@ from sqlalchemy import (
     desc,
     func,
     literal_column,
+    or_,
     select,
     text,
     tuple_,
@@ -649,9 +650,14 @@ class EventRecordRepository(
         filters.extend(source_filter_conditions(query_params, EventRecord.data_source_id))
 
         if query_params.overlapping:
-            # An entry at a single moment on start_datetime still counts, hence >=.
+            # An entry ending at start_datetime is outside, unless it is a single moment there
             if query_params.start_datetime:
-                filters.append(EventRecord.end_datetime >= query_params.start_datetime)
+                filters.append(
+                    or_(
+                        EventRecord.end_datetime > query_params.start_datetime,
+                        EventRecord.start_datetime == query_params.start_datetime,
+                    )
+                )
             if query_params.end_datetime:
                 filters.append(EventRecord.start_datetime < query_params.end_datetime)
         else:

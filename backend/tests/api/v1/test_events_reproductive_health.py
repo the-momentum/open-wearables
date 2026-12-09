@@ -132,8 +132,11 @@ class TestListReproductiveHealth:
         assert listed("2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z") == {"menstrual_period", "pregnancy"}
 
     def test_an_entry_at_the_start_of_the_range_is_listed(self, client: TestClient, db: Session) -> None:
+        """A moment on the range start is inside it; the day ending there is not."""
         user = UserFactory()
-        _entry(DataSourceFactory(user=user), "sexual_activity", start=DAY, end=DAY)
+        ds = DataSourceFactory(user=user)
+        _entry(ds, "sexual_activity", start=DAY, end=DAY)
+        _entry(ds, "menstrual_flow", start=DAY - timedelta(days=1), end=DAY)
         api_key = ApiKeyFactory()
 
         response = client.get(
