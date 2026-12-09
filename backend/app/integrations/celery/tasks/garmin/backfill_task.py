@@ -49,6 +49,7 @@ from app.services.providers.garmin.backfill_state import (
     setup_retry_window,
     update_window_cell,
 )
+from app.services.providers.garmin.oauth import is_garmin_permission_scope
 from app.services.sync_coordination import (
     clear_secondaries,
     get_secondary_user_ids,
@@ -130,9 +131,10 @@ def start_full_backfill(user_id: str, since: str | None = None) -> dict[str, Any
         return {"error": f"Invalid user_id: {e}"}
 
     # Skip backfill only when we *know* the user hasn't granted HISTORICAL_DATA_EXPORT.
-    # scope=None means the permissions fetch failed during OAuth (best-effort) and the
-    # userPermissionsChange webhook hasn't updated it yet — treat that as unknown and
-    # proceed so the user doesn't get silently blocked.
+    # scope=None (or a stale OAuth token scope stored before permissions stopped falling
+    # back to token_response.scope) means the permissions fetch failed during OAuth
+    # (best-effort) and the userPermissionsChange webhook hasn't updated it yet — treat
+    # that as unknown and proceed so the user doesn't get silently blocked.
     with SessionLocal() as db:
         connection_repo = UserConnectionRepository()
         connection = connection_repo.get_by_user_and_provider(db, UUID(user_id), "garmin")
@@ -143,7 +145,11 @@ def start_full_backfill(user_id: str, since: str | None = None) -> dict[str, Any
                 user_id=user_id,
             )
             return {"status": "skipped", "reason": "No Garmin connection found"}
-        if connection.scope is not None and "HISTORICAL_DATA_EXPORT" not in connection.scope.split():
+        if (
+            connection.scope is not None
+            and is_garmin_permission_scope(connection.scope)
+            and "HISTORICAL_DATA_EXPORT" not in connection.scope.split()
+        ):
             logger.info(
                 "Skipping backfill -- HISTORICAL_DATA_EXPORT not granted",
                 provider="garmin",
