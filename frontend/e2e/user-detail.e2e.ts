@@ -136,6 +136,10 @@ test('points to Settings > Mobile app once the instance switches it on', async (
 	const dialog = page.getByRole('dialog', { name: 'Connect mobile app' });
 	await expect(dialog).toContainText('The Open Wearables Connect app is not enabled');
 	await expect(dialog.getByRole('link', { name: 'Register in Settings' })).toBeVisible();
+	// The app turns every code away until the instance is registered, so none is issued.
+	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveCount(0);
+	await expect(dialog.getByRole('textbox', { name: 'Server' })).toHaveCount(0);
+	await expect(dialog.getByText('Enter manually')).toHaveCount(0);
 });
 
 test('keeps backfill history and live activity apart', async ({ page }) => {
