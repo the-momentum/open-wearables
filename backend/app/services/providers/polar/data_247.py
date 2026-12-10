@@ -1084,9 +1084,11 @@ class Polar247Data(Base247DataTemplate):
         user_id: UUID,
         event_type: PolarWebhookEventType | str,
         path: str,
+        params: dict[str, str] | None = None,
     ) -> dict[str, int]:
-        """Fetch a single entity from the webhook URL path and save it. Used by webhook handler."""
-        params = {"activity_zones": "true"} if event_type == PolarWebhookEventType.ACTIVITY_SUMMARY else None
+        """Fetch the data a webhook URL points to and save it. Used by webhook handler."""
+        if event_type == PolarWebhookEventType.ACTIVITY_SUMMARY:
+            params = {**(params or {}), "activity_zones": "true"}
         raw = self._make_api_request(db, user_id, path, params=params)
         if not raw:
             return {}
@@ -1113,10 +1115,10 @@ class Polar247Data(Base247DataTemplate):
                 return {"continuous_hr": self._save_timeseries(db, self.normalize_continuous_hr([raw], user_id))}
 
             case PolarWebhookEventType.SLEEP_WISE_ALERTNESS:
-                return {"alertness": self._save_scores(db, self.normalize_alertness([raw], user_id))}
+                return {"alertness": self._save_scores(db, self.normalize_alertness(raw, user_id))}
 
             case PolarWebhookEventType.SLEEP_WISE_CIRCADIAN_BEDTIME:
-                return {"circadian_bedtime": self._save_scores(db, self.normalize_circadian_bedtime([raw], user_id))}
+                return {"circadian_bedtime": self._save_scores(db, self.normalize_circadian_bedtime(raw, user_id))}
 
             case PolarWebhookEventType.PHYSICAL_INFORMATION:
                 return {"physical_info": self._save_timeseries(db, self.normalize_physical_info(raw, user_id))}
