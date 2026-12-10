@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response, status
 
+from app.constants.sdk_providers import SDK_PROVIDER_ALIASES
 from app.database import DbSession
 from app.models import ProviderSetting
 from app.schemas.auth import ConnectionStatus, LiveSyncMode, SDKAuthContext
@@ -13,6 +14,7 @@ from app.services.provider_settings_service import provider_settings_service
 from app.services.providers.base_strategy import BaseProviderStrategy
 from app.services.providers.factory import ProviderFactory
 from app.utils.auth import CombinedAuthDep
+from app.utils.exceptions import unknown_provider
 
 router = APIRouter()
 factory = ProviderFactory()
@@ -94,10 +96,23 @@ def _assert_sdk_token_may_disconnect(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "SDK tokens cannot disconnect an OAuth connection")
 
 
+def _resolve_disconnect_provider(slug: str, auth: SDKAuthContext) -> ProviderName:
+    """Resolve the path segment, applying the SDK legacy alias only for SDK-token callers.
+
+    Deployed Android SDK versions still send ``google`` for Health Connect, while for
+    non-SDK callers ``google`` is ambiguous against ``google_health`` and stays rejected.
+    """
+    canonical = SDK_PROVIDER_ALIASES.get(slug.lower(), slug) if auth.auth_type == "sdk_token" else slug
+    try:
+        return ProviderName(canonical)
+    except ValueError:
+        raise unknown_provider(slug, ("path", "provider"), (p.value for p in ProviderName)) from None
+
+
 @router.delete("/users/{user_id}/connections/{provider}", status_code=status.HTTP_204_NO_CONTENT)
 def disconnect_provider_endpoint(
     user_id: UUID,
-    provider: ProviderName,
+    provider: str,
     db: DbSession,
     auth: CombinedAuthDep,
 ) -> Response:
@@ -107,13 +122,14 @@ def disconnect_provider_endpoint(
     ``signOut()`` would otherwise hide. That path skips provider deregistration: leaving an
     app is no reason to unregister the user from the provider's API.
     """
-    strategy = ProviderFactory().get_provider(provider.value)
+    provider_name = _resolve_disconnect_provider(provider, auth)
+    strategy = ProviderFactory().get_provider(provider_name.value)
 
     if auth.auth_type == "sdk_token":
         _assert_sdk_token_may_disconnect(db, auth, user_id, strategy)
-        user_connection_service.disconnect(db, user_id, provider.value, oauth=None, reason="sdk_sign_out")
+        user_connection_service.disconnect(db, user_id, provider_name.value, oauth=None, reason="sdk_sign_out")
     else:
-        user_connection_service.disconnect(db, user_id, provider.value, oauth=strategy.oauth)
+        user_connection_service.disconnect(db, user_id, provider_name.value, oauth=strategy.oauth)
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

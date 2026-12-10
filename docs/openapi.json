@@ -1225,7 +1225,8 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ProviderName"
+              "type": "string",
+              "title": "Provider"
             }
           },
           {
