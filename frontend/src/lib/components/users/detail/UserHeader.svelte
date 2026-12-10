@@ -28,7 +28,7 @@
 	type InviteResult = {
 		action?: string;
 		message?: string;
-		invitation?: InvitationCode;
+		invitation?: InvitationCode | null;
 		appEnabled?: boolean;
 		seats?: AppEntitlement | null;
 		mobileApp?: boolean;
@@ -41,7 +41,8 @@
 	// dialog must keep showing the code it is about.
 	let invite = $state<InviteResult | null>(null);
 	$effect(() => {
-		if (form?.action === 'invite' && form.invitation) {
+		// Without a code too: the dialog then says the app has to be registered first.
+		if (form?.action === 'invite' && (form.invitation || form.mobileApp)) {
 			invite = form;
 			inviting = true;
 		}
