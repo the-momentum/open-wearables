@@ -35,3 +35,4 @@ class SeriesSample(BaseDbModel):
     window_seconds: Mapped[int | None]
     value: Mapped[numeric_unbounded]
     series_type_definition_id: Mapped[FKSeriesTypeDefinition]
+    created_at = None  # ty: ignore[invalid-assignment]

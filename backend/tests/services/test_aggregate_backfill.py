@@ -683,12 +683,12 @@ class TestHistoryValuesMovedToTheBackup:
         at = datetime(2025, 6, 2, tzinfo=timezone.utc)
         _sample(db, source, SeriesType.heart_rate_variability_rmssd, at, "61", external_id="night-1")
         (sample,) = db.query(SeriesSample)
-        before = (sample.external_id, sample.recorded_at, sample.zone_offset, sample.created_at)
+        before = (sample.external_id, sample.recorded_at, sample.zone_offset)
 
         aggregate_backfill_service.run(db, budget_seconds=60)
 
         (moved,) = db.query(SeriesSampleBackup)
-        assert (moved.external_id, moved.recorded_at, moved.zone_offset, moved.created_at) == before
+        assert (moved.external_id, moved.recorded_at, moved.zone_offset) == before
         assert (moved.data_source_id, moved.value) == (source.id, Decimal("61"))
 
     def test_a_day_value_leaves_the_samples_and_our_day(self, db: Session) -> None:
