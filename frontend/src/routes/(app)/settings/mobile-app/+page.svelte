@@ -11,12 +11,15 @@
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 	import CopyableId from '$lib/components/ui/CopyableId.svelte';
 	import TextField from '$lib/components/ui/TextField.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
+	import { INLINE_LINK, MICRO } from '$lib/components/ui/typography';
 	import OrganisationSettings from '$lib/components/mobile-app/OrganisationSettings.svelte';
 	import SeatUsage from '$lib/components/mobile-app/SeatUsage.svelte';
 	import { formatDateTime } from '$lib/utils/datetime';
 	import { createSubmitFlag, messageFrom } from '$lib/utils/forms.svelte';
 	import type { ActionData, PageData } from './$types';
+
+	const TERMS_OF_SERVICE = 'https://openwearables.io/terms';
+	const PRIVACY_POLICY = 'https://openwearables.io/instance-privacy-policy';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -125,8 +128,10 @@
 						class="mt-0.5 size-4"
 					/>
 					<span>
-						I accept the Open Wearables Connect free plan terms (up to 5 connected people) and the
-						privacy notice.
+						I accept the
+						<a href={TERMS_OF_SERVICE} target="_blank" rel="noopener noreferrer" class={INLINE_LINK}
+							>Open Wearables Terms of Service</a
+						>, for myself or for the organisation I represent.
 					</span>
 				</label>
 				<label class="flex items-start gap-2.5 text-sm text-secondary-foreground">
@@ -138,6 +143,12 @@
 					/>
 					<span>Email me about new features and paid plans (optional).</span>
 				</label>
+				<p class={MICRO}>
+					The free plan covers up to 5 connected people. We process your email as described in our
+					<a href={PRIVACY_POLICY} target="_blank" rel="noopener noreferrer" class={INLINE_LINK}
+						>Privacy Policy</a
+					>.
+				</p>
 
 				<div class="flex justify-end">
 					<Button type="submit" disabled={submit.submitting || !acceptTerms}>
