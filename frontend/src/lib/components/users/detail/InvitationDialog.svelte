@@ -152,9 +152,10 @@
 				<SeatUsage entitlement={seats} />
 			{/if}
 		{:else if !appEnabled}
+			<!-- No code is issued here: the app turns every one away until the instance is registered. -->
 			<Alert tone="warning">
-				The Open Wearables Connect app is not enabled for this instance, so it cannot connect people
-				yet.
+				The Open Wearables Connect app is not enabled for this instance, so no invitation can be
+				issued yet.
 				<a class="font-medium underline" href={resolve('/settings/mobile-app')}
 					>Register in Settings</a
 				>
@@ -163,7 +164,7 @@
 
 		{#if invitation}
 			{#if mobileApp}
-				<details class="text-sm" open={!appEnabled}>
+				<details class="text-sm">
 					<summary class="cursor-pointer font-medium">Enter manually</summary>
 					<div class="mt-3 flex flex-col gap-3">{@render manual(invitation)}</div>
 				</details>
