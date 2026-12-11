@@ -89,7 +89,7 @@ Whoop reports sleep stages as **aggregate durations for the whole sleep**, not a
 ## Prerequisites
 
 - A Whoop account (no membership or device needed to get API credentials)
-- A Whoop user with a device and an active membership to test with real data. Whoop has no test accounts or mock data. New apps start on the [Sandbox tier](https://developer.whoop.com/docs/developing/app-approval), which only caps how many members can connect (10).
+- A Whoop user with a device and an active membership to test with real data. Whoop has no test accounts or mock data. New apps start on the Sandbox tier, where up to 10 members can connect - see [Production access](#production-access) for raising that cap.
 
 ## Application walkthrough
 
@@ -268,13 +268,71 @@ WHOOP_DEFAULT_SCOPE=offline read:cycles read:sleep read:recovery read:workout re
     If data is returned, your Whoop integration is working end-to-end.
   </Step>
 
-  <Step title="Submit your app for production (when ready)">
-    While developing, your app works in development mode. When you're ready to launch:
-
-    1. Go to the Developer Dashboard
-    2. Submit your app for approval
+  <Step title="Request production access (when ready)">
+    Your app can connect up to 10 Whoop members until Whoop approves a higher tier. Apply before you launch, because reviews are manual - see [Production access](#production-access).
   </Step>
 </Steps>
+
+## Production access
+
+Whoop caps how many members can connect to your app. The cap applies to the app you created in the Developer Dashboard, so you request a higher one from Whoop yourself; Open Wearables can't raise it for you.
+
+### Member tiers
+
+| Tier | Member limit | When you can request it |
+|------|--------------|-------------------------|
+| Sandbox | 10 | Default for every new app |
+| Build | 100 | Any time |
+| Growth | 1,000 | 50 members connected |
+| Scale | 5,000 | 500 members connected |
+| Production | Unlimited | 2,500 members connected |
+
+You move up one tier at a time. From Build onward, at least half of your current tier's limit must be connected before you can request the next one. Your app's page in the dashboard shows its current tier and how many members are connected.
+
+<Note>
+You can't go straight from Sandbox to Production. If you plan to launch to more than 100 Whoop users, roll out in stages and request each tier as soon as you qualify.
+</Note>
+
+### Before you apply
+
+- Connect at least one Whoop member and check that their data syncs.
+- Fill in the app name, contact email, and privacy policy URL in the Developer Dashboard.
+- Check your app against the [Whoop API Terms of Use](https://developer.whoop.com/api-terms-of-use/) and the [Design and Brand Guidelines](https://developer.whoop.com/docs/developing/design-guidelines).
+- Put screenshots or mockups of your Whoop integration at a link the reviewer can open.
+
+### Submit the request
+
+<Steps>
+  <Step title="Open the request form">
+    Open your app in the [Developer Dashboard](https://developer-dashboard.whoop.com/), click **Open Request**, then **Continue**, and choose **Request higher limits**.
+  </Step>
+
+  <Step title="Fill in the form">
+    | Field | Required | What to enter |
+    |-------|----------|---------------|
+    | How many WHOOP members do you need access for? | No | The next tier. Higher ones are greyed out |
+    | API calls per minute | No | Leave blank to keep the default of 100 |
+    | API calls per day | No | Leave blank to keep the default of 10,000. See the tip below if you are applying for Build |
+    | Why do you need these higher limits? | Yes | What the current limit blocks, for whom, your current usage, and what changes once it is raised |
+    | What does your app do, and how does it use WHOOP data? | Yes | Which Whoop data you read, where it appears in your app, and what members get from it |
+    | Link to mockups or screenshots of your WHOOP integration | Yes | A link that opens without a login |
+    | Public URL or App Store page | Yes | Your website or store listing, or tick **My app has neither a public URL nor an App Store page** |
+
+    <Tip>
+    **Applying for Build? Check the daily API limit too.** With hourly polling, Open Wearables makes about 120 requests per user per day, so 100 members need about 12,000 - more than the default 10,000. Ask for a higher daily limit in the same form, or switch Whoop to webhooks. See [Rate limits](#rate-limits).
+    </Tip>
+  </Step>
+
+  <Step title="Wait for the decision">
+    Whoop reviews requests manually, in the order they arrive, and emails you the result. It doesn't publish a review time, so don't tie a launch date to it. If the request is rejected, the email gives the reasons; fix them and submit again through **Open Request**.
+  </Step>
+</Steps>
+
+<Warning>
+**Don't contact Whoop employees about your request.** Whoop prohibits reaching out by personal email, social media, or any other channel outside the Developer Dashboard, and may disable your app if you do. Whoop Membership Services can't give status updates on API requests either.
+</Warning>
+
+Tiers and rules come from Whoop's [App Approval](https://developer.whoop.com/docs/developing/app-approval/) page and the request form, as of December 2026. If the dashboard shows something different, follow the dashboard.
 
 ## Rate Limits
 
@@ -287,10 +345,10 @@ Whoop applies two rate limits by default:
 
 **How Open Wearables uses the quota:** Each sync cycle per user makes ~4-7 API requests (workouts, sleep, recovery, and body measurements — each paginated at 25 items per page). With the default polling interval of 1 hour, that's roughly **~120 requests per user per day**. This means the default rate limits comfortably support **~60-80 connected users** per app.
 
-If you need to support more users right now, you can request increased rate limits from Whoop via the [Developer Dashboard](https://developer-dashboard.whoop.com/).
+If you need to support more users, request higher rate limits from Whoop in the [same form as the member tier](#submit-the-request).
 
 <Info>
-With webhooks enabled, most data arrives in real time and the polling cycle only acts as a fallback.
+Registering the webhook does not stop polling. To use far fewer requests, also switch Whoop to **Webhook** in [Settings → Providers](/developer-portal/settings/providers#live-sync-mode): the hourly polling stops and Open Wearables only fetches records Whoop notifies it about. Whoop sends no webhooks for body measurements, so those then update only when you run a [historical sync](/providers/historical-data).
 </Info>
 
 ## OAuth Scopes Reference
