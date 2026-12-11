@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.integrations import rollup_queue
 from app.integrations.rollup_queue import finish_dirty_days, pop_dirty_days, requeue_dirty_days
-from app.models import DataSource, ProviderPriority, SeriesAggregate
+from app.models import DataSource, ProviderPriority, SeriesAggregate, SeriesTypeDefinition
 from app.models.archival_setting import ArchivalSetting
 from app.repositories import AggregateRepository, ProviderPriorityRepository
 from app.repositories.data_migration_repository import DataMigrationRepository
@@ -39,6 +39,8 @@ from app.schemas.model_crud.activities import (
     TimeSeriesQueryParams,
     TimeSeriesSampleCreate,
 )
+from app.schemas.responses.activity import TimeSeriesSample
+from app.schemas.utils import PaginatedResponse
 from app.services.timeseries_service import timeseries_service
 from app.utils.exceptions import InvalidCursorError
 from app.utils.pagination import decode_sample_cursor, encode_bucket_cursor, encode_date_cursor, encode_sample_cursor
@@ -473,6 +475,46 @@ class TestTimeSeriesServiceGetTimeseries:
 
         # Assert
         assert seen == [self._START + timedelta(minutes=m) for m in range(5)]
+
+    def test_raw_paging_returns_every_entry_of_one_instant_once(self, db: Session) -> None:
+        """Food items logged at one instant are rows of their own; a page break between them drops or repeats none."""
+        # Arrange
+        user = UserFactory()
+        mapping = DataSourceFactory(user=user)
+        energy = db.get(SeriesTypeDefinition, get_series_type_id(SeriesType.dietary_energy_consumed))
+        # One key holds the cursor's field separator
+        for key, value in [("item-0", 427), ("item|1", 181), ("item-2", 17.9), ("item-3", 67.5)]:
+            DataPointSeriesFactory(
+                mapping=mapping,
+                series_type=energy,
+                recorded_at=self._START,
+                value=Decimal(str(value)),
+                entry_key=key,
+            )
+
+        def page(cursor: str | None) -> PaginatedResponse[TimeSeriesSample]:
+            return timeseries_service.get_timeseries(
+                db,
+                user.id,
+                [SeriesType.dietary_energy_consumed],
+                self._params(resolution=Resolution.RAW, limit=1, cursor=cursor),
+            )
+
+        # Act - one item a page to the end, then back to the start
+        forward, current = [], page(None)
+        while True:
+            forward.extend(float(s.value) for s in current.data)
+            if not current.pagination.next_cursor:
+                break
+            current = page(current.pagination.next_cursor)
+        backward = []
+        while current.pagination.previous_cursor:
+            current = page(current.pagination.previous_cursor)
+            backward.extend(float(s.value) for s in current.data)
+
+        # Assert
+        assert sorted(forward) == [17.9, 67.5, 181.0, 427.0]
+        assert backward == forward[-2::-1]
 
     def test_sparse_range_skips_to_the_first_sample(self, db: Session) -> None:
         """A wide range over sparse data must not return empty pages before reaching the data."""
