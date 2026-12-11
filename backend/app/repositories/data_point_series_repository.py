@@ -335,6 +335,21 @@ _DELETE_SAMPLES = text("""
 """)
 
 
+# A row stored before entry keys holds one item of its instant under the item's external id. It takes that id as its
+# entry key once keyed items reach the instant, so the item sent again updates it instead of adding a row.
+_CLAIM_UNKEYED_ENTRIES = """
+    UPDATE series_sample s SET entry_key = s.external_id
+    FROM (
+        SELECT DISTINCT data_source_id, series_type_definition_id, recorded_at
+        FROM series_sample_staging WHERE entry_key <> ''
+    ) staged
+    WHERE s.data_source_id = staged.data_source_id
+        AND s.series_type_definition_id = staged.series_type_definition_id
+        AND s.recorded_at = staged.recorded_at
+        AND s.entry_key = '' AND s.external_id IS NOT NULL
+"""
+
+
 class LatestValue(NamedTuple):
     """A series' latest reading and the source it came from."""
 
@@ -578,6 +593,7 @@ class DataPointSeriesRepository(
         """One row as loaded into series_sample_staging via COPY, in column order."""
 
         external_id: str | None
+        entry_key: str
         data_source_id: UUID
         recorded_at: datetime
         zone_offset: str | None
@@ -605,6 +621,7 @@ class DataPointSeriesRepository(
             rows.append(
                 self._StagingRow(
                     external_id=creator.external_id,
+                    entry_key=creator.entry_key,
                     data_source_id=source_id,
                     recorded_at=creator.recorded_at,
                     zone_offset=creator.zone_offset,
@@ -616,9 +633,9 @@ class DataPointSeriesRepository(
 
         # Dedup within the batch: PostgreSQL cannot upsert the same row twice in one
         # statement. Keep the last value for each conflicting key.
-        deduped: dict[tuple[UUID, int, datetime], DataPointSeriesRepository._StagingRow] = {}
+        deduped: dict[tuple[UUID, int, datetime, str], DataPointSeriesRepository._StagingRow] = {}
         for row in rows:
-            deduped[(row.data_source_id, row.series_type_definition_id, row.recorded_at)] = row
+            deduped[(row.data_source_id, row.series_type_definition_id, row.recorded_at, row.entry_key)] = row
         return list(deduped.values()), owners
 
     def _insert_data_points(
@@ -655,13 +672,16 @@ class DataPointSeriesRepository(
                 for row in rows:
                     copy.write_row(row)
 
+            if any(row.entry_key for row in rows):
+                cursor.execute(_CLAIM_UNKEYED_ENTRIES)
+
             cursor.execute(
                 f"""
                     WITH merged AS (
                         INSERT INTO series_sample ({self._COPY_COLUMNS_SQL})
                         SELECT {self._COPY_COLUMNS_SQL} FROM series_sample_staging
-                        ORDER BY data_source_id, series_type_definition_id, recorded_at
-                        ON CONFLICT (data_source_id, series_type_definition_id, recorded_at)
+                        ORDER BY data_source_id, series_type_definition_id, recorded_at, entry_key
+                        ON CONFLICT (data_source_id, series_type_definition_id, recorded_at, entry_key)
                         DO UPDATE SET
                             external_id = excluded.external_id,
                             value = excluded.value,
@@ -714,6 +734,7 @@ class DataPointSeriesRepository(
                         self.model.data_source_id == creation.data_source_id,
                         self.model.series_type_definition_id == creation.series_type_definition_id,
                         self.model.recorded_at == creation.recorded_at,
+                        self.model.entry_key == creation.entry_key,
                     )
                     .first()
                 )
@@ -754,13 +775,19 @@ class DataPointSeriesRepository(
         total_count = query.count() if params.cursor is None else None
 
         # Cursor pagination (keyset)
-        key = (self.model.recorded_at, self.model.data_source_id, self.model.series_type_definition_id)
+        # Items at one instant differ only in their entry key
+        key = (
+            self.model.recorded_at,
+            self.model.data_source_id,
+            self.model.series_type_definition_id,
+            self.model.entry_key,
+        )
         if params.cursor:
-            cursor_ts, cursor_source, cursor_type, direction = decode_sample_cursor(params.cursor)
+            cursor_ts, cursor_source, cursor_type, cursor_entry, direction = decode_sample_cursor(params.cursor)
 
             if direction == "prev":
                 # Backward pagination: get items BEFORE cursor
-                query = query.filter(tuple_(*key) < (cursor_ts, cursor_source, cursor_type))
+                query = query.filter(tuple_(*key) < (cursor_ts, cursor_source, cursor_type, cursor_entry))
                 query = query.order_by(*(column.desc() for column in key))
                 # Limit + 1 to check for previous page
                 limit = params.limit or 50
@@ -768,7 +795,7 @@ class DataPointSeriesRepository(
                 # Reverse to get correct order
                 return list(reversed(results)), total_count
             # Forward pagination: get items AFTER cursor
-            query = query.filter(tuple_(*key) > (cursor_ts, cursor_source, cursor_type))
+            query = query.filter(tuple_(*key) > (cursor_ts, cursor_source, cursor_type, cursor_entry))
 
         # Normal ascending order for forward pagination
         query = query.order_by(*(column.asc() for column in key))

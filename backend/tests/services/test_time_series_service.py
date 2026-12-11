@@ -1387,6 +1387,6 @@ class TestPriorityDayReadsBeforeTheRollup:
 
 @pytest.mark.parametrize("type_id", [0, -1, 2**31, 2**128])
 def test_sample_cursor_rejects_a_type_id_outside_the_column_range(type_id: int) -> None:
-    cursor = encode_sample_cursor(datetime(2026, 1, 1, tzinfo=timezone.utc), uuid4(), type_id)
+    cursor = encode_sample_cursor(datetime(2026, 1, 1, tzinfo=timezone.utc), uuid4(), type_id, "")
     with pytest.raises(InvalidCursorError):
         decode_sample_cursor(cursor)
