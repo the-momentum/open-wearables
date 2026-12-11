@@ -348,7 +348,7 @@ Whoop applies two rate limits by default:
 If you need to support more users, request higher rate limits from Whoop in the [same form as the member tier](#submit-the-request).
 
 <Info>
-Registering the webhook does not stop polling. To use far fewer requests, also switch Whoop to **Webhook** in [Settings → Providers](/developer-portal/settings/providers#live-sync-mode): the hourly polling stops and Open Wearables only fetches records Whoop notifies it about. Whoop sends no webhooks for body measurements, so those then update only when you run a [historical sync](/providers/historical-data) or a manual sync with `async=false`.
+Registering the webhook does not stop polling. To use far fewer requests, also switch Whoop to **Webhook** in [Settings → Providers](/developer-portal/settings/providers#live-sync-mode): the hourly polling stops and Open Wearables only fetches records Whoop notifies it about. Daily strain, energy, and steps keep updating too: each new sleep also triggers a fetch of the cycle it ended. Whoop sends no webhooks for body measurements, so those update only when you run a [historical sync](/providers/historical-data) or a manual sync with `async=false`.
 </Info>
 
 ## OAuth Scopes Reference
