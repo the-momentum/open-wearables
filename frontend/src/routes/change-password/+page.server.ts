@@ -4,6 +4,7 @@ import { describe } from '$lib/server/form';
 import { requireToken } from '$lib/server/guard';
 import { clearPasswordChange } from '$lib/server/session';
 import { changePassword } from '$lib/server/settings';
+import { readMinPasswordLength } from '$lib/server/password';
 import { newPasswordProblem } from '$lib/settings/password';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -17,7 +18,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	return {
 		email: session.developer.email,
-		required: session.passwordChange === 'required'
+		required: session.passwordChange === 'required',
+		minPasswordLength: await readMinPasswordLength()
 	};
 };
 
@@ -32,7 +34,11 @@ export const actions: Actions = {
 			confirm_password: String(form.get('confirm_password') ?? '')
 		};
 
-		const problem = newPasswordProblem(body.new_password, body.confirm_password);
+		const problem = newPasswordProblem(
+			body.new_password,
+			body.confirm_password,
+			await readMinPasswordLength()
+		);
 		if (problem) return fail(400, { message: problem });
 
 		try {

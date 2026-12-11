@@ -4,6 +4,7 @@ import { API, ApiError, apiGet, login, type Developer } from '$lib/server/api';
 import { field } from '$lib/server/form';
 import { createSession } from '$lib/server/session';
 import { acceptInvitation } from '$lib/server/settings';
+import { readMinPasswordLength } from '$lib/server/password';
 import { newPasswordProblem } from '$lib/settings/password';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -11,7 +12,10 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
 	if (locals.auth.session()) redirect(303, resolve('/dashboard'));
-	return { token: url.searchParams.get('token') ?? '' };
+	return {
+		token: url.searchParams.get('token') ?? '',
+		minPasswordLength: await readMinPasswordLength()
+	};
 };
 
 const DEAD_LINKS: Record<string, string> = {
@@ -36,7 +40,11 @@ export const actions: Actions = {
 
 		if (!token) return fail(400, { ...kept, dead: 'This invitation link is not valid' });
 		if (!first || !last) return fail(400, { ...kept, message: 'Enter your first and last name.' });
-		const problem = newPasswordProblem(password, String(form.get('confirm_password') ?? ''));
+		const problem = newPasswordProblem(
+			password,
+			String(form.get('confirm_password') ?? ''),
+			await readMinPasswordLength()
+		);
 		if (problem) return fail(400, { ...kept, message: problem });
 
 		let developer: Developer;

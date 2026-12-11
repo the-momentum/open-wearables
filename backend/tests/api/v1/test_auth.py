@@ -6,6 +6,7 @@ Tests cover:
 - POST /api/v1/auth/logout - session termination
 - GET /api/v1/auth/me - current developer info
 - PATCH /api/v1/auth/me - update current developer
+- GET /api/v1/auth/password-policy - password rules for the portal
 - GET /api/v1/developers/{developer_id} - get developer by ID
 - PATCH /api/v1/developers/{developer_id} - update developer by ID
 - DELETE /api/v1/developers/{developer_id} - delete developer
@@ -798,3 +799,12 @@ class TestPasswordChangeRevokesRefreshTokens:
         response = client.post(f"{api_v1_prefix}/token/refresh", json={"refresh_token": refresh_token})
         assert response.status_code == 200
         assert "access_token" in response.json()
+
+
+class TestPasswordPolicy:
+    def test_public_and_follows_setting(self, client: TestClient, api_v1_prefix: str) -> None:
+        with patch.object(settings, "min_password_length", 12):
+            response = client.get(f"{api_v1_prefix}/auth/password-policy")
+
+        assert response.status_code == 200
+        assert response.json() == {"min_length": 12}

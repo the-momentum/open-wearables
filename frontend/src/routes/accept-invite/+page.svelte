@@ -10,7 +10,6 @@
 	import PasswordField from '$lib/components/ui/PasswordField.svelte';
 	import TextField from '$lib/components/ui/TextField.svelte';
 	import { INLINE_LINK } from '$lib/components/ui/typography';
-	import { MIN_PASSWORD_LENGTH } from '$lib/settings/password';
 	import { createSubmitFlag } from '$lib/utils/forms.svelte';
 	import type { ActionData, PageData } from './$types';
 
@@ -68,7 +67,7 @@
 				name="password"
 				label="Password"
 				autocomplete="new-password"
-				placeholder="At least {MIN_PASSWORD_LENGTH} characters"
+				placeholder="At least {data.minPasswordLength} characters"
 			/>
 			<PasswordField name="confirm_password" label="Confirm password" autocomplete="new-password" />
 
