@@ -128,10 +128,10 @@
 						class="mt-0.5 size-4"
 					/>
 					<span>
-						I accept the
+						I agree to the
 						<a href={TERMS_OF_SERVICE} target="_blank" rel="noopener noreferrer" class={INLINE_LINK}
 							>Open Wearables Terms of Service</a
-						>, for myself or for the organisation I represent.
+						> on behalf of myself or my organization.
 					</span>
 				</label>
 				<label class="flex items-start gap-2.5 text-sm text-secondary-foreground">
