@@ -67,7 +67,7 @@ class TestDataPointSeriesRepository:
 
         # Verify in database
         db.expire_all()
-        db_sample = db.get(SeriesSample, (result.data_source_id, result.series_type_definition_id, now))
+        db_sample = db.get(SeriesSample, (result.data_source_id, result.series_type_definition_id, now, ""))
         assert db_sample is not None
 
     def test_create_auto_creates_mapping(self, db: Session, series_repo: DataPointSeriesRepository) -> None:
