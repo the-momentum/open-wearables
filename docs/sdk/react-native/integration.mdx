@@ -142,7 +142,7 @@ if (!res.ok && res.status !== 404) {
 }
 
 await OpenWearablesHealthSDK.stopBackgroundSync();
-OpenWearablesHealthSDK.signOut();
+await OpenWearablesHealthSDK.signOut();
 ```
 
 ## Expo and Bare React Native Setup
@@ -152,7 +152,7 @@ On top of the [production checklist](/sdk/integration#production-checklist):
 - **Expo:** add the config plugin to `app.json` (see [Installation](/sdk/react-native#installation)). It sets the HealthKit entitlements, `Info.plist` usage texts, background modes and task identifiers on iOS, and the Health Connect permission-rationale activity aliases on Android.
 - The plugin **replaces** `UIBackgroundModes`. If your app needs other modes (e.g. `remote-notification`), check `Info.plist` after `npx expo prebuild` and add them back.
 - **Expo, Android:** set `minSdkVersion: 29` with [`expo-build-properties`](https://docs.expo.dev/versions/latest/sdk/build-properties/).
-- **Bare React Native:** [install Expo modules](https://docs.expo.dev/bare/installing-expo-modules/), then add the iOS entitlements and `Info.plist` keys yourself, and the Health Connect activity aliases described in the [Android integration guide](/sdk/android/integration).
+- **Bare React Native:** [install Expo modules](https://docs.expo.dev/bare/installing-expo-modules/), then add the iOS entitlements and `Info.plist` keys yourself, and the [Health Connect activity aliases](/sdk/android#android-configuration).
 
 ## Complete Example
 

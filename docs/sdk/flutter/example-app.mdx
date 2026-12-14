@@ -160,13 +160,16 @@ await OpenWearablesHealthSdk.signIn(
 
 ```dart
 if (Platform.isAndroid) {
-  final providers = await OpenWearablesHealthSdk.getAvailableProviders();
-  if (providers.isEmpty) {
+  final available = (await OpenWearablesHealthSdk.getAvailableProviders())
+      .map((p) => p.provider)
+      .nonNulls
+      .toList();
+  if (available.isEmpty) {
     throw Exception('No Android health provider is available');
   }
-  final selectedProvider = providers.contains(AndroidHealthProvider.healthConnect)
+  final selectedProvider = available.contains(AndroidHealthProvider.healthConnect)
       ? AndroidHealthProvider.healthConnect
-      : providers.first;
+      : available.first;
   await OpenWearablesHealthSdk.setProvider(selectedProvider);
 }
 ```
@@ -174,6 +177,8 @@ if (Platform.isAndroid) {
 **Request Permissions:**
 
 ```dart
+import 'package:open_wearables_health_sdk/health_data_type.dart';
+
 await OpenWearablesHealthSdk.requestAuthorization(
   types: [
     HealthDataType.steps,
