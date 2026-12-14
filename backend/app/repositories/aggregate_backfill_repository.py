@@ -331,8 +331,7 @@ def _stat_params(rule: HistoryRule) -> dict[str, list[int]]:
 
 
 _BACKUP_COLUMNS = (
-    "external_id, data_source_id, recorded_at, zone_offset, window_seconds, value, series_type_definition_id,"
-    " created_at"
+    "external_id, data_source_id, recorded_at, zone_offset, window_seconds, value, series_type_definition_id"
 )
 
 
