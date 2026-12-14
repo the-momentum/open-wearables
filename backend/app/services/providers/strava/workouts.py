@@ -4,9 +4,10 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from app.config import settings
+from app.constants.entry_source import get_unified_strava_entry_source
 from app.constants.workout_types import get_unified_strava_workout_type
 from app.database import DbSession
-from app.schemas.enums import SeriesType, WorkoutType
+from app.schemas.enums import EventCategory, SeriesType, WorkoutType
 from app.schemas.model_crud.activities import (
     EventRecordCreate,
     EventRecordDetailCreate,
@@ -183,11 +184,18 @@ class StravaWorkouts(BaseWorkoutsTemplate):
         if raw_workout.calories is not None and raw_workout.calories > 0:
             metrics["energy_burned"] = Decimal(raw_workout.calories)
         elif raw_workout.kilojoules is not None:
-            metrics["energy_burned"] = Decimal(raw_workout.kilojoules) * Decimal("0.239")  # convert to kcal
+            metrics["energy_burned"] = Decimal(str(raw_workout.kilojoules))
 
         # Moving time
         if raw_workout.moving_time is not None:
             metrics["moving_time_seconds"] = raw_workout.moving_time
+
+        entry_source = get_unified_strava_entry_source(raw_workout.manual)
+        if entry_source is not None:
+            metrics["entry_source"] = entry_source
+
+        if raw_workout.name:
+            metrics["label"] = raw_workout.name
 
         return metrics
 
@@ -214,10 +222,10 @@ class StravaWorkouts(BaseWorkoutsTemplate):
         metrics = self._build_metrics(raw_workout)
 
         source_name = raw_workout.device_name or "Strava"
-        device_model = raw_workout.device_name or ""
+        device_model = raw_workout.device_name or None
 
         record = EventRecordCreate(
-            category="workout",
+            category=EventCategory.WORKOUT,
             type=workout_type.value,
             source_name=source_name,
             device_model=device_model,
@@ -316,7 +324,7 @@ class StravaWorkouts(BaseWorkoutsTemplate):
                 activity.id,
                 record.start_datetime,
                 record.zone_offset,
-                activity.device_name or "",
+                activity.device_name or None,
             )
         except Exception as exc:
             log_and_capture_error(
