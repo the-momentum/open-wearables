@@ -35,6 +35,7 @@ from uuid import UUID, uuid4
 
 from app.config import settings
 from app.constants.series_types.sdk.reproductive_health import SDK_TYPE_TO_REPRODUCTIVE_HEALTH_TYPE
+from app.constants.series_types.sdk.sync_types import sdk_types_for
 from app.database import DbSession, SessionLocal
 from app.extensions import events as extension_events
 from app.integrations import rollup_queue
@@ -463,6 +464,7 @@ def get_sdk_sync_state(db: DbSession, user_id: UUID, provider: str) -> SDKSyncSt
             SDKDataTypeSyncState(
                 type=row.data_type,
                 kind=DataTypeKind(row.kind),
+                sdkTypes=sdk_types_for(provider, row.data_type),
                 historicalSyncCompleted=type_completed(row.data_type),
                 lastSyncedAt=row.last_written_at,
                 coveredRange=CoveredRange(startDate=row.coverage_start, endDate=row.coverage_end),

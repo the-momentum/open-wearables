@@ -19720,6 +19720,19 @@
             "$ref": "#/components/schemas/DataTypeKind",
             "description": "`series` for time series samples, `event` for sleep and workouts."
           },
+          "sdkTypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sdktypes",
+            "description": "The provider's own type names whose data lands in this type, as the SDK reads and reports them (e.g. `HKQuantityTypeIdentifierHeartRate`, `HEART_RATE`). Empty when only derived from another type, e.g. workout statistics.",
+            "examples": [
+              [
+                "HKQuantityTypeIdentifierHeartRate"
+              ]
+            ]
+          },
           "historicalSyncCompleted": {
             "anyOf": [
               {
@@ -19758,6 +19771,7 @@
         "required": [
           "type",
           "kind",
+          "sdkTypes",
           "historicalSyncCompleted",
           "lastSyncedAt",
           "coveredRange",
