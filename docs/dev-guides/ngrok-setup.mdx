@@ -91,6 +91,15 @@ Why might ngrok be needed for the OAuth flow? Because Garmin's OAuth callback re
          -H "X-Open-Wearables-API-Key: YOUR_API_KEY"
        ```
 
+       The response contains the URL to open:
+
+       ```json
+       {
+         "authorization_url": "https://connect.garmin.com/oauth2Confirm?...",
+         "state": "abc123..."
+       }
+       ```
+
     **Polar & Suunto (HTTP works):**
 
     These providers don't require HTTPS, so you can test locally without ngrok. Keep the default `API_BASE_URL=http://localhost:8000` and register `http://localhost:8000/api/v1/oauth/polar/callback` (or `.../suunto/callback`):
@@ -101,7 +110,7 @@ Why might ngrok be needed for the OAuth flow? Because Garmin's OAuth callback re
     ```
 
     <Note>
-      `redirect_uri` is not the provider callback. It is an optional parameter of `authorize` that says where the user lands after OAuth, for example `http://localhost:3000/connected` in your own app. Its origin must be `FRONTEND_URL`, one of `CORS_ORIGINS`, or listed in `OAUTH_REDIRECT_ALLOWLIST`, otherwise the request gets a `400`.
+      `redirect_uri` is not the provider callback. It is an optional parameter of `authorize` that says where the user lands after OAuth, for example `http://localhost:3000/connected` in your own app. Its origin must be `FRONTEND_URL`, one of `CORS_ORIGINS`, or listed in `OAUTH_REDIRECT_ALLOWLIST`, otherwise the request gets a `400`. An app callback such as `myapp://oauth/callback` has no origin, so the whole URL has to be on `OAUTH_REDIRECT_ALLOWLIST`.
     </Note>
 
     <Note>

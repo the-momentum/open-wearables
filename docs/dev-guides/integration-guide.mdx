@@ -164,7 +164,7 @@ async def get_auth_url(provider: str, user_id: str, redirect_uri: str) -> str:
 
 Redirect the user to `authorization_url`. After they approve access, the provider calls Open Wearables, which stores the connection and redirects the user to your `redirect_uri`.
 
-`redirect_uri` must be allowed by the instance: its origin must be `FRONTEND_URL`, one of `CORS_ORIGINS`, or listed in `OAUTH_REDIRECT_ALLOWLIST`. Any other value gets a `400`.
+`redirect_uri` must be allowed by the instance: its origin must be `FRONTEND_URL`, one of `CORS_ORIGINS`, or listed in `OAUTH_REDIRECT_ALLOWLIST`. An app callback such as `myapp://oauth/callback` has to be on the allowlist in full. Any other value gets a `400`.
 
 ### Check connection status
 
