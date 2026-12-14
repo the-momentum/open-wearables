@@ -8,7 +8,6 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import inspect
@@ -65,11 +64,7 @@ def _sample(
     at: datetime,
     value: str,
     window: int | None = None,
-    external_id: str | None = None,
 ) -> SeriesSample:
-    """Windowed rows get an external id as the SDK's series always have one."""
-    if window and external_id is None:
-        external_id = str(uuid4())
     definition = db.query(SeriesTypeDefinition).filter_by(code=series_type.value).one()
     return DataPointSeriesFactory(
         data_source=source,
@@ -77,7 +72,6 @@ def _sample(
         recorded_at=at,
         value=Decimal(value),
         window_seconds=window,
-        external_id=external_id,
         zone_offset="+02:00",
     )
 
@@ -137,12 +131,12 @@ class TestRepairCondensedSeries:
         source = _source()
         _workout(source)
         _originals(db, source, series_type=series_type, value=minute_value)  # minutes 1-9; minute 0 was replaced
-        series = _sample(db, source, series_type, START, series_value, window=600, external_id="SERIES")
+        series = _sample(db, source, series_type, START, series_value, window=600)
 
         assert _repair(db) == Counter(restored=1)
         repaired = _row(db, series)
         assert repaired is not None
-        assert (repaired.value, repaired.window_seconds, repaired.external_id) == (Decimal(minute_value), None, None)
+        assert (repaired.value, repaired.window_seconds) == (Decimal(minute_value), None)
 
     def test_a_series_that_replaced_nothing_is_deleted(self, db: Session) -> None:
         source = _source()
@@ -168,14 +162,14 @@ class TestRepairCondensedSeries:
         watch = _source(user)
         phone = _source(user, model="iPhone15,2")
         _workout(watch)
-        # a series and its re-condensation filed under the phone cover each other and a later one, but no readings
+        # a series and its copy under the phone span one window, so neither counts the other: one row left, too few
         series = [
             _sample(db, watch, SeriesType.heart_rate, START, "144", window=600),
             _sample(db, phone, SeriesType.heart_rate, START, "146", window=600),
             _sample(db, watch, SeriesType.heart_rate, START + timedelta(minutes=5), "150", window=300),
         ]
 
-        assert _repair(db) == Counter(kept=2)
+        assert _repair(db) == Counter()
         rows = [_row(db, sample) for sample in series]
         assert [(row.value, row.window_seconds) for row in rows if row] == [
             (Decimal("144"), 600),
@@ -313,7 +307,7 @@ class TestRepairCondensedSeries:
         _workout(watch)
         _originals(db, watch)
         for source in (watch, phone):  # copies of one HealthKit series share its UUID
-            _sample(db, source, SeriesType.active_energy, START, "15", window=600, external_id="SERIES")
+            _sample(db, source, SeriesType.active_energy, START, "15", window=600)
 
         assert _repair(db) == Counter(restored=1, deleted=1)
         assert sum(value for *_, value in stored_samples(db)) == Decimal("15")
@@ -377,7 +371,7 @@ class TestRepairCondensedSeries:
         source = _source()
         _workout(source)
         _originals(db, source)
-        _sample(db, source, SeriesType.active_energy, START, "15", window=600, external_id="SERIES")
+        _sample(db, source, SeriesType.active_energy, START, "15", window=600)
         assert _repair(db) == Counter(restored=1)
         stored = stored_samples(db)
         load_healthkit_records(

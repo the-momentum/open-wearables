@@ -446,7 +446,7 @@ class ImportService:
             device_id, source_app_id, device_manufacturer = extract_device_ids(rjson.source)
 
             sample = TimeSeriesSampleCreate(
-                external_id=rjson.id,
+                count=rjson.count,
                 user_id=user_uuid,
                 source=original_source_name,
                 device_model=device_model,
@@ -519,7 +519,6 @@ class ImportService:
             if series_type:
                 time_series_samples.append(
                     TimeSeriesSampleCreate(
-                        external_id=None,
                         user_id=user_uuid,
                         source=source_name,
                         device_model=device_model,
@@ -675,9 +674,7 @@ class ImportService:
         # Process time series samples (records)
         samples = self._build_statistic_bundles(records, request.provider, user_id, request.sdkVersion)
         # A series HealthKit condensed from samples already stored would count them twice
-        samples = drop_condensed_series(
-            db_session, samples, {r.id: r.count for r in records if r.id and r.count is not None}
-        )
+        samples = drop_condensed_series(db_session, samples)
         if samples:
             counts = self.timeseries_service.bulk_create_samples(db_session, samples)
             records_saved += len(samples)

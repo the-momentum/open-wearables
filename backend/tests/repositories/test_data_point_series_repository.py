@@ -775,7 +775,7 @@ class TestDataPointSeriesRepository:
     def test_bulk_create_null_fields_round_trip_through_copy(
         self, db: Session, series_repo: DataPointSeriesRepository
     ) -> None:
-        """external_id/zone_offset=None must survive COPY, not become
+        """zone_offset=None must survive COPY, not become
         placeholder strings or fail to load - COPY has different NULL-encoding rules
         than a parameterized query, so this is worth checking explicitly.
         """
@@ -787,7 +787,6 @@ class TestDataPointSeriesRepository:
             recorded_at=datetime(2099, 1, 3, tzinfo=timezone.utc),
             value=Decimal("1.5"),
             series_type=SeriesType.steps,
-            external_id=None,
             zone_offset=None,
             data_source_id=None,
         )
@@ -798,7 +797,6 @@ class TestDataPointSeriesRepository:
 
         # Assert
         stored = db.query(SeriesSample).filter(SeriesSample.recorded_at == sample.recorded_at).one()
-        assert stored.external_id is None
         assert stored.zone_offset is None
         assert stored.value == Decimal("1.5")
 
@@ -1013,7 +1011,6 @@ class TestStoredInWindows:
         source: DataSource,
         minute: int,
         value: str,
-        external_id: str | None = None,
         window_seconds: int | None = None,
     ) -> None:
         definition = db.query(SeriesTypeDefinition).filter_by(code=SeriesType.active_energy.value).one()
@@ -1022,17 +1019,15 @@ class TestStoredInWindows:
             series_type=definition,
             recorded_at=self.START + timedelta(minutes=minute),
             value=Decimal(value),
-            external_id=external_id,
             window_seconds=window_seconds,
         )
 
-    def _window(self, start_minute: int = 0, end_minute: int = 10, external_id: str | None = None) -> StoredWindow:
+    def _window(self, start_minute: int = 0, end_minute: int = 10) -> StoredWindow:
         return StoredWindow(
             source_app_id=APPLE_WATCH_APP_ID,
             series_type_definition_id=get_series_type_id(SeriesType.active_energy),
             start=self.START + timedelta(minutes=start_minute),
             end=self.START + timedelta(minutes=end_minute),
-            external_id=external_id,
         )
 
     def test_counts_and_sums_the_samples_inside_the_window(
@@ -1075,7 +1070,6 @@ class TestStoredInWindows:
             series_type_definition_id=get_series_type_id(SeriesType.active_energy),
             start=self.START + timedelta(seconds=0.1),
             end=self.START + timedelta(seconds=10.1),
-            external_id=None,
         )
 
         assert series_repo.stored_in_windows(db, source.user_id, [window]) == [
@@ -1098,15 +1092,18 @@ class TestStoredInWindows:
             Coverage(2, 2, Decimal("3"), Decimal("2"))
         ]
 
-    def test_a_sample_does_not_cover_itself(self, db: Session, series_repo: DataPointSeriesRepository) -> None:
-        source = self._watch()
-        self._energy(db, source, 0, "3", external_id="SERIES")
-        self._energy(db, source, 1, "1", external_id="ORIGINAL")
-        self._energy(db, source, 2, "1")
+    def test_a_sample_spanning_exactly_the_window_does_not_cover_it(
+        self, db: Session, series_repo: DataPointSeriesRepository
+    ) -> None:
+        user = UserFactory()
+        watch = self._watch(user)
+        self._energy(db, watch, 0, "3", window_seconds=600)
+        self._energy(db, self._watch(user, "iPhone15,2"), 0, "3", window_seconds=600)  # its copy under another model
+        self._energy(db, self._watch(user, "Watch7,9"), 0, "1", window_seconds=60)
+        self._energy(db, watch, 2, "1")
 
-        window = self._window(external_id="SERIES")
-        assert series_repo.stored_in_windows(db, source.user_id, [window]) == [
-            Coverage(2, 2, Decimal("2"), Decimal("1"))
+        assert series_repo.stored_in_windows(db, user.id, [self._window()]) == [
+            Coverage(2, 1, Decimal("2"), Decimal("1"))
         ]
 
     def test_counts_the_samples_without_a_window_as_instants(
