@@ -48,7 +48,7 @@ curl -H "X-Open-Wearables-API-Key: YOUR_API_KEY" \
 ```
 
 <Note>
-The SSE endpoint also supports webhooks — if you have outgoing webhook endpoints registered, terminal sync events (`sync.completed`, `sync.failed`, `sync.cancelled`) are also dispatched as Svix webhooks. See the [Webhooks guide](/api-reference/guides/webhooks).
+If you have outgoing webhook endpoints registered, the start and end of a run are also sent as webhooks: `sync.started`, `sync.completed` and `sync.failed`. A cancelled run sends no webhook. See the [Webhooks guide](/api-reference/guides/webhooks#sync-events).
 </Note>
 
 ---
@@ -300,4 +300,4 @@ If the SSE stream disconnects (network error, server restart, or a `5xx` respons
 
 ## Retention
 
-All sync status data is held in Redis with a 24-hour TTL. For long-term audit, subscribe to the corresponding [`sync.started` / `sync.completed` / `sync.failed`](/api-reference/guides/webhooks) outgoing webhooks, which are persisted by Svix.
+All sync status data is held in Redis with a 24-hour TTL. For long-term audit, subscribe to the corresponding [`sync.started` / `sync.completed` / `sync.failed`](/api-reference/guides/webhooks#sync-events) outgoing webhooks and store them on your side. Svix keeps their payloads for 7 days by default.

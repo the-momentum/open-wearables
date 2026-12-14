@@ -208,7 +208,20 @@ Fired once when a complete session is saved or merged.
 | `meal.created` | A new meal or nutrition-log entry was saved. |
 | `menstrual_cycle.created` | A new menstrual cycle record was saved. |
 | `reproductive_health.created` | A new reproductive health entry (menstrual flow, ovulation test, ...) was saved. |
-| `activity.created` | A new generic activity session was saved. |
+
+### Sync Events
+
+Sent when a sync run starts and ends, and when each data type in it finishes. Use them to learn that a historical backfill is done. See the [payloads](#sync-started) below.
+
+| Event | Description |
+|-------|-------------|
+| `sync.started` | A sync run started. |
+| `sync.completed` | A sync run finished. Check `status`: a finished run can still be `partial` or `skipped`. |
+| `sync.failed` | A sync run failed. |
+| `sync.data_type.completed` | One data type in a run finished without an error. On a long backfill this arrives well before `sync.completed`. |
+| `sync.data_type.failed` | One data type in a run did not finish. |
+
+Data a provider pushes live (a Garmin or Oura webhook, for example) is recorded as a run of its own that sends only `sync.completed` or `sync.failed`, without `sync.started`. To follow backfills only, filter on `sync.data_type.completed` and check that `scope` is `historical`.
 
 ### Timeseries Events
 
@@ -228,13 +241,14 @@ Fired per ingestion batch — one event per distinct `(user, provider, series_ty
 | `blood_pressure.created` | `blood_pressure_systolic`, `blood_pressure_diastolic` |
 | `body_composition.created` | `weight`, `body_fat_percentage`, `body_mass_index`, `lean_body_mass`, … |
 | `fitness_metrics.created` | `vo2_max`, `cardiovascular_age`, `garmin_fitness_age` |
-| `recovery_score.created` | `recovery_score`, `garmin_body_battery` |
+| `recovery_score.created` | `garmin_body_battery` |
 | `activity_timeseries.created` | `stand_time`, `exercise_time`, `flights_climbed`, distance types, … |
 | `workout_metrics.created` | `cadence`, `power`, `speed`, running/walking/swimming metrics |
 | `environmental.created` | `environmental_audio_exposure`, `uv_exposure`, `weather_temperature`, … |
-| `timeseries.created` | Catch-all for series types not yet explicitly mapped. |
 
-Each series type also has its own event, `series.<series_type>.created`, carrying only that series' samples.
+Each series type in these groups also has its own event, `series.<series_type>.created`, carrying only that series' samples. A batch sends both events, so an endpoint without an event type filter receives the same samples twice.
+
+Some series types are in no group and send no event: the `dietary_*` nutrients (use `meal.created` for logged meals) and a few others, such as `distance`, `elevation_gain` and `air_temperature`. Read those from `GET /api/v1/users/{user_id}/timeseries`.
 
 <Note>
 Two series changed in this release, and their events with them:
@@ -482,26 +496,118 @@ For providers that don't flag naps, `is_nap` is derived by Open Wearables and ca
   One event per entry, sent when it is first saved. A synced edit updates the entry in place without a new event. `type`, `value` and the three flags mean the same as in `GET /events/reproductive-health`; see [Reproductive Health Entries](/architecture/data-types#reproductive-health-entries) for every value. Subscribe only if you use this data: the payload carries sensitive health information.
 </Note>
 
-### `activity.created`
+### `sync.started`
 
 ```json
 {
-  "type": "activity.created",
+  "type": "sync.started",
   "data": {
-    "id": "c3d4e5f6-a7b8-9012-cdef-012345678902",
     "user_id": "550e8400-e29b-41d4-a716-446655440000",
-    "type": "walking",
-    "start_time": "2025-12-19T12:00:00+01:00",
-    "end_time": "2025-12-19T12:45:00+01:00",
-    "zone_offset": "+01:00",
-    "duration_seconds": 2700.0,
-    "source": {
-      "provider": "garmin",
-      "device": null
-    }
+    "provider": "oura",
+    "source": "backfill",
+    "run_id": "RUN_ID",
+    "message": null,
+    "metadata": {}
   }
 }
 ```
+
+`run_id` is the same in every event of a run, and in the [sync status API](/api-reference/guides/sync-status-stream). `metadata` holds provider-specific details and can change between releases, so don't build logic on it.
+
+`source` says how the data arrived:
+
+| Source | Meaning |
+|--------|---------|
+| `pull` | Open Wearables polled the provider's API. |
+| `webhook` | The provider pushed the data. |
+| `sdk` | A mobile SDK uploaded it. |
+| `backfill` | A historical sync. |
+| `xml_import` | An Apple Health XML export was imported. |
+| `linked_account` | The data came through another Open Wearables user connected to the same provider account. |
+
+### `sync.completed`
+
+```json
+{
+  "type": "sync.completed",
+  "data": {
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "provider": "oura",
+    "source": "backfill",
+    "run_id": "RUN_ID",
+    "status": "success",
+    "message": null,
+    "items_processed": 412,
+    "metadata": {}
+  }
+}
+```
+
+| Status | Meaning |
+|--------|---------|
+| `success` | Everything the run fetched was saved. |
+| `partial` | Some data types failed, the rest was saved. |
+| `skipped` | There was nothing to save, for example a duplicate notification. |
+| `unfinished` | The run ended early with work left, without an error. |
+
+`items_processed` is `null` when the run does not count items.
+
+### `sync.failed`
+
+```json
+{
+  "type": "sync.failed",
+  "data": {
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "provider": "oura",
+    "source": "backfill",
+    "run_id": "RUN_ID",
+    "error": "Provider API returned 503",
+    "message": null,
+    "metadata": {}
+  }
+}
+```
+
+### `sync.data_type.completed` and `sync.data_type.failed`
+
+Both events have the same fields:
+
+```json
+{
+  "type": "sync.data_type.completed",
+  "data": {
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "provider": "apple",
+    "source": "sdk",
+    "scope": "historical",
+    "run_id": "RUN_ID",
+    "data_type": "heart_rate",
+    "native_data_type": "HKQuantityTypeIdentifierHeartRate",
+    "kind": "series",
+    "status": "success",
+    "items_reported": 41230,
+    "items_inserted": 41230,
+    "items_updated": 0,
+    "written": { "start": "2024-01-01T00:00:00+00:00", "end": "2024-03-31T23:59:00+00:00" },
+    "coverage": { "start": "2019-03-14T06:00:00+00:00", "end": "2024-03-31T23:59:00+00:00" },
+    "error_code": null,
+    "error": null
+  }
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `scope` | `historical` for a backfill, `live` for current data. |
+| `data_type` | The Open Wearables series type when there is one for it, otherwise the provider's own name, given in `native_data_type`. |
+| `kind` | `series`, `event`, `score`, `profile`, or `task` for a provider fetch that can fill several series types. |
+| `items_reported` | How many items the source said it sent. Can differ from what was saved. |
+| `written` | The time span this run saved. `null` when it saved nothing. |
+| `coverage` | The whole time span now stored for this data type. Use it to check that the history is complete. |
+| `error_code`, `error` | Why the data type failed, `null` otherwise. |
+
+`sync.data_type.failed` has `status` `failed`, `unfinished`, `stale` (the run stopped reporting) or `cancelled`.
 
 ### Timeseries events (all share the same shape)
 
@@ -548,7 +654,8 @@ Each timeseries event carries the full sample array so your backend can act on t
         "is_daily_total": null,
         "window_seconds": null
       }
-    ]
+    ],
+    "sync": { "run_id": "RUN_ID", "source": "webhook", "scope": "live" }
   }
 }
 ```
@@ -561,6 +668,10 @@ Each entry in `samples` matches the schema returned by `GET /api/v1/users/{user_
 
 <Note>
   **`window_seconds`** is the width of a sample reported over a window rather than at an instant: a Garmin 15-minute epoch is `900`, a HealthKit record from 08:00 to 08:05 is `300`. `null` means an instant reading.
+</Note>
+
+<Note>
+  **`sync`** names the run that saved the data, in timeseries and session events alike. Check `sync.scope` to tell a backfill (`historical`) from new data (`live`), for example to avoid notifying users about workouts from last year. `sync` is `null` when no run saved the data, as with seed data.
 </Note>
 
 <Note>
