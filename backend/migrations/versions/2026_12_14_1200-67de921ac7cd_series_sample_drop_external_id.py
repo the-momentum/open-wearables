@@ -21,19 +21,26 @@ _EPOCH_WINDOWS = "aggregate_backfill:garmin_epoch_windows"
 
 
 def upgrade() -> None:
+    op.execute("SET LOCAL lock_timeout = '5s'")
     bind = op.get_bind()
-    has_samples = bind.execute(sa.text("SELECT EXISTS (SELECT 1 FROM series_sample)")).scalar()
+    has_garmin_samples = bind.execute(
+        sa.text("""
+            SELECT EXISTS (
+                SELECT 1 FROM data_source d
+                WHERE d.provider = 'garmin' AND EXISTS (SELECT 1 FROM series_sample s WHERE s.data_source_id = d.id)
+            )
+        """)
+    ).scalar()
     done = bind.execute(
         sa.text("SELECT EXISTS (SELECT 1 FROM data_migration WHERE name = :name)"), {"name": _EPOCH_WINDOWS}
     ).scalar()
-    if has_samples and not done:
+    if has_garmin_samples and not done:
         raise RuntimeError(
             "series_sample still holds Garmin epochs without their window, found by the external_id this upgrade drops."
             " Upgrade to 0.11 first and wait until its aggregate backfill has set them"
             f" (data_migration row {_EPOCH_WINDOWS}), then upgrade again."
         )
     # Catalog-only: the column's bytes stay in existing rows until they are rewritten.
-    op.execute("SET LOCAL lock_timeout = '5s'")
     op.drop_column("series_sample", "external_id")
 
 

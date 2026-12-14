@@ -143,7 +143,7 @@ class TestBackfillSteps:
         # Oura's workout energy has no established series yet: it stays in the column only.
         assert _session_rows(db, oura) == {}
 
-    def test_big_sources_go_a_batch_at_a_time(self, db: Session) -> None:
+    def test_big_sources_go_a_batch_at_a_time(self, mocker: MockerFixture, db: Session) -> None:
         """No statement covers a whole source: Suunto speeds go a batch at a time."""
         suunto = DataSourceFactory(provider=ProviderName.SUUNTO)
         workouts = [
@@ -152,11 +152,13 @@ class TestBackfillSteps:
         ]
         db.add_all([WorkoutDetails(record_id=w.id, average_speed=Decimal("36")) for w in workouts])
         db.flush()
+        divide = mocker.spy(AggregateBackfillRepository, "divide_suunto_speed")
 
         with patch("app.repositories.aggregate_backfill_repository.UPDATE_BATCH_SIZE", 1):
             assert aggregate_backfill_service.run(db, budget_seconds=60)
             aggregate_backfill_service.run(db, budget_seconds=60)
 
+        assert [rows for rows in divide.spy_return_list if rows] == [1, 1, 1]
         assert {db.get(WorkoutDetails, w.id).average_speed for w in workouts} == {Decimal("10")}
 
     def test_a_source_left_halfway_goes_on_from_its_last_window(self, db: Session) -> None:
