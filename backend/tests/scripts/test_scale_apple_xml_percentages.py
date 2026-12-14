@@ -41,7 +41,8 @@ def _sample(db: Session, source: DataSource, series_type: SeriesType, value: str
 
 def _value(db: Session, sample: SeriesSample) -> Decimal:
     db.expire_all()
-    return db.get(SeriesSample, (sample.data_source_id, sample.series_type_definition_id, sample.recorded_at)).value
+    key = (sample.data_source_id, sample.series_type_definition_id, sample.recorded_at, sample.entry_key)
+    return db.get(SeriesSample, key).value
 
 
 class TestScaleAppleXmlPercentages:

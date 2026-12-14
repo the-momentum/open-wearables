@@ -175,7 +175,9 @@ _PERIOD_ROWS_PER_PAGE = 5000
 
 
 def _sample_cursor(sample: SeriesSample, direction: str) -> str:
-    return encode_sample_cursor(sample.recorded_at, sample.data_source_id, sample.series_type_definition_id, direction)
+    return encode_sample_cursor(
+        sample.recorded_at, sample.data_source_id, sample.series_type_definition_id, sample.entry_key, direction
+    )
 
 
 def _clamp(at: datetime | None, first: date, last: date) -> datetime | None:

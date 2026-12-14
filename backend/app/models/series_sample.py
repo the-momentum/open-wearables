@@ -1,7 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import UniqueConstraint
-from sqlalchemy.orm import Mapped
+from sqlalchemy import String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import BaseDbModel
 from app.mappings import (
@@ -22,13 +22,17 @@ class SeriesSample(BaseDbModel):
             "data_source_id",
             "series_type_definition_id",
             "recorded_at",
-            name="uq_series_sample_source_type_time",
+            "entry_key",
+            name="uq_series_sample_source_type_time_entry",
         ),
     )
     # No primary key in the table: the unique key identifies a row, the ORM maps it as one.
-    __mapper_args__ = {"primary_key": ("data_source_id", "series_type_definition_id", "recorded_at")}
+    __mapper_args__ = {"primary_key": ("data_source_id", "series_type_definition_id", "recorded_at", "entry_key")}
 
     external_id: Mapped[str_100 | None]
+    # The provider's id on food and water items, so several items at one instant keep their own rows. Empty
+    # elsewhere, where a later value replaces the stored one.
+    entry_key: Mapped[str] = mapped_column(String(100), default="", server_default="")
     data_source_id: Mapped[FKDataSource]
     recorded_at: Mapped[datetime]
     zone_offset: Mapped[str_10 | None]
