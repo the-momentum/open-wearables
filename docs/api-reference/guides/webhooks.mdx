@@ -218,10 +218,16 @@ Sent when a sync run starts and ends, and when each data type in it finishes. Us
 | `sync.started` | A sync run started. |
 | `sync.completed` | A sync run finished. Check `status`: a finished run can still be `partial` or `skipped`. |
 | `sync.failed` | A sync run failed. |
-| `sync.data_type.completed` | One data type in a run finished without an error. On a long backfill this arrives well before `sync.completed`. |
+| `sync.data_type.completed` | One data type in a run finished. Check `status` here too. On a long backfill this arrives well before `sync.completed`. |
 | `sync.data_type.failed` | One data type in a run did not finish. |
 
-Data a provider pushes live (a Garmin or Oura webhook, for example) is recorded as a run of its own that sends only `sync.completed` or `sync.failed`, without `sync.started`. To follow backfills only, filter on `sync.data_type.completed` and check that `scope` is `historical`.
+Data a provider pushes live (a Garmin or Oura webhook, for example) is recorded as a run of its own that sends only `sync.completed` or `sync.failed`, without `sync.started`.
+
+The `sync.data_type.*` events come from SDK uploads, Apple Health XML imports and API polling. By default they cover historical syncs only; set `PERSIST_LIVE_SYNC_RUNS=true` to get them for live ones too.
+
+<Warning>
+A Garmin backfill sends no `sync.data_type.*` events. To learn that it is done, wait for `sync.completed` with `provider` `garmin` and `source` `backfill`.
+</Warning>
 
 ### Timeseries Events
 
@@ -603,11 +609,11 @@ Both events have the same fields:
 | `data_type` | The Open Wearables series type when there is one for it, otherwise the provider's own name, given in `native_data_type`. |
 | `kind` | `series`, `event`, `score`, `profile`, or `task` for a provider fetch that can fill several series types. |
 | `items_reported` | How many items the source said it sent. Can differ from what was saved. |
-| `written` | The time span this run saved. `null` when it saved nothing. |
-| `coverage` | The whole time span now stored for this data type. Use it to check that the history is complete. |
-| `error_code`, `error` | Why the data type failed, `null` otherwise. |
+| `written` | The time span this run saved. `null` when it saved nothing or the provider integration doesn't report a span, so check the `items_*` fields as well. |
+| `coverage` | The earliest and latest time stored for this data type. There can be gaps in between. |
+| `error_code`, `error` | What went wrong, `null` when nothing did. Also set on a `partial` type. |
 
-`sync.data_type.failed` has `status` `failed`, `unfinished`, `stale` (the run stopped reporting) or `cancelled`.
+`sync.data_type.completed` has `status` `success`, `partial` (some of the data failed) or `skipped` (nothing to save). `sync.data_type.failed` has `failed`, `unfinished`, `stale` (the run stopped reporting) or `cancelled`.
 
 ### Timeseries events (all share the same shape)
 
@@ -671,7 +677,7 @@ Each entry in `samples` matches the schema returned by `GET /api/v1/users/{user_
 </Note>
 
 <Note>
-  **`sync`** names the run that saved the data, in timeseries and session events alike. Check `sync.scope` to tell a backfill (`historical`) from new data (`live`), for example to avoid notifying users about workouts from last year. `sync` is `null` when no run saved the data, as with seed data.
+  **`sync`** names the run that saved the data, in timeseries and session events alike. `sync.scope` is `historical` for a backfill and `live` for current data, except for Garmin, which delivers its backfill through the same webhooks as new data, so it is `live` too. To avoid notifying users about old workouts, check the workout's `start_time` instead. `sync` is `null` when no run saved the data, as with seed data.
 </Note>
 
 <Note>
