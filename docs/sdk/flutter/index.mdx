@@ -221,19 +221,19 @@ On Android, you need to select a health data provider before requesting permissi
 import 'dart:io';
 
 if (Platform.isAndroid) {
-  // Check available providers
+  // List the supported providers
   final providers = await OpenWearablesHealthSdk.getAvailableProviders();
   for (final p in providers) {
     print('${p.displayName} (${p.id})');
   }
 
-  // Set the provider (samsung or google/Health Connect)
+  // Throws a PlatformException (provider_unavailable) if it isn't available
   await OpenWearablesHealthSdk.setProvider(AndroidHealthProvider.healthConnect);
 }
 ```
 
 <Note>
-  `AndroidHealthProvider.samsungHealth` maps to Samsung Health, and `AndroidHealthProvider.healthConnect` maps to Google Health Connect. Use `getAvailableProviders()` to check which are installed on the device.
+  `AndroidHealthProvider.samsungHealth` maps to Samsung Health, and `AndroidHealthProvider.healthConnect` maps to Google Health Connect. Up to version 0.0.28, `getAvailableProviders()` lists both even when one isn't installed, so handle the error from `setProvider()` - see [Android Provider Selection](/sdk/flutter/integration#android-provider-selection).
 </Note>
 
 ## Log Level

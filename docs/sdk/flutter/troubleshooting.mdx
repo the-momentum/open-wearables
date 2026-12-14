@@ -58,7 +58,8 @@ keywords: ["flutter healthkit troubleshooting", "flutter health connect issues",
            HealthDataType.sleep,
          ],
        );
-       // Android: true if at least one type was granted, false if none was
+       // Android: true if at least one type was granted.
+       // false: none was, or the permission dialog couldn't open - check the SDK logs
        print('Permissions granted: $authorized');
        ```
 

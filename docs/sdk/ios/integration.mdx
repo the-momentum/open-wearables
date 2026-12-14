@@ -246,6 +246,10 @@ OpenWearablesHealthSDK.shared.startBackgroundSync(syncDaysBack: 0) { started in
 |-----------|------|---------|-------------|
 | `syncDaysBack` | `Int?` | `nil` | Number of days of historical data to sync. Syncs from the start of the day that many days ago. `0` means all available history. The value is kept until sign-out, and `nil` uses the kept value, or all history if it was never set. |
 
+<Warning>
+  Widening the window after a sync has already run, for example from 30 days to `0`, doesn't upload the older data by itself. Call `stopBackgroundSync()` and `resetAnchors()` first.
+</Warning>
+
 ### Background Sync Behavior
 
 | Mechanism | Description |
@@ -403,7 +407,7 @@ class HealthSyncService {
     func resyncAllData() {
         sdk.stopBackgroundSync()
         sdk.resetAnchors()
-        sdk.startBackgroundSync { _ in }
+        sdk.startBackgroundSync(syncDaysBack: 0) { _ in }
     }
 }
 

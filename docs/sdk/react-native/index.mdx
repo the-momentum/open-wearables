@@ -117,6 +117,8 @@ On iOS, the React Native SDK is a **wrapper around the [native iOS SDK](/sdk/ios
     ./gradlew publishToMavenLocal
     ```
 
+    If you pin an older commit of the package, check out the version its `android/build.gradle` asks for (`com.openwearables.health:sdk`).
+
     This also installs the Samsung Health SDK the native SDK depends on. Then run `npx expo prebuild` in your app and add `mavenLocal()` as the **first** repository in `android/build.gradle`:
 
     ```gradle android/build.gradle

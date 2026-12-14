@@ -137,7 +137,7 @@ keywords: ["ios healthkit troubleshooting", "healthkit permissions fix", "ios he
        ```swift
        sdk.stopBackgroundSync()
        sdk.resetAnchors()
-       sdk.startBackgroundSync { _ in }
+       sdk.startBackgroundSync(syncDaysBack: 0) { _ in }
        ```
 
     5. **Check permissions:**

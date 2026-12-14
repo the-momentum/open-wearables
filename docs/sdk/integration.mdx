@@ -133,7 +133,7 @@ Call `requestAuthorization(types)` with only the types you need - long permissio
 | Platform | `true` | `false` |
 |----------|--------|---------|
 | iOS | The permission dialog completed. HealthKit doesn't reveal what the user granted. | The dialog couldn't be shown. |
-| Android | At least one data type was granted. Only granted types sync. | No data type was granted. |
+| Android | At least one data type was granted. Only granted types sync. | No data type was granted, or the permission dialog couldn't open. |
 
 ### Start background sync
 

@@ -266,6 +266,10 @@ sdk.startBackgroundSync(syncDaysBack = 0)
 |-----------|------|---------|-------------|
 | `syncDaysBack` | `Int?` | `null` | Number of days of historical data to sync. Syncs from the start of the day that many days ago. `0` means all available history. The value is kept until sign-out, and `null` uses the kept value, or all history if it was never set. |
 
+<Warning>
+  Widening the window after a sync has already run, for example from 30 days to `0`, doesn't upload the older data by itself. Call `stopBackgroundSync()` and `resetAnchors()` first.
+</Warning>
+
 ### Background Sync Behavior
 
 | Mechanism | Description |
@@ -430,7 +434,7 @@ class HealthViewModel : ViewModel() {
         viewModelScope.launch {
             sdk.stopBackgroundSync()
             sdk.resetAnchors()
-            sdk.startBackgroundSync()
+            sdk.startBackgroundSync(syncDaysBack = 0)
         }
     }
 }
