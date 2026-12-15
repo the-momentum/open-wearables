@@ -91,12 +91,12 @@ Why might ngrok be needed for the OAuth flow? Because Garmin's OAuth callback re
          -H "X-Open-Wearables-API-Key: YOUR_API_KEY"
        ```
 
-       The response contains the URL to open:
+       The response looks like this. Open the `authorization_url` from your own response, because `state` and `code_challenge` are different every time:
 
        ```json
        {
-         "authorization_url": "https://connect.garmin.com/oauth2Confirm?...",
-         "state": "abc123..."
+         "authorization_url": "https://connect.garmin.com/oauth2Confirm?response_type=code&client_id=YOUR_GARMIN_CLIENT_ID&redirect_uri=https://abc123.ngrok-free.app/api/v1/oauth/garmin/callback&state=mOPCgPGCmn7FBmZUsEhGM5-XG3co5L0aFEyWcZ8NnFA&code_challenge=vIdDeWB-o9VAIdlOUMOtz4d6ia43cnWv_meb4Xz_xpQ&code_challenge_method=S256",
+         "state": "mOPCgPGCmn7FBmZUsEhGM5-XG3co5L0aFEyWcZ8NnFA"
        }
        ```
 
@@ -110,7 +110,7 @@ Why might ngrok be needed for the OAuth flow? Because Garmin's OAuth callback re
     ```
 
     <Note>
-      `redirect_uri` is not the provider callback. It is an optional parameter of `authorize` that says where the user lands after OAuth, for example `http://localhost:3000/connected` in your own app. Its origin must be `FRONTEND_URL`, one of `CORS_ORIGINS`, or listed in `OAUTH_REDIRECT_ALLOWLIST`, otherwise the request gets a `400`. An app callback such as `myapp://oauth/callback` has no origin, so the whole URL has to be on `OAUTH_REDIRECT_ALLOWLIST`.
+      `redirect_uri` is not the provider callback. It is an optional parameter of `authorize` that says where the user lands after OAuth, for example `http://localhost:3000/connected` in your own app. An HTTP or HTTPS URL is matched by origin, which must be that of `FRONTEND_URL`, one of `CORS_ORIGINS`, or an entry in `OAUTH_REDIRECT_ALLOWLIST`. An app callback such as `myapp://oauth/callback` must match an entry in `OAUTH_REDIRECT_ALLOWLIST` by scheme, host and path; the query string and fragment are ignored. Anything else gets a `400`.
     </Note>
 
     <Note>
