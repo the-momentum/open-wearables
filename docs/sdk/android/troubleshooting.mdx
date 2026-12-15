@@ -206,9 +206,13 @@ keywords: ["android health connect troubleshooting", "health connect permissions
 
     4. **Reset anchors for full sync:**
        ```kotlin
+       val sdk = OpenWearablesHealthSDK.getInstance()
+
        sdk.stopBackgroundSync()
        sdk.resetAnchors()
+       // Throws IllegalStateException if the user isn't signed in
        sdk.startBackgroundSync(syncDaysBack = 0)
+       Log.d("SDK", "Sync active: ${sdk.isSyncActive()}") // Expected: true
        ```
 
     5. **Check permissions:**

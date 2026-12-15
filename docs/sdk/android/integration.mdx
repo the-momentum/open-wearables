@@ -252,14 +252,14 @@ suspend fun startSync() {
 By default, the SDK syncs all available historical data on the first sync. Use the `syncDaysBack` parameter to limit how far back the sync goes:
 
 ```kotlin
-// Sync only the last 90 days of data
-sdk.startBackgroundSync(syncDaysBack = 90)
+suspend fun startSyncWithHistory(daysBack: Int) {
+    val sdk = OpenWearablesHealthSDK.getInstance()
+    sdk.startBackgroundSync(syncDaysBack = daysBack)
+    Log.d("HealthSDK", "Background sync started: ${sdk.isSyncActive()}") // Expected: true
+}
 
-// Sync last 30 days
-sdk.startBackgroundSync(syncDaysBack = 30)
-
-// Full sync - all available history
-sdk.startBackgroundSync(syncDaysBack = 0)
+// From a coroutine: the last 90 days. Pass 0 for all available history
+startSyncWithHistory(90)
 ```
 
 | Parameter | Type | Default | Description |
@@ -432,9 +432,13 @@ class HealthViewModel : ViewModel() {
 
     fun resyncAllData() {
         viewModelScope.launch {
-            sdk.stopBackgroundSync()
-            sdk.resetAnchors()
-            sdk.startBackgroundSync(syncDaysBack = 0)
+            try {
+                sdk.stopBackgroundSync()
+                sdk.resetAnchors()
+                sdk.startBackgroundSync(syncDaysBack = 0)
+            } catch (e: Exception) {
+                Log.e("HealthSDK", "Full sync failed to start", e)
+            }
         }
     }
 }

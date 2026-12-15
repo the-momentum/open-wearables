@@ -98,9 +98,20 @@ The SDK uses a secure token-based authentication flow that keeps your App creden
 
 ## Disconnecting
 
-In most SDKs `signOut()` only clears the credentials stored on the device. It makes no network call, so on its own the backend never learns the user left: the connection stays `active` behind a plausible `last_synced_at` and is indistinguishable from a healthy one. The native iOS SDK reports the disconnect itself from version 0.15.0; the other SDKs need the call below.
+`signOut()` tells Open Wearables that the user disconnected, then clears the credentials stored on the device:
 
-To report the disconnect, call [`DELETE /api/v1/users/{user_id}/connections/{provider}`](/api-reference/external:-connections/disconnect-provider-endpoint) with the SDK access token **before** signing out locally:
+| SDK | Reports the disconnect from version |
+|-----|-------------------------------------|
+| iOS | 0.15.0 |
+| Android | 0.13.0 |
+| Flutter | 0.0.24 |
+| React Native | 0.3.0 |
+
+<Warning>
+  Open Wearables 0.9.0 to 0.11.0 rejects the report for Health Connect. Update the backend, or make the call below with `health_connect` as the provider.
+</Warning>
+
+The SDK tries only once. If the device is offline or the access token has expired, the user is still signed out, but the connection stays `active`. With an older SDK, or when you need to be sure, call [`DELETE /api/v1/users/{user_id}/connections/{provider}`](/api-reference/external:-connections/disconnect-provider-endpoint) with a fresh SDK access token **before** `signOut()`. The provider is `apple`, `health_connect` or `samsung`:
 
 ```bash
 curl -X DELETE "https://api.openwearables.io/api/v1/users/$USER_ID/connections/apple" \

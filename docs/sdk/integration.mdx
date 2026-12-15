@@ -153,11 +153,7 @@ The OS decides when background work actually runs, based on battery, network, an
 
 ### Disconnect
 
-Report the disconnect to Open Wearables with [`DELETE /api/v1/users/{user_id}/connections/{provider}`](/api-reference/external:-connections/disconnect-provider-endpoint), using the SDK access token, then call `stopBackgroundSync()` and `signOut()`. The provider slug is `apple`, `health_connect` or `samsung`. Without that call the backend never learns the user left - see [Disconnecting](/sdk#disconnecting).
-
-<Note>
-  The native iOS SDK sends this request itself in `signOut()` from version 0.15.0. The other SDKs need the explicit call.
-</Note>
+Call `stopBackgroundSync()` and then `signOut()`, which also reports the disconnect to Open Wearables. The report can fail, for example when the device is offline, and older SDK versions don't send it - see [Disconnecting](/sdk#disconnecting).
 
 ## Sync Requests in Server Logs
 

@@ -124,26 +124,11 @@ const sub = OpenWearablesHealthSDK.addListener("onLog", ({ message }) => console
 ## Disconnect
 
 ```ts
-// SDK provider id -> Open Wearables provider slug
-const PROVIDER_SLUGS: Record<string, string> = { apple: "apple", google: "health_connect", samsung: "samsung" };
-
-const { userId, provider } = OpenWearablesHealthSDK.getStoredCredentials();
-// The stored access token may have expired, so get a fresh one from your backend
-const { accessToken } = await fetchTokensFromYourBackend();
-
-const res = await fetch(`${OW_HOST}/api/v1/users/${userId}/connections/${PROVIDER_SLUGS[provider!]}`, {
-  method: "DELETE",
-  headers: { Authorization: `Bearer ${accessToken}` },
-});
-// 404 means there was no connection to revoke. On any other error keep the
-// session, so the user can retry - after signOut() the SDK has no credentials left.
-if (!res.ok && res.status !== 404) {
-  throw new Error(`Disconnect failed: ${res.status}`);
-}
-
 await OpenWearablesHealthSDK.stopBackgroundSync();
 await OpenWearablesHealthSDK.signOut();
 ```
+
+From version 0.3.0, `signOut()` also reports the disconnect to Open Wearables. With an older version, or when you need to be sure the report arrived, see [Disconnecting](/sdk#disconnecting).
 
 ## Expo and Bare React Native Setup
 

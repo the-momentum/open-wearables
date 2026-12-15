@@ -135,9 +135,14 @@ keywords: ["ios healthkit troubleshooting", "healthkit permissions fix", "ios he
 
     4. **Reset anchors for full sync:**
        ```swift
+       let sdk = OpenWearablesHealthSDK.shared
+
        sdk.stopBackgroundSync()
        sdk.resetAnchors()
-       sdk.startBackgroundSync(syncDaysBack: 0) { _ in }
+       sdk.startBackgroundSync(syncDaysBack: 0) { started in
+           // Expected: true. false means sync didn't start, for example because the user isn't signed in
+           print("Full sync started: \(started)")
+       }
        ```
 
     5. **Check permissions:**

@@ -403,11 +403,12 @@ class HealthSyncService {
         sdk.signOut()
     }
 
-    /// Force a full re-sync of all data
-    func resyncAllData() {
+    /// Force a full re-sync of all data.
+    /// Calls `completion` with `false` if sync didn't start, for example when the user isn't signed in.
+    func resyncAllData(completion: @escaping (Bool) -> Void) {
         sdk.stopBackgroundSync()
         sdk.resetAnchors()
-        sdk.startBackgroundSync(syncDaysBack: 0) { _ in }
+        sdk.startBackgroundSync(syncDaysBack: 0, completion: completion)
     }
 }
 
