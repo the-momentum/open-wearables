@@ -182,25 +182,7 @@ This covers archival only. Under `SDK_PAYLOAD_S3_OFFLOAD` the upload is the payl
   <Tab title="Development (SeaweedFS)">
     [SeaweedFS](https://github.com/seaweedfs/seaweedfs) is an S3-compatible object store you can run locally, without an AWS account. The same bucket works for raw payloads, [SDK payload offload](#sdk-payload-offload) and [Apple Health XML uploads](/api-reference/guides/apple-xml-import#method-1b-multipart-upload-s3-compatible).
 
-    **1. Start SeaweedFS** on the same Docker network as the app. This also creates the `open-wearables` bucket:
-
-    ```bash
-    docker run -d \
-      --name seaweedfs \
-      --network open-wearables_default \
-      -p 127.0.0.1:8333:8333 -p 127.0.0.1:8888:8888 \
-      -v seaweedfs_data:/data \
-      -e AWS_ACCESS_KEY_ID=seaweedfs \
-      -e AWS_SECRET_ACCESS_KEY=seaweedfs \
-      -e S3_BUCKET=open-wearables \
-      chrislusf/seaweedfs:4.55 mini -dir=/data
-    ```
-
-    <Warning>
-      This setup is for local development only. The file browser on port `8888` has no login, so keep both ports bound to `127.0.0.1`.
-    </Warning>
-
-    **2. Configure env vars** in `backend/config/.env`, replacing the placeholder values copied from `.env.example`:
+    **1. Configure env vars** in `backend/config/.env`, replacing the placeholder values copied from `.env.example`:
 
     ```bash
     RAW_PAYLOAD_STORAGE=s3
@@ -216,13 +198,26 @@ This covers archival only. Under `SDK_PAYLOAD_S3_OFFLOAD` the upload is the payl
     AWS_PUBLIC_ENDPOINT_URL=http://localhost:8333  # used by the browser for XML uploads
     ```
 
-    **3. Recreate the containers** to load the new values:
+    **2. Start the stack with the `storage` profile.** This adds SeaweedFS, creates the `open-wearables` bucket and loads the new env values:
 
     ```bash
-    docker compose up -d
+    docker compose --profile storage up -d
     ```
 
     After the next webhook or SDK sync, payloads appear in the file browser at [http://localhost:8888/buckets/open-wearables/](http://localhost:8888/buckets/open-wearables/) under `raw-payloads`. Browser uploads need no extra CORS setup: SeaweedFS allows all origins and exposes `ETag` by default.
+
+    <Warning>
+      This setup is for local development only. The credentials are fixed and the file browser has no login, so both ports are bound to `127.0.0.1`.
+    </Warning>
+
+    **Stop or reset it.** Pass the profile here too. Without it, `docker compose stop` and `docker compose down` leave SeaweedFS running:
+
+    ```bash
+    docker compose --profile storage down     # keeps the stored files
+    docker compose --profile storage down -v  # deletes them, and the database
+    ```
+
+    Files are kept in the `seaweedfs_data` volume. With `RAW_PAYLOAD_STORAGE=s3` nothing deletes them automatically, so the volume keeps growing.
   </Tab>
   <Tab title="Production (S3)">
     ```bash
