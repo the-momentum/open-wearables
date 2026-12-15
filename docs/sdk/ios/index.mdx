@@ -153,7 +153,7 @@ class HealthService {
         sdk.requestAuthorization(types: [.steps, .heartRate, .sleep, .workout]) { granted in
             if granted {
                 // 8. Start background sync (sync last 90 days of data)
-                sdk.startBackgroundSync(syncDaysBack: 90) { started in
+                self.sdk.startBackgroundSync(syncDaysBack: 90) { started in
                     print("Sync started: \(started)")
                 }
             }

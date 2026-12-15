@@ -128,12 +128,12 @@ On Android, data can come from Health Connect or Samsung Health. Call `setProvid
 
 ### Request permissions
 
-Call `requestAuthorization(types)` with only the types you need - long permission lists reduce acceptance. The returned boolean means different things per platform, so don't treat `false` as "no access":
+Call `requestAuthorization(types)` with only the types you need - long permission lists reduce acceptance. The returned boolean means different things per platform:
 
 | Platform | `true` | `false` |
 |----------|--------|---------|
 | iOS | The permission dialog completed. HealthKit doesn't reveal what the user granted. | The dialog couldn't be shown. |
-| Android (Health Connect) | Every requested permission was granted. | At least one permission was denied. Granted types still sync. |
+| Android | At least one data type was granted. Only granted types sync. | No data type was granted, or the permission dialog couldn't open. |
 
 ### Start background sync
 
@@ -146,18 +146,14 @@ Call `startBackgroundSync(syncDaysBack)` after permissions:
 
 | Platform | Mechanism |
 |----------|-----------|
-| iOS | HealthKit background delivery (new data wakes the app), `BGAppRefreshTask` and `BGProcessingTask` scheduled by the system, background `URLSession` uploads |
+| iOS | HealthKit background delivery (new data wakes the app), `BGAppRefreshTask` and `BGProcessingTask` scheduled by the system |
 | Android | WorkManager periodic work (at most every 15 minutes) that runs as a foreground service during a sync, plus an expedited sync when the app goes to the background |
 
 The OS decides when background work actually runs, based on battery, network, and app usage.
 
 ### Disconnect
 
-Report the disconnect to Open Wearables with [`DELETE /api/v1/users/{user_id}/connections/{provider}`](/api-reference/external:-connections/disconnect-provider-endpoint), using the SDK access token, then call `stopBackgroundSync()` and `signOut()`. The provider slug is `apple`, `health_connect` or `samsung`. Without that call the backend never learns the user left - see [Disconnecting](/sdk#disconnecting).
-
-<Note>
-  The native iOS SDK sends this request itself in `signOut()` from version 0.15.0. The other SDKs need the explicit call.
-</Note>
+Call `stopBackgroundSync()` and then `signOut()`, which also reports the disconnect to Open Wearables. The report can fail, for example when the device is offline, and older SDK versions don't send it - see [Disconnecting](/sdk#disconnecting).
 
 ## Sync Requests in Server Logs
 

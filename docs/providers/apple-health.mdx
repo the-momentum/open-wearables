@@ -1,13 +1,13 @@
 ---
 title: "HealthKit Integration with Open Wearables"
-description: "Integrate Apple Health via HealthKit using the Open Wearables iOS, Flutter, and React Native SDKs. Push-based sync for steps, heart rate, sleep, and workouts. iOS 13+ required."
+description: "Integrate Apple Health via HealthKit using the Open Wearables iOS, Flutter, and React Native SDKs. Push-based sync for steps, heart rate, sleep, and workouts. iOS 15+ required."
 keywords: ["healthkit integration", "apple health api", "apple health data", "healthkit open source"]
 "og:title": "HealthKit Integration with Open Wearables | Apple Health"
-"og:description": "Sync Apple Health via HealthKit with the iOS, Flutter, and React Native SDKs. Covers steps, heart rate, sleep, workouts, HRV. iOS 13+, push-based."
+"og:description": "Sync Apple Health via HealthKit with the iOS, Flutter, and React Native SDKs. Covers steps, heart rate, sleep, workouts, HRV. iOS 15+, push-based."
 "og:url": "https://docs.openwearables.io/providers/apple-health"
 "og:type": "article"
 "twitter:title": "HealthKit Integration with Open Wearables | Apple Health"
-"twitter:description": "Sync Apple Health via HealthKit with the iOS, Flutter, and React Native SDKs. Covers steps, heart rate, sleep, workouts, HRV. iOS 13+, push-based."
+"twitter:description": "Sync Apple Health via HealthKit with the iOS, Flutter, and React Native SDKs. Covers steps, heart rate, sleep, workouts, HRV. iOS 15+, push-based."
 "twitter:card": "summary_large_image"
 ---
 
@@ -41,19 +41,23 @@ Apple Health integration uses a **push-based model** where health data is sent f
 The fastest way to integrate Apple Health:
 
 ```dart
-import 'package:health_bg_sync/health_bg_sync.dart';
+import 'package:open_wearables_health_sdk/health_data_type.dart';
+import 'package:open_wearables_health_sdk/open_wearables_health_sdk.dart';
 
 // 1. Configure SDK
-await HealthBgSync.configure();
+await OpenWearablesHealthSdk.configure(
+  host: 'https://api.your-open-wearables.com',
+);
 
 // 2. Sign in with credentials from your backend
-await HealthBgSync.signIn(
+await OpenWearablesHealthSdk.signIn(
   userId: credentials.userId,
   accessToken: credentials.accessToken,
+  refreshToken: credentials.refreshToken,
 );
 
 // 3. Request permissions
-await HealthBgSync.requestAuthorization(
+await OpenWearablesHealthSdk.requestAuthorization(
   types: [
     HealthDataType.steps,
     HealthDataType.heartRate,
@@ -62,7 +66,7 @@ await HealthBgSync.requestAuthorization(
 );
 
 // 4. Start background sync
-await HealthBgSync.startBackgroundSync();
+await OpenWearablesHealthSdk.startBackgroundSync();
 ```
 
 <Card title="Full Integration Guide" icon="arrow-right" href="/sdk/flutter/integration">
@@ -73,7 +77,7 @@ await HealthBgSync.startBackgroundSync();
 
 | Requirement | Details |
 |-------------|---------|
-| iOS Version | iOS 13.0+ |
+| iOS Version | iOS 15.0+ (16.4+ with React Native) |
 | Apple Developer Account | Required for HealthKit entitlement |
 | Physical Device | HealthKit doesn't work in iOS Simulator |
 
@@ -87,7 +91,7 @@ Apple Health provides the widest range of health data types:
 - **Workouts**: All workout types with detailed metrics
 - **Body**: Weight, height, body fat percentage
 - **Nutrition**: Dietary intake tracking
-- **Reproductive health**: Menstrual flow, cervical mucus, ovulation, pregnancy and progesterone tests, sexual activity, contraceptives, pregnancy, lactation, cycle deviations and basal body temperature. See [Reproductive Health Entries](/architecture/data-types#reproductive-health-entries)
+- **Reproductive health**: Menstrual flow, cervical mucus, ovulation tests and sexual activity. See [Reproductive Health Entries](/architecture/data-types#reproductive-health-entries)
 
 See the [Flutter SDK documentation](/sdk/flutter#supported-health-data-types) for the complete list of supported types.
 

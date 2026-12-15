@@ -62,7 +62,7 @@ Then add the `sdk` module in your app's `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("com.github.the-momentum.open_wearables_android_sdk:sdk:v0.13.1")
+    implementation("com.github.the-momentum.open_wearables_android_sdk:sdk:v0.13.3")
 }
 ```
 
@@ -81,6 +81,32 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+```
+
+For Health Connect, also add these aliases inside `<application>` in your app's `AndroidManifest.xml`. They open your app when the user asks why it needs health data. Point `targetActivity` at an activity that explains it:
+
+```xml
+<!-- Health Connect: permissions rationale (Android 14+) -->
+<activity-alias
+    android:name="ViewPermissionUsageActivity"
+    android:exported="true"
+    android:targetActivity=".MainActivity"
+    android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+    <intent-filter>
+        <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+        <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+    </intent-filter>
+</activity-alias>
+
+<!-- Health Connect: permissions rationale (Android 13 and older) -->
+<activity-alias
+    android:name="ShowPermissionRationaleActivity"
+    android:exported="true"
+    android:targetActivity=".MainActivity">
+    <intent-filter>
+        <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+    </intent-filter>
+</activity-alias>
 ```
 
 ### Permissions
@@ -255,7 +281,7 @@ if (!selected) {
     | `steps` | Step count |
     | `heartRate` | Heart rate |
     | `restingHeartRate` | Resting heart rate |
-    | `heartRateVariabilitySDNN` | HRV (SDNN) |
+    | `heartRateVariabilitySDNN` | HRV. Health Connect provides RMSSD, so it is stored as `heart_rate_variability_rmssd` |
     | `oxygenSaturation` | Blood oxygen |
     | `vo2Max` | VO2 max |
     | `respiratoryRate` | Respiratory rate |
