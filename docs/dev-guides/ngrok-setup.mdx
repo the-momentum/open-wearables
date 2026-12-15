@@ -110,7 +110,7 @@ Why might ngrok be needed for the OAuth flow? Because Garmin's OAuth callback re
     ```
 
     <Note>
-      `redirect_uri` is not the provider callback. It is an optional parameter of `authorize` that says where the user lands after OAuth, for example `http://localhost:3000/connected` in your own app. An HTTP or HTTPS URL is matched by origin, which must be that of `FRONTEND_URL`, one of `CORS_ORIGINS`, or an entry in `OAUTH_REDIRECT_ALLOWLIST`. An app callback such as `myapp://oauth/callback` must match an entry in `OAUTH_REDIRECT_ALLOWLIST` by scheme, host and path; the query string and fragment are ignored. Anything else gets a `400`.
+      `redirect_uri` is not the provider callback. It is an optional parameter of `authorize` that says where the user lands after OAuth, for example `http://localhost:3000/connected` in your own app. An HTTP or HTTPS URL is matched by origin, which must be that of `FRONTEND_URL`, one of `CORS_ORIGINS`, or an entry in `OAUTH_REDIRECT_ALLOWLIST`. An app callback such as `myapp://oauth/callback` must match an entry in `OAUTH_REDIRECT_ALLOWLIST`, including the port if there is one; only the query string and fragment are ignored. Anything else gets a `400`.
     </Note>
 
     <Note>
