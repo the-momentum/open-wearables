@@ -603,6 +603,93 @@ class TestDisconnectWithSDKToken:
         conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
         assert conn.status == ConnectionStatus.REVOKED
 
+    def test_sdk_token_disconnects_health_connect_via_legacy_google_alias(
+        self, client: TestClient, db: Session
+    ) -> None:
+        """Deployed Android SDKs send 'google' for Health Connect; revoke only health_connect."""
+        # Arrange
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="health_connect",
+            status=ConnectionStatus.ACTIVE,
+            access_token=None,
+            refresh_token=None,
+        )
+        UserConnectionFactory(
+            user=user,
+            provider="google_health",
+            status=ConnectionStatus.ACTIVE,
+            access_token="secret_access",
+            refresh_token="secret_refresh",
+        )
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user.id}/connections/google", headers=sdk_token_headers(user.id))
+
+        # Assert
+        assert response.status_code == 204
+        hc_conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
+        gh_conn = db.query(UserConnection).filter_by(user_id=user.id, provider="google_health").one()
+        assert hc_conn.status == ConnectionStatus.REVOKED
+        assert gh_conn.status == ConnectionStatus.ACTIVE
+        assert gh_conn.access_token == "secret_access"
+
+    def test_sdk_token_disconnects_legacy_google_alias_case_insensitive(self, client: TestClient, db: Session) -> None:
+        """SDK legacy alias matching is case-insensitive like normalize_sdk_provider."""
+        # Arrange
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="health_connect",
+            status=ConnectionStatus.ACTIVE,
+            access_token=None,
+            refresh_token=None,
+        )
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user.id}/connections/GOOGLE", headers=sdk_token_headers(user.id))
+
+        # Assert
+        assert response.status_code == 204
+        conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
+        assert conn.status == ConnectionStatus.REVOKED
+
+    def test_sdk_token_invalid_provider_returns_422(self, client: TestClient, db: Session) -> None:
+        """An unknown provider slug still returns a 422 validation error for SDK tokens."""
+        # Arrange
+        user = UserFactory()
+
+        # Act
+        response = client.delete(
+            f"/api/v1/users/{user.id}/connections/not_a_provider", headers=sdk_token_headers(user.id)
+        )
+
+        # Assert
+        assert response.status_code == 422
+
+    def test_api_key_rejects_legacy_google_alias(self, client: TestClient, db: Session) -> None:
+        """Non-SDK callers do not get the 'google' -> 'health_connect' alias."""
+        # Arrange
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="health_connect",
+            status=ConnectionStatus.ACTIVE,
+            access_token=None,
+            refresh_token=None,
+        )
+        api_key = ApiKeyFactory()
+        headers = api_key_headers(api_key.plain_key)
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user.id}/connections/google", headers=headers)
+
+        # Assert
+        assert response.status_code == 422
+        conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
+        assert conn.status == ConnectionStatus.ACTIVE
+
     def test_sdk_token_on_nonexistent_connection_returns_404(self, client: TestClient, db: Session) -> None:
         """Nothing to revoke is still a 404, not a 403."""
         # Arrange
