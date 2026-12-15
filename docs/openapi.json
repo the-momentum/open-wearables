@@ -7368,7 +7368,7 @@
           "External: Apple Health Import"
         ],
         "summary": "Create Multipart Upload",
-        "description": "Start a multipart upload for a (potentially very large) XML file to S3/MinIO.",
+        "description": "Start a multipart upload for a (potentially very large) XML file to S3-compatible storage.",
         "operationId": "create_multipart_upload_api_v1_users__user_id__import_apple_xml_s3_multipart_create_post",
         "security": [
           {

@@ -1,4 +1,4 @@
-"""Service for S3 / MinIO multipart uploads of Apple Health XML exports.
+"""Service for S3-compatible multipart uploads of Apple Health XML exports.
 
 Drives the four multipart phases from the backend so the browser only needs the
 presigned per-part URLs:
