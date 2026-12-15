@@ -135,11 +135,13 @@ curl "http://localhost:8000/api/v1/oauth/providers?enabled_only=true&cloud_only=
 
 Provider names are lowercase (`garmin`, `oura`, `whoop`, `polar`, `suunto`, ...). Pass `redirect_uri` to send the user back to your app after OAuth.
 
-First allow your app's origin in `backend/config/.env`, then run `docker compose up -d`. This variable replaces the default, so keep the first entry if you use the Open Wearables Connect app:
+First add your app's origin to `OAUTH_REDIRECT_ALLOWLIST`. Keep the entries you already have, including the default `openwearables://oauth/callback` if you use the Open Wearables Connect app:
 
 ```bash
 OAUTH_REDIRECT_ALLOWLIST=openwearables://oauth/callback,https://yourapp.com
 ```
+
+In the local development stack, set it in `backend/config/.env` and run `docker compose up -d`. In a production deployment, set it where your backend gets its environment variables, such as the `.env` next to your Compose file (see [Configuration](/deployment/docker#configuration)).
 
 Then request the URL:
 
