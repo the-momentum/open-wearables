@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import UUID
 
+from celery import chain
 from celery import current_app as celery_app
 
 from app.constants.celery_tasks import CeleryQueue, CeleryTask
@@ -228,16 +229,32 @@ class BaseProviderStrategy(ABC):
         end_date = datetime.now(timezone.utc)
         start_date = end_date - timedelta(days=days)
 
-        task = celery_app.send_task(
-            CeleryTask.SYNC_VENDOR_DATA,
-            kwargs={
+        def payload(start: datetime, end: datetime) -> dict[str, object]:
+            return {
                 "user_id": str(user_id),
-                "start_date": start_date.isoformat(),
-                "end_date": end_date.isoformat(),
+                "start_date": start.isoformat(),
+                "end_date": end.isoformat(),
                 "providers": [self.name],
                 "is_historical": True,
-            },
-        )
+            }
+
+        if days <= 90:
+            task = celery_app.send_task(CeleryTask.SYNC_VENDOR_DATA, kwargs=payload(start_date, end_date))
+        else:
+            # Only the first page is published now. Immutable signatures prevent
+            # Celery from passing a previous page's result as the next user_id.
+            pages = []
+            end = end_date
+            while end > start_date:
+                start = max(start_date, end - timedelta(days=30))
+                page = celery_app.signature(
+                    CeleryTask.SYNC_VENDOR_DATA.value, kwargs=payload(start, end), immutable=True
+                )
+                if pages:
+                    page.set(countdown=60 if (end_date - end).days < 90 else 300)
+                pages.append(page)
+                end = start
+            task = chain(*pages).apply_async()
 
         return HistoricalSyncResult(
             task_id=task.id,

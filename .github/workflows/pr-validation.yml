@@ -13,7 +13,17 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - name: Validate PR title
+      - name: Check ROXFIT ticket-first title
+        if: github.repository == 'roxfit/open-wearables'
+        id: ticket
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [[ "$PR_TITLE" =~ ^(AGT|EPD|ROX)-[1-9][0-9]*[[:blank:]]+[^[:space:]] ]]; then
+            echo "valid=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Validate conventional PR title
+        if: steps.ticket.outputs.valid != 'true'
         uses: amannn/action-semantic-pull-request@v5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

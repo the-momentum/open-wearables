@@ -13,7 +13,9 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from celery import Celery
 
+from app.constants.celery_tasks import CeleryTask
 from app.services.providers.apple.strategy import AppleStrategy
 from app.services.providers.base_strategy import HistoricalSyncResult
 from app.services.providers.garmin.strategy import GarminStrategy
@@ -103,9 +105,9 @@ class TestPullBasedHistoricalSync:
         end = datetime.fromisoformat(result.end_date)
         assert (end - start).days == 7
 
-    @patch("app.services.providers.base_strategy.celery_app")
-    def test_caps_days_at_max_historical_days(self, mock_celery: MagicMock) -> None:
-        mock_celery.send_task.return_value = MagicMock(id="task-123")
+    @patch("app.services.providers.base_strategy.chain")
+    def test_caps_days_at_max_historical_days(self, mock_chain: MagicMock) -> None:
+        mock_chain.return_value.apply_async.return_value.id = "task-123"
 
         result = PolarStrategy().start_historical_sync(uuid4(), days=730)
 
@@ -113,6 +115,47 @@ class TestPullBasedHistoricalSync:
         start = datetime.fromisoformat(result.start_date)
         end = datetime.fromisoformat(result.end_date)
         assert (end - start).days == 365
+
+    @patch("app.services.providers.base_strategy.chain")
+    def test_large_history_is_sequential_and_recent_first(self, mock_chain: MagicMock) -> None:
+        mock_chain.return_value.apply_async.return_value.id = "last-page"
+        user_id = uuid4()
+        result = OuraStrategy().start_historical_sync(user_id, days=730)
+        assert result.task_id == "last-page"
+        pages = mock_chain.call_args.args
+        assert len(pages) == 25
+        expected_end = result.end_date
+        for i, page in enumerate(pages):
+            assert page.immutable
+            assert page.kwargs["user_id"] == str(user_id)
+            assert page.kwargs["is_historical"]
+            assert page.kwargs["providers"] == ["oura"]
+            assert page.kwargs["end_date"] == expected_end
+            start = datetime.fromisoformat(page.kwargs["start_date"])
+            end = datetime.fromisoformat(page.kwargs["end_date"])
+            assert (end - start).days == (30 if i < 24 else 10)
+            assert page.options.get("countdown", 0) == (0 if i == 0 else 60 if i < 3 else 300)
+            expected_end = page.kwargs["start_date"]
+        assert expected_end == result.start_date
+        mock_chain.return_value.apply_async.assert_called_once_with()
+
+    def test_celery_executes_each_page_without_injecting_previous_result(self) -> None:
+        app = Celery("paging", broker="memory://", backend="cache+memory://", set_as_current=False)
+        app.conf.update(task_always_eager=True, task_eager_propagates=True)
+        calls: list[dict[str, object]] = []
+
+        def receive(**kwargs: object) -> dict[str, bool]:
+            calls.append(kwargs)
+            return {"ok": True}
+
+        with (
+            patch("app.services.providers.base_strategy.celery_app", app),
+            patch.object(app.tasks[CeleryTask.SYNC_VENDOR_DATA.value], "run", receive),
+        ):
+            result = OuraStrategy().start_historical_sync(uuid4(), days=730)
+        assert len(calls) == 25
+        assert calls[-1]["start_date"] == result.start_date
+        assert all(a["start_date"] == b["end_date"] for a, b in zip(calls, calls[1:], strict=False))
 
 
 class TestGarminHistoricalSync:
