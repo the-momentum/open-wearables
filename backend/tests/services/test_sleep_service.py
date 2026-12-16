@@ -1273,6 +1273,31 @@ class TestProviderSleepScore:
 
         mock_score_service.bulk_create.assert_not_called()
 
+    @pytest.mark.parametrize(("incoming", "expected"), [(None, 82), (91, 91)])
+    def test_bridged_night_keeps_provider_score_unless_replaced(
+        self, mocker: MockerFixture, db: Session, incoming: int | None, expected: int
+    ) -> None:
+        mocker.patch("app.services.sdk.sleep_service.celery_app", autospec=True)
+        user = UserFactory()
+        for stage, start, end, score in (("rem", 6, 7, None), ("light", 1, 3, 82), ("deep", 4, 5, incoming)):
+            sample = {
+                "id": stage,
+                "stage": stage,
+                "startDate": f"2026-03-23T{start:02}:00:00Z",
+                "endDate": f"2026-03-23T{end:02}:00:00Z",
+                "source": self.SAMSUNG_SOURCE,
+                "zoneOffset": "+01:00",
+                "values": [{"type": "sleepScore", "value": score, "unit": "score"}] if score is not None else [],
+            }
+            payload = {**self.SAMSUNG_PAYLOAD, "data": {"records": [], "workouts": [], "sleep": [sample]}}
+            handle_sleep_data(db, SyncRequest.model_validate(payload), str(user.id))
+
+        [session] = _sleep_sessions(db, user)
+        saved = db.query(HealthScore).filter_by(user_id=user.id, provider=ProviderName.SAMSUNG).one()
+        assert saved.event_record_id == session.id
+        assert saved.value == expected
+        assert saved.zone_offset == "+01:00"
+
     def test_samsung_sleep_score_is_persisted(self, mocker: MockerFixture, db: Session) -> None:
         """End to end against the DB: a historical Samsung night lands as a session with its sleep score."""
         mocker.patch("app.services.sdk.sleep_service.celery_app", autospec=True)
@@ -1523,6 +1548,22 @@ class TestMergedNightBoundaries:
         assert sessions[0].sleep_detail is not None
         assert sessions[0].sleep_detail.sleep_awake_minutes == 30
         assert sessions[0].sleep_detail.sleep_total_duration_minutes == 450
+
+    def test_bridge_preserves_generic_sleep_outside_detailed_stages(self, mocker: MockerFixture, db: Session) -> None:
+        mocker.patch("app.services.sdk.sleep_service.celery_app", autospec=True)
+        user = UserFactory()
+        for sample in (
+            ("late", "rem", "2026-03-23T06:00:00Z", "2026-03-23T07:00:00Z"),
+            ("early", "sleeping", "2026-03-23T01:00:00Z", "2026-03-23T03:00:00Z"),
+            ("bridge", "deep", "2026-03-23T04:00:00Z", "2026-03-23T05:00:00Z"),
+        ):
+            handle_sleep_data(db, _sleep_request(sample), str(user.id))
+
+        [night] = _sleep_sessions(db, user)
+        assert night.sleep_detail is not None
+        assert night.sleep_detail.sleep_total_duration_minutes == 240
+        assert night.sleep_detail.sleep_deep_minutes == 60
+        assert night.sleep_detail.sleep_rem_minutes == 60
 
     @pytest.mark.parametrize("full_replay", [False, True], ids=["gap-only", "full-replay"])
     def test_upload_bridging_two_stored_sessions_counts_each_stage_once(

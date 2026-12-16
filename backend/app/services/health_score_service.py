@@ -4,7 +4,7 @@ from app.database import DbSession
 from app.models import DataSource, HealthScore
 from app.repositories import HealthScoreRepository
 from app.repositories.data_point_series_repository import WriteCounts
-from app.schemas.enums import HealthScoreCategory
+from app.schemas.enums import HealthScoreCategory, ProviderName
 from app.schemas.model_crud.activities import (
     HealthScoreCreate,
     HealthScoreQueryParams,
@@ -23,6 +23,11 @@ class HealthScoreService(
 
     def __init__(self):
         super().__init__(crud_model=HealthScoreRepository, model=HealthScore)
+
+    def latest_sleep_score_for_sessions(
+        self, db_session: DbSession, user_id: UUID, provider: ProviderName, record_ids: list[UUID]
+    ) -> HealthScore | None:
+        return self.crud.latest_sleep_score_for_sessions(db_session, user_id, provider, record_ids)
 
     def get_by_all_components(self, db_session: DbSession, components: list[str]) -> list[HealthScore]:
         return self.crud.get_by_all_components(db_session, components)

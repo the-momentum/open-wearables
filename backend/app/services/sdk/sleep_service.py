@@ -516,9 +516,9 @@ def _calculate_final_metrics(stages: list[SleepStateStage]) -> tuple[dict, list[
 
     # Determine processing strategy based on what stage types are present:
     # - Only in_bed (no sleeping/light/deep/rem): treat in_bed as sleeping (legacy devices)
-    # - Detailed phases present (light/deep/rem): use only detailed + awake, drop sleeping wrapper
+    # - A generic sleeping interval can wrap detailed stages or belong to a separate part of the night.
     # - Only sleeping (no detailed): use sleeping + awake as-is
-    has_detailed = any(s.stage in ("light", "deep", "rem") for s in stages)
+    detailed = [s for s in stages if s.stage in ("light", "deep", "rem")]
     has_sleep_data = any(s.stage in ("sleeping", "light", "deep", "rem") for s in stages)
 
     if not has_sleep_data:
@@ -529,8 +529,17 @@ def _calculate_final_metrics(stages: list[SleepStateStage]) -> tuple[dict, list[
             for s in stages
             if s.stage != "unknown"
         ]
-    elif has_detailed:
-        processable = [s for s in stages if s.stage not in ("in_bed", "sleeping", "unknown")]
+    elif detailed:
+        # Keep disjoint generic sleep, including intervals that just touch a detailed stage.
+        processable = [
+            s
+            for s in stages
+            if s.stage not in ("in_bed", "unknown")
+            and not (
+                s.stage == "sleeping"
+                and any(s.start_time < phase.end_time and phase.start_time < s.end_time for phase in detailed)
+            )
+        ]
     else:
         processable = [s for s in stages if s.stage not in ("in_bed", "unknown")]
 
@@ -703,13 +712,26 @@ def finish_sleep(db_session: DbSession, user_id: str, state: SleepState) -> None
     )
 
     try:
+        score_state = state
         if merged:
+            # Deleting the old sessions cascades to their scores. A fresh SDK score takes precedence.
+            if state.sleep_score is None and state.provider in ProviderName:
+                stored_score = health_score_service.latest_sleep_score_for_sessions(
+                    db_session, UUID(user_id), ProviderName(state.provider), [record.id for record in merged]
+                )
+                if stored_score is not None and stored_score.value is not None:
+                    score_state = state.model_copy(
+                        update={
+                            "sleep_score": float(stored_score.value),
+                            "zone_offset": state.zone_offset or stored_score.zone_offset,
+                        }
+                    )
             event_record_service.delete_merged_sleep_records(db_session, merged)
         created_or_existing_record = event_record_service.create(db_session, sleep_record)
         # Always use the returned record's ID (whether newly created or existing)
         detail_for_record = detail.model_copy(update={"record_id": created_or_existing_record.id})
         event_record_service.create_detail(db_session, detail_for_record, detail_type=EventCategory.SLEEP)
-        _save_provider_sleep_score(db_session, user_id, state, created_or_existing_record, start_time)
+        _save_provider_sleep_score(db_session, user_id, score_state, created_or_existing_record, start_time)
         # Delete from Redis only after a successful DB write so a transient error
         # keeps the session available for the next periodic finalization attempt.
         delete_sleep_state(user_id, state)
