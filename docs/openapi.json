@@ -10939,7 +10939,7 @@
           "External: Mobile SDK"
         ],
         "summary": "Validate Invitation Code",
-        "description": "Check that an invitation code can still be redeemed, without using it up.\n\nPublic endpoint (no authentication required). Lets an app show a confirmation\nscreen - who invited the user, until when the code is valid - before anything\nis exchanged. Returns 404 for an unknown, used, revoked or expired code, the\nsame as redeem.\n\nThe code is accepted as issued (`K7M4Q9XP`) or as displayed (`K7M4-Q9XP`), in\nany letter case. Validate and redeem share a limit of attempts per client IP\n(`INVITATION_CODE_RATE_LIMIT_PER_MINUTE`, default 10); over it they return 429.",
+        "description": "Check that an invitation code can still be redeemed, without using it up.\n\nPublic endpoint (no authentication required). Lets an app show a confirmation\nscreen - who invited the user, until when the code is valid - before anything\nis exchanged. Returns 404 for an unknown, used, revoked or expired code, the\nsame as redeem.\n\nThe code is accepted as issued (`K7M4Q9XP`) or as displayed (`K7M4-Q9XP`), in\nany letter case. Validate and redeem share a limit of attempts per client IP\n(`INVITATION_CODE_RATE_LIMIT_PER_MINUTE`, default 60); over it they return 429.",
         "operationId": "validate_invitation_code_api_v1_invitation_code_validate_post",
         "requestBody": {
           "content": {
