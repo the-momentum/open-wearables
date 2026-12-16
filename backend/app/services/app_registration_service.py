@@ -141,6 +141,12 @@ class AppRegistrationService:
             raise _unavailable() from exc
         except LicenseServerError as exc:
             db.rollback()
+            if exc.status_code == status.HTTP_403_FORBIDDEN:
+                # The license server takes no registration from this instance now; why is not the admin's to fix.
+                raise PermissionDeniedError(
+                    "Registration is not available at the moment. Try again later.",
+                    extensions={"license_code": exc.code} if exc.code else None,
+                ) from exc
             raise _passthrough(exc) from exc
 
         registration = self.repo.update(

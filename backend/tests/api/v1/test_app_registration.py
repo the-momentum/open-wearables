@@ -208,6 +208,25 @@ class TestRegistration:
         assert response.status_code == 429
         assert response.json()["license_code"] == "REGISTRATION_LIMIT_REACHED"
 
+    @pytest.mark.parametrize("code", ["REGISTRATION_UNAVAILABLE", None])
+    def test_refused_registration_says_only_that_it_is_unavailable(
+        self,
+        client: TestClient,
+        db: Session,
+        api_v1_prefix: str,
+        headers: dict[str, str],
+        license_server: FakeLicenseServer,
+        code: str | None,
+    ) -> None:
+        license_server.fail_with = LicenseServerError(403, code, "Reason meant for the license server's logs")
+
+        response = _register(client, api_v1_prefix, headers)
+
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Registration is not available at the moment. Try again later."
+        assert response.json().get("license_code") == code
+        assert db.get(AppRegistration, 1) is None
+
     def test_register_again_while_pending_keeps_the_keys(
         self,
         client: TestClient,
