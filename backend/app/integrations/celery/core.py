@@ -216,6 +216,8 @@ def create_celery() -> Celery:
             "schedule": float(settings.sync_interval_seconds),
             "args": (),  # No args - task calculates date range dynamically
             "kwargs": {"user_id": None},
+            # A new tick supersedes a missed dispatch. Never expire actual imports.
+            "options": {"expires": settings.sync_interval_seconds},
         },
         "finalize-stale-sleeps-periodic": {
             "task": CeleryTask.FINALIZE_STALE_SLEEPS,

@@ -288,3 +288,33 @@ class TestSyncAllUsersTask:
 
         assert result["users_for_sync"] == 1
         mock_sync_vendor_data.delay.assert_called_once_with(user_id=str(pull_user.id), start_date=None, end_date=None)
+
+    @patch("app.integrations.celery.tasks.periodic_sync_task.PAGE_SIZE", 2)
+    @patch("app.integrations.celery.tasks.periodic_sync_task.SessionLocal")
+    @patch("app.integrations.celery.tasks.periodic_sync_task.sync_vendor_data")
+    def test_pages_distinct_users_without_skipping_the_lookahead(
+        self, vendor: MagicMock, session: MagicMock, db: Session, mock_celery_app: MagicMock
+    ) -> None:
+        users = [UserFactory() for _ in range(5)]
+        for user in users:
+            UserConnectionFactory(user=user, provider="whoop", status=ConnectionStatus.ACTIVE)
+            UserConnectionFactory(user=user, provider="polar", status=ConnectionStatus.ACTIVE)
+        session.return_value.__enter__.return_value = db
+        bounds = {"start_date": "2026-01-01", "end_date": "2026-01-31"}
+        with patch.object(sync_all_users, "delay") as continuation:
+            assert sync_all_users(**bounds)["users_for_sync"] == 2
+            assert vendor.delay.call_count == 2
+            assert sync_all_users(**continuation.call_args.kwargs)["users_for_sync"] == 2
+            assert sync_all_users(**continuation.call_args.kwargs)["users_for_sync"] == 1
+            assert continuation.call_count == 2
+        assert [c.kwargs for c in vendor.delay.call_args_list] == [
+            {"user_id": uid, **bounds} for uid in sorted(str(u.id) for u in users)
+        ]
+
+
+def test_only_the_periodic_dispatch_expires() -> None:
+    from app.config import settings
+    from app.main import celery_app
+
+    entry = celery_app.conf.beat_schedule["sync-all-users-periodic"]
+    assert entry["options"]["expires"] == settings.sync_interval_seconds

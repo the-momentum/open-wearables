@@ -416,12 +416,24 @@ class UserConnectionRepository(CrudRepository[UserConnection, UserConnectionCrea
             .all()
         )
 
-    def get_all_active_users(self, db_session: DbSession, providers: list[str] | None = None) -> list[UUID]:
+    def get_all_active_users(
+        self,
+        db_session: DbSession,
+        providers: list[str] | None = None,
+        *,
+        after: UUID | None = None,
+        limit: int | None = None,
+    ) -> list[UUID]:
         """Unique user IDs with an active connection, optionally only to one of ``providers``."""
         query = db_session.query(self.model.user_id).filter(self.model.status == ConnectionStatus.ACTIVE)
         if providers is not None:
             query = query.filter(self.model.provider.in_(providers))
-        return [row.user_id for row in query.distinct().all()]
+        if after is not None:
+            query = query.filter(self.model.user_id > after)
+        query = query.distinct().order_by(self.model.user_id)
+        if limit is not None:
+            query = query.limit(limit)
+        return [row.user_id for row in query.all()]
 
     def ensure_sdk_connection(
         self,
