@@ -11,6 +11,8 @@ on:
       - "docs/openapi.json"
       # make init; its tests run with the backend tests
       - "scripts/**"
+      - ".github/scripts/pr-guidelines/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
   pull_request:
     paths: *paths
 
@@ -25,6 +27,7 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend }}
       mcp: ${{ steps.filter.outputs.mcp }}
       openapi: ${{ steps.filter.outputs.openapi }}
+      pr_guidelines: ${{ steps.filter.outputs.pr_guidelines }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -40,6 +43,10 @@ jobs:
               - 'mcp/**'
             openapi:
               - 'docs/openapi.json'
+            # The check reads its required headings from the PR template.
+            pr_guidelines:
+              - '.github/scripts/pr-guidelines/**'
+              - '.github/PULL_REQUEST_TEMPLATE.md'
   backend-build:
     needs: changes
     if: ${{ needs.changes.outputs.backend == 'true' }}
@@ -358,3 +365,16 @@ jobs:
           name: playwright-report
           path: frontend/playwright-report/
           retention-days: 7
+
+  pr-guidelines-test:
+    needs: changes
+    if: ${{ needs.changes.outputs.pr_guidelines == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # The Node version actions/github-script@v8 runs on
+          node-version: "24"
+      - name: Run tests
+        run: node --test .github/scripts/pr-guidelines/
