@@ -163,6 +163,8 @@ describe('checkTemplate', () => {
     ['a shorter fence inside', '````\n```\n## Result\n```\n````'],
     ['a fence line with text after it', '```\n``` x\n## Result\n```'],
     ['a ``` line followed by ~', '```\nlog\n```~\n## Result\n```'],
+    ['an indented opening ```', '  ```text\nlog\n```'],
+    ['an indented opening ~~~', '  ~~~text\nlog\n~~~'],
   ]) {
     it(`reads a code block with ${name} as an answer`, () => {
       const body = FILLED.replace('Imported an export.xml and compared the totals.', evidence);
@@ -175,12 +177,6 @@ describe('checkTemplate', () => {
     const body = FILLED.replace('Imported an export.xml and compared the totals.', '```\nlog');
 
     assert.deepEqual(check(body), { missing: ['AI usage'], empty: [] });
-  });
-
-  it('ends an unclosed code block in a list item where the item ends, as GitHub renders it', () => {
-    const body = FILLED.replace('Imported an export.xml and compared the totals.', '- evidence:\n  ```\n  log\n');
-
-    assert.deepEqual(check(body), { missing: [], empty: [] });
   });
 
   it('does not count an empty code block as an answer', () => {

@@ -8,12 +8,12 @@ const CODERABBIT_BLOCK =
 // An HTML comment or a fenced code block that starts a line, either running to the end when
 // unclosed. One pattern, so whichever starts first wins, as on GitHub: "<!--" in code is text.
 // Template hints and CodeRabbit markers always start a line; a "<!--" in inline code doesn't.
-// A fence closes with the same character, at least as many, and nothing else on the line. An
-// indented fence (in a list item) also ends at the first less indented line, where the item
-// ends. A backtick fence has no backtick after it (```npm test``` is inline code). (?!`) and
-// (?!~) take the whole run as the fence, so it can't backtrack into the info string.
+// A fence closes with the same character, at least as many, and nothing else on the line. A
+// backtick fence has no backtick after it (```npm test``` is inline code). (?!`) and (?!~) take
+// the whole run as the fence, so it can't backtrack into the info string. List items aren't
+// tracked, so an unclosed fence inside one also runs to the end.
 const COMMENT_OR_FENCE =
-  /^( {0,3})(?:<!--[\s\S]*?(?:-->|(?![\s\S]))|(`{3,})(?!`)[^`\n]*$[\s\S]*?(?:\n {0,3}\2`*[ \t]*$|(?=\n(?!\1) *\S)|(?![\s\S]))|(~{3,})(?!~)[^\n]*$[\s\S]*?(?:\n {0,3}\3~*[ \t]*$|(?=\n(?!\1) *\S)|(?![\s\S])))/gm;
+  /^ {0,3}(?:<!--[\s\S]*?(?:-->|(?![\s\S]))|(`{3,})(?!`)[^`\n]*$[\s\S]*?(?:\n {0,3}\1`*[ \t]*$|(?![\s\S]))|(~{3,})(?!~)[^\n]*$[\s\S]*?(?:\n {0,3}\2~*[ \t]*$|(?![\s\S])))/gm;
 const H2 = /^ {0,3}##[ \t](.*)$/;
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 // A line that only links issues ("Fixes #", "- Relates to: #."), as placeholderKey leaves it.
@@ -32,7 +32,7 @@ function normalizeBody(body) {
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
     .replace(CODERABBIT_BLOCK, '')
-    .replace(COMMENT_OR_FENCE, (match, indent, backticks, tildes) =>
+    .replace(COMMENT_OR_FENCE, (match, backticks, tildes) =>
       backticks || tildes ? match.replace(/^/gm, '    ') : '',
     );
 }
