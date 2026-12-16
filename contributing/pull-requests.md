@@ -95,11 +95,11 @@ Please don't open PRs you haven't been able to run at all. Review is our bottlen
 
 ### Keep it short
 
-Trim JSON to the fields that make the point, drop the rest. Strip secrets and personal data. Keep the template's headings. If it reads better, add your own `###` sub-sections under them, like "Before / After" or "Cost".
+Trim JSON to the fields that make the point, drop the rest. Strip secrets and personal data. If it reads better, add your own `###` sub-sections under the template's headings, like "Before / After" or "Cost".
 
 ## Linking Issues
 
-Every PR needs a linked issue - that's how we track work. The same bot checks this. Link the issue in your PR description:
+Every PR needs a linked issue - that's how we track work. A bot checks this when you open the PR. Link the issue in your PR description:
 
 - `Closes #123` - Closes the issue when the PR is merged (the template already has this line)
 - `Fixes #456` - Same as Closes

@@ -1,6 +1,6 @@
 'use strict';
 
-// Run: node --test .github/scripts/pr-guidelines/
+// Run: node --test .github/scripts/pr-guidelines/*.test.js
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -87,17 +87,13 @@ describe('run', () => {
     assert.equal(github.calls.updated[0].comment_id, 7);
   });
 
-  it("doesn't take over a user's comment that contains the marker", async () => {
-    const github = fakeGithub({ comments: [{ id: 8, user: { type: 'User' }, body: `${MARKER}\nhi` }] });
-
-    await check('## Summary\nStuff', github);
-
-    assert.equal(github.calls.created.length, 1);
-    assert.equal(github.calls.updated.length, 0);
-  });
-
-  it("doesn't take over another bot's comment that contains the marker", async () => {
-    const github = fakeGithub({ comments: [{ id: 9, user: { type: 'Bot', login: 'coderabbitai[bot]' }, body: `${MARKER}\nhi` }] });
+  it("doesn't take over someone else's comment that contains the marker", async () => {
+    const github = fakeGithub({
+      comments: [
+        { id: 8, user: { type: 'User', login: 'contributor' }, body: `${MARKER}\nhi` },
+        { id: 9, user: { type: 'Bot', login: 'coderabbitai[bot]' }, body: `${MARKER}\nhi` },
+      ],
+    });
 
     await check('## Summary\nStuff', github);
 

@@ -377,4 +377,4 @@ jobs:
           # The Node version actions/github-script@v8 runs on
           node-version: "24"
       - name: Run tests
-        run: node --test .github/scripts/pr-guidelines/
+        run: node --test .github/scripts/pr-guidelines/*.test.js

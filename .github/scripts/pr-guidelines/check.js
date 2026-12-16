@@ -8,9 +8,9 @@ const CODERABBIT_BLOCK =
 // Only comments that start a line: template hints and CodeRabbit markers always do, while a
 // "<!--" inside inline code is text GitHub shows.
 const HTML_COMMENT = /^ {0,3}<!--[\s\S]*?(?:-->|(?![\s\S]))/gm;
-const CODERABBIT_SUMMARY = /^## Summary by CodeRabbit[ \t]*$[\s\S]*/m;
-const H2 = /^ {0,3}##(?!#)[ \t]+(.+?)[ \t#]*$/;
-// A line that only links issues ("Fixes #", "- Relates to: #."), after withoutIssueNumbers.
+const H2 = /^ {0,3}##(?!#)[ \t]+(.*)$/;
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+// A line that only links issues ("Fixes #", "- Relates to: #."), as placeholderKey leaves it.
 const ISSUE_LINK_ONLY =
   /^(?:[-*+] )?(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|relate[sd] to|related issues?|part of|refs?|see) ?:? ?)?#\.?$/;
 const ISSUE_URL = /https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)/gi;
@@ -18,20 +18,14 @@ const ANY_URL = /https?:\/\/\S+/gi;
 const REPO_REF = /(?<![\w./-])([\w.-]+)\/([\w.-]+)#(\d+)\b/g;
 const BARE_REF = /(?<![\w&#/])#(\d+)\b/g;
 
-// Markdown as GitHub renders it: LF line endings, no HTML comments (template hints) and no
-// release notes that CodeRabbit appends to the description.
+// The description as a reader sees it: LF line endings, no HTML comments (template hints) and
+// no release notes that CodeRabbit appends.
 function normalizeBody(body) {
   return (body || '')
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
     .replace(CODERABBIT_BLOCK, '')
-    .replace(HTML_COMMENT, '')
-    .replace(CODERABBIT_SUMMARY, '');
-}
-
-// Text lines are compared case- and whitespace-insensitively.
-function normalizeLine(line) {
-  return line.trim().replace(/\s+/g, ' ').toLowerCase();
+    .replace(HTML_COMMENT, '');
 }
 
 // "AI usage", "AI usage:" and "**AI usage**" are the same heading.
@@ -50,7 +44,7 @@ function parseSections(markdown) {
   for (const line of markdown.split('\n')) {
     const heading = line.match(H2);
     if (heading) {
-      current = { heading: heading[1], lines: [] };
+      current = { heading: heading[1].trim(), lines: [] };
       sections.push(current);
     } else if (current && line.trim()) {
       current.lines.push(line);
@@ -68,21 +62,21 @@ function parseTemplate(template) {
   }));
 }
 
-// "Closes #12, #13" and "Closes #" are the same placeholder line.
-function withoutIssueNumbers(line) {
+// Lines compare case- and whitespace-insensitively, and without issue numbers: "Closes #12, #13"
+// and "Closes #" are the same placeholder line.
+function placeholderKey(line) {
   return line
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
     .replace(ISSUE_URL, '#')
     .replace(REPO_REF, '#')
     .replace(BARE_REF, '#')
-    .replace(/#(?:\s*(?:,|&|and)?\s*#)+/gi, '#');
-}
-
-function placeholderKey(line) {
-  return normalizeLine(withoutIssueNumbers(line));
+    .replace(/#(?: ?(?:,|&|and)? ?#)+/g, '#');
 }
 
 // Which template headings the normalized body lacks, and which it has with nothing written
-// under them but template placeholders or issue links.
+// under them but template placeholders, issue links or lines without a letter or digit.
 function checkTemplate(body, template) {
   const sections = parseSections(body);
   const missing = [];
@@ -96,7 +90,7 @@ function checkTemplate(body, template) {
     }
     const isAnswer = (line) => {
       const lineKey = placeholderKey(line);
-      return !placeholders.includes(lineKey) && !ISSUE_LINK_ONLY.test(lineKey);
+      return LETTER_OR_DIGIT.test(lineKey) && !placeholders.includes(lineKey) && !ISSUE_LINK_ONLY.test(lineKey);
     };
     const answered = matching.flatMap((section) => section.lines).some(isAnswer);
     if (!answered) {

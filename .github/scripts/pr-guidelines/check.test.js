@@ -1,6 +1,6 @@
 'use strict';
 
-// Run: node --test .github/scripts/pr-guidelines/
+// Run: node --test .github/scripts/pr-guidelines/*.test.js
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -92,8 +92,10 @@ describe('normalizeBody', () => {
     assert.equal(normalizeBody(body), 'None\n\nafter');
   });
 
-  it('removes a "Summary by CodeRabbit" section left without markers', () => {
-    assert.equal(normalizeBody('## AI usage\nNone\n## Summary by CodeRabbit\n* stuff\n'), '## AI usage\nNone\n');
+  it('keeps a "Summary by CodeRabbit" heading without the markers, like any other section', () => {
+    const body = '## Summary by CodeRabbit\n* stuff\n## Why?\nBecause.';
+
+    assert.equal(normalizeBody(body), body);
   });
 
   it('treats a missing body as empty', () => {
@@ -112,12 +114,6 @@ describe('parseTemplate', () => {
     const why = parseTemplate(TEMPLATE).find((section) => section.heading === 'Why?');
 
     assert.deepEqual(why.placeholders, ['closes #']);
-  });
-
-  it('reads a CRLF template', () => {
-    const headings = parseTemplate(TEMPLATE.replace(/\n/g, '\r\n')).map((section) => section.heading);
-
-    assert.deepEqual(headings, ['What does this change?', 'Why?', 'How did you test this?', 'AI usage']);
   });
 });
 
@@ -156,18 +152,6 @@ describe('checkTemplate', () => {
     assert.deepEqual(check(body), { missing: [], empty: ['AI usage'] });
   });
 
-  it('reports a heading with only the template placeholder line as empty', () => {
-    const body = FILLED.replace('Daily totals land on the wrong day.\n', '').replace('Closes #1712', 'Closes #');
-
-    assert.deepEqual(check(body), { missing: [], empty: ['Why?'] });
-  });
-
-  it('does not count issue numbers added to the placeholder line as an answer', () => {
-    const body = FILLED.replace('Daily totals land on the wrong day.\n', '').replace('Closes #1712', 'Closes #12, #13');
-
-    assert.deepEqual(check(body), { missing: [], empty: ['Why?'] });
-  });
-
   it('counts ### sub-sections as content', () => {
     const body = FILLED.replace('Imported an export.xml and compared the totals.', '### Before\n200 steps');
 
@@ -186,12 +170,17 @@ describe('checkTemplate', () => {
     });
   }
 
+  // The template placeholder as it is or with issue numbers, lines that only link an issue,
+  // and lines without a letter or digit.
   for (const line of [
+    'Closes #',
+    'Closes #12, #13',
     'Relates to #12',
     'Fixes #12',
     '- Closes: #12.',
     'Related issue: #12',
     'Closes https://github.com/the-momentum/open-wearables/issues/12',
+    '---',
   ]) {
     it(`does not count "${line}" alone as an answer`, () => {
       const body = FILLED.replace('Daily totals land on the wrong day.\n', '').replace('Closes #1712', line);

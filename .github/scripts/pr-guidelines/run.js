@@ -31,14 +31,14 @@ const CLOSING_ISSUES_QUERY = `
 module.exports = async function run({ github, context, core, workspace = process.env.GITHUB_WORKSPACE }) {
   const { owner, repo } = context.repo;
   const pr = context.payload.pull_request;
+  const target = { owner, repo, number: pr.number };
   const body = normalizeBody(pr.body);
-  // The base branch's template, so a template change needs no change here.
+  // Read from the base branch, so editing the template changes what is checked.
   const template = parseTemplate(fs.readFileSync(path.join(workspace, TEMPLATE_PATH), 'utf8'));
 
   const { missing, empty } = checkTemplate(body, template);
-  const hasIssue = await hasLinkedIssue(github, { owner, repo, number: pr.number, body });
+  const hasIssue = await hasLinkedIssue(github, { ...target, body });
   const links = { repoUrl: `${context.serverUrl}/${owner}/${repo}`, branch: context.payload.repository.default_branch };
-  const target = { owner, repo, number: pr.number };
   const existing = await findComment(github, target);
 
   if (!hasIssue || missing.length > 0 || empty.length > 0) {
