@@ -5,7 +5,7 @@ Tests the full import flow for Apple HealthKit data via SDK.
 """
 
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from unittest.mock import MagicMock, create_autospec, patch
@@ -25,10 +25,11 @@ from app.models import (
     EventRecordAggregate,
     MealDetails,
     ReproductiveHealthDetails,
+    SeriesAggregate,
     SeriesSample,
     WorkoutDetails,
 )
-from app.schemas.enums import ProviderName, SeriesType, get_series_type_id
+from app.schemas.enums import ComputedBy, PeriodKind, ProviderName, SeriesType, get_series_type_id
 from app.schemas.enums.series_types import get_series_type_from_id
 from app.schemas.model_crud.activities import EventRecordQueryParams
 from app.schemas.providers.mobile_sdk import SyncRequest as SDKSyncRequest
@@ -2558,6 +2559,95 @@ class TestSDKImportReplaceRanges:
         assert result["records_replaced"] == 0
         assert [d["collection"] for d in result["dropped"]] == ["replaceRanges"]
         assert len(self._stored(db, user.id, SeriesType.heart_rate)) == 4
+
+    def _day_aggregates(self, db: Session, user_id: UUID) -> int:
+        return (
+            db.query(SeriesAggregate)
+            .join(DataSource, SeriesAggregate.data_source_id == DataSource.id)
+            .filter(DataSource.user_id == user_id)
+            .count()
+        )
+
+    def _aggregate_each_source(self, db: Session, user_id: UUID) -> None:
+        for source in db.query(DataSource).filter(DataSource.user_id == user_id):
+            db.add(
+                SeriesAggregate(
+                    id=uuid4(),
+                    data_source_id=source.id,
+                    series_type_definition_id=get_series_type_id(SeriesType.heart_rate),
+                    period_kind=PeriodKind.DAY,
+                    period_start=datetime(2026, 12, 14, 23, tzinfo=UTC),
+                    period_end=datetime(2026, 12, 15, 23, tzinfo=UTC),
+                    zone_offset="+01:00",
+                    computed_by=ComputedBy.OPEN_WEARABLES,
+                    avg=Decimal(70),
+                    count=1,
+                )
+            )
+        db.flush()
+
+    def test_an_emptied_day_loses_its_aggregate(self, db: Session, import_service: ImportService) -> None:
+        """The rollup only replaces days it still finds samples in, so the stale summary goes with the samples."""
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        self._aggregate_each_source(db, user.id)
+
+        import_service.load_data(db, self._payload([], [self._range()]), str(user.id))
+
+        assert self._day_aggregates(db, user.id) == 0
+
+    def test_a_refilled_day_keeps_its_aggregate_for_the_rollup(
+        self, db: Session, import_service: ImportService
+    ) -> None:
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        self._aggregate_each_source(db, user.id)
+
+        import_service.load_data(
+            db,
+            self._payload(
+                [
+                    self._heart_rate("hr-1", f"{self.DAY}T08:00:00Z", 60),
+                    self._heart_rate("hr-2", f"{self.DAY}T09:00:00Z", 70, app_id="com.ouraring.oura"),
+                ],
+                [self._range()],
+            ),
+            str(user.id),
+        )
+
+        assert self._day_aggregates(db, user.id) == 2
+
+    def test_a_series_several_types_share_is_never_replaced(self, db: Session, import_service: ImportService) -> None:
+        """Exercise and move time both land in exercise_time; a range of one would delete the other."""
+        user = UserFactory()
+        move = self._record("move-1", "HKQuantityTypeIdentifierAppleMoveTime", f"{self.DAY}T08:00:00Z", 5)
+        move["unit"] = "min"
+        import_service.load_data(db, self._payload([move]), str(user.id))
+
+        result = import_service.load_data(
+            db, self._payload([], [self._range("HKQuantityTypeIdentifierAppleExerciseTime")]), str(user.id)
+        )
+
+        assert result["records_replaced"] == 0
+        assert len(self._stored(db, user.id, SeriesType.exercise_time)) == 1
+
+    def test_a_range_is_skipped_when_validation_drops_one_of_its_records(
+        self, db: Session, import_service: ImportService
+    ) -> None:
+        """The batch can't refill the range in full, so the stored copy of the dropped record stays."""
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        broken = self._heart_rate("hr-2", f"{self.DAY}T09:00:00Z", 70)
+        broken["startDate"] = "not a date"
+
+        result = import_service.load_data(
+            db,
+            self._payload([self._heart_rate("hr-1", f"{self.DAY}T08:00:00Z", 60), broken], [self._range()]),
+            str(user.id),
+        )
+
+        assert result["records_replaced"] == 0
+        assert len(self._stored(db, user.id, SeriesType.heart_rate)) == 3
 
     def test_a_batch_without_ranges_only_upserts(self, db: Session, import_service: ImportService) -> None:
         user = UserFactory()

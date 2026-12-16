@@ -13,7 +13,7 @@ from app.config import settings
 from app.database import DbSession
 from app.integrations import rollup_queue
 from app.models import DataSource, SeriesAggregate, SeriesSample
-from app.repositories import ArchivalSettingRepository, DataPointSeriesRepository
+from app.repositories import ArchivalSettingRepository, DataPointSeriesRepository, DataSourceRepository
 from app.repositories.data_point_series_repository import AggregatedSample, Coverage, StoredWindow, WriteCounts
 from app.repositories.repositories import SourceRanking
 from app.repositories.series_aggregate_repository import SampleDay, SeriesAggregateRepository, StaleDays
@@ -307,6 +307,12 @@ class TimeSeriesService(
             db_session, user_id, source, device_model, series_types, start_datetime, end_datetime
         )
 
+    @staticmethod
+    def lock_replacement(db_session: DbSession, user_id: UUID, provider: ProviderName) -> None:
+        """Serialize range replacement per user and provider until commit, so two batches replacing one day
+        can't each keep its own samples."""
+        DataSourceRepository.lock_users(db_session, provider, {user_id})
+
     def delete_range(
         self,
         db_session: DbSession,
@@ -315,9 +321,16 @@ class TimeSeriesService(
         series_type: SeriesType,
         start: datetime,
         end: datetime,
-    ) -> int:
-        """Delete what the user's sources of ``provider`` hold of ``series_type`` in ``[start, end)``."""
+    ) -> tuple[int, set[tuple[UUID, date]]]:
+        """Delete what the user's sources of ``provider`` hold of ``series_type`` in ``[start, end)``; returns how
+        many went and the (source, local day) pairs they were on."""
         return self.crud.delete_range(db_session, user_id, provider, get_series_type_id(series_type), start, end)
+
+    def delete_emptied_day_aggregates(
+        self, db_session: DbSession, series_type: SeriesType, days: Iterable[tuple[UUID, date]]
+    ) -> None:
+        """Drop the computed day aggregates of the pairs that hold no sample of ``series_type`` any more."""
+        self.crud.delete_emptied_day_aggregates(db_session, get_series_type_id(series_type), list(days))
 
     def stored_in_windows(
         self, db_session: DbSession, user_id: UUID, windows: Sequence[StoredWindow]

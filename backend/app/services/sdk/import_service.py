@@ -2,7 +2,7 @@ import json
 import time
 from collections import Counter
 from collections.abc import Generator
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Iterable, TypedDict
 from uuid import UUID, uuid4
@@ -21,6 +21,7 @@ from app.constants.series_types.sdk import (
     get_series_type_from_metric_type,
     get_series_type_from_workout_statistic_type,
 )
+from app.constants.series_types.sdk.metric_types import METRIC_TYPE_TO_SERIES_TYPE
 from app.constants.series_types.sdk.workout_samples import WORKOUT_ROUTE_FIELD_TO_SERIES_TYPE, WORKOUT_SAMPLE_TYPES
 from app.constants.series_types.sdk.workout_statistics import WORKOUT_ENERGY_SERIES, WORKOUT_STATISTIC_STAT
 from app.constants.series_types.workout_detail_stats import UNDECIDED_WORKOUT_SERIES
@@ -69,6 +70,20 @@ logger = get_logger(__name__)
 
 # Energy series stored in kcal.
 _KCAL_SERIES = frozenset({SeriesType.dietary_energy_consumed, SeriesType.dietary_energy_from_fat})
+
+# Series that more than one device type of a family (HealthKit or Health Connect) lands in, e.g. Apple exercise and
+# move time; stored rows keep no device type, so a range of one type can't be told from the others.
+SHARED_SERIES_TYPES = frozenset(
+    series_type
+    for series_type in set(METRIC_TYPE_TO_SERIES_TYPE.values())
+    for healthkit in (True, False)
+    if sum(
+        1
+        for metric_type, mapped in METRIC_TYPE_TO_SERIES_TYPE.items()
+        if mapped == series_type and str(metric_type).startswith("HK") == healthkit
+    )
+    > 1
+)
 
 MEAL_CORRELATION_TYPES = frozenset({"HKCorrelationTypeIdentifierFood", "FOOD"})
 
@@ -225,6 +240,16 @@ def _parse_sync_request(raw: dict) -> tuple[SDKSyncRequest, list[InvalidRecord]]
         }
     )
     return request, dropped
+
+
+def _dropped_types(raw: dict, dropped: list[InvalidRecord]) -> set[str]:
+    """Types of the records validation dropped, whose ranges can't be refilled in full."""
+    records = (raw.get("data") or {}).get("records") or []
+    return {
+        str(item.get("type"))
+        for d in dropped
+        if d["collection"] == "records" and d["index"] < len(records) and isinstance(item := records[d["index"]], dict)
+    }
 
 
 class ImportService:
@@ -620,22 +645,39 @@ class ImportService:
             metrics["energy_series"] = energy_series
         return metrics, time_series_samples, duration
 
-    def _replace_ranges(self, db_session: DbSession, request: SDKSyncRequest, user_id: UUID) -> int:
-        """Delete the stored samples of each range the batch replaces; returns how many went. Food and water
-        items are removed by id, never by range, and types this backend can't map are skipped."""
+    def _replace_ranges(
+        self, db_session: DbSession, request: SDKSyncRequest, user_id: UUID, dropped_types: set[str]
+    ) -> tuple[int, dict[SeriesType, set[tuple[UUID, date]]]]:
+        """Delete the stored samples of each range the batch replaces; returns how many went and, per series type,
+        the (source, local day) pairs they were on.
+
+        Skipped: food and water (removed by id), types this backend can't map, series several device types share
+        (a range of one would delete the others), and types the batch lost a record of to validation."""
+        touched: dict[SeriesType, set[tuple[UUID, date]]] = {}
+        if not request.data.replaceRanges:
+            return 0, touched
         try:
             provider = ProviderName(request.provider)
         except ValueError:
-            return 0
+            return 0, touched
+        self.timeseries_service.lock_replacement(db_session, user_id, provider)
         replaced = 0
         for replace in request.data.replaceRanges:
             series_type = get_series_type_from_metric_type(replace.type)
-            if series_type is None or series_type in MEAL_NUTRIENT_SERIES_TYPES:
+            if (
+                series_type is None
+                or series_type in MEAL_NUTRIENT_SERIES_TYPES
+                or series_type in SHARED_SERIES_TYPES
+                or replace.type in dropped_types
+            ):
+                logger.info("SDK replace range skipped", user_id=str(user_id), record_type=replace.type)
                 continue
-            replaced += self.timeseries_service.delete_range(
+            count, days = self.timeseries_service.delete_range(
                 db_session, user_id, provider, series_type, replace.start, replace.end
             )
-        return replaced
+            replaced += count
+            touched.setdefault(series_type, set()).update(days)
+        return replaced, touched
 
     def load_data(
         self,
@@ -694,9 +736,6 @@ class ImportService:
         unsupported_types = Counter(
             rjson.type or "" for rjson in records if get_series_type_from_metric_type(rjson.type or "") is None
         )
-
-        # Before anything is written, so the batch refills each range with what the device still holds
-        records_replaced = self._replace_ranges(db_session, request, UUID(user_id))
 
         # Process meals in batch
         meal_bundles = list(self._build_meal_bundles(correlation_records, nutrient_records, request.provider, user_id))
@@ -757,6 +796,11 @@ class ImportService:
                 records_updated += counts.updated
                 types.update(sample.series_type.value for sample in time_series_samples)
 
+        # Right before the samples, in their transaction, so the batch refills each range with what the device holds
+        records_replaced, replaced_days = self._replace_ranges(
+            db_session, request, UUID(user_id), _dropped_types(raw, dropped)
+        )
+
         # Process time series samples (records)
         samples = self._build_statistic_bundles(records, request.provider, user_id, request.sdkVersion)
         # A series HealthKit condensed from samples already stored would count them twice
@@ -771,6 +815,10 @@ class ImportService:
             types.update(sample.series_type.value for sample in samples)
             for sample in samples:
                 widen(sample.series_type.value, sample.recorded_at, sample.recorded_at)
+
+        # After the refill: only a day the batch left empty loses its summary, the rollup redoes the others
+        for series_type, days in replaced_days.items():
+            self.timeseries_service.delete_emptied_day_aggregates(db_session, series_type, days)
 
         # Commit all workout and timeseries changes in one transaction
         db_session.commit()
