@@ -10026,6 +10026,37 @@
                         },
                         "title": "Workouts",
                         "type": "array"
+                      },
+                      "replaceRanges": {
+                        "description": "Ranges of one record type whose stored samples are deleted before this batch is written, so the batch replaces them. Sent with every sample of the range the device still holds.",
+                        "items": {
+                          "description": "A range of one type whose stored samples the batch replaces, sent for a day the device deleted from.",
+                          "properties": {
+                            "type": {
+                              "title": "Type",
+                              "type": "string"
+                            },
+                            "start": {
+                              "format": "date-time",
+                              "title": "Start",
+                              "type": "string"
+                            },
+                            "end": {
+                              "format": "date-time",
+                              "title": "End",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "start",
+                            "end"
+                          ],
+                          "title": "ReplaceRange",
+                          "type": "object"
+                        },
+                        "title": "Replaceranges",
+                        "type": "array"
                       }
                     },
                     "title": "SyncRequestData",

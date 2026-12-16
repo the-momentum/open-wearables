@@ -23,6 +23,7 @@ from app.schemas.enums import (
     PERIOD_RESOLUTIONS,
     ComputedBy,
     PeriodKind,
+    ProviderName,
     Resolution,
     SeriesType,
     SourceSelection,
@@ -305,6 +306,18 @@ class TimeSeriesService(
         return self.crud.has_samples_in_range(
             db_session, user_id, source, device_model, series_types, start_datetime, end_datetime
         )
+
+    def delete_range(
+        self,
+        db_session: DbSession,
+        user_id: UUID,
+        provider: ProviderName,
+        series_type: SeriesType,
+        start: datetime,
+        end: datetime,
+    ) -> int:
+        """Delete what the user's sources of ``provider`` hold of ``series_type`` in ``[start, end)``."""
+        return self.crud.delete_range(db_session, user_id, provider, get_series_type_id(series_type), start, end)
 
     def stored_in_windows(
         self, db_session: DbSession, user_id: UUID, windows: Sequence[StoredWindow]

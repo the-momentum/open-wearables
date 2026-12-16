@@ -27,7 +27,7 @@ from app.constants.series_types.workout_detail_stats import UNDECIDED_WORKOUT_SE
 from app.constants.workout_types import get_unified_sdk_workout_type
 from app.database import DbSession
 from app.repositories.user_connection_repository import UserConnectionRepository
-from app.schemas.enums import DeviceType, EventCategory, SeriesType, daily_total_flag
+from app.schemas.enums import DeviceType, EventCategory, ProviderName, SeriesType, daily_total_flag
 from app.schemas.model_crud.activities import (
     EventRecordCreate,
     EventRecordDetailCreate,
@@ -47,6 +47,7 @@ from app.schemas.providers.mobile_sdk import (
 )
 from app.schemas.providers.mobile_sdk.sync_request import (
     MetricRecord,
+    ReplaceRange,
     SleepRecord,
     SyncRequestData,
     Workout,
@@ -89,7 +90,12 @@ _FRACTION_PERCENT_SERIES = frozenset(
     }
 )
 
-_SDK_ITEM_MODELS = (("records", MetricRecord), ("sleep", SleepRecord), ("workouts", Workout))
+_SDK_ITEM_MODELS = (
+    ("records", MetricRecord),
+    ("sleep", SleepRecord),
+    ("workouts", Workout),
+    ("replaceRanges", ReplaceRange),
+)
 
 
 def _event_record(
@@ -157,6 +163,7 @@ class LoadDataResult(TypedDict):
     records_saved: int  # samples submitted
     records_inserted: int  # rows that did not exist
     records_updated: int  # rows refreshed in place
+    records_replaced: int  # stored samples deleted by replaceRanges before the batch was written
     types: list[str]  # series types written
     # Per type the device exports itself: record series, workouts, sleep, each reproductive health type.
     spans: dict[str, tuple[datetime, datetime]]
@@ -207,7 +214,15 @@ def _parse_sync_request(raw: dict) -> tuple[SDKSyncRequest, list[InvalidRecord]]
     # Reconstruct via model_validate so Pydantic still rejects a bad envelope; `data` now
     # carries only the kept records.
     request = SDKSyncRequest.model_validate(
-        {**raw, "data": SyncRequestData(records=kept["records"], sleep=kept["sleep"], workouts=kept["workouts"])}
+        {
+            **raw,
+            "data": SyncRequestData(
+                records=kept["records"],
+                sleep=kept["sleep"],
+                workouts=kept["workouts"],
+                replaceRanges=kept["replaceRanges"],
+            ),
+        }
     )
     return request, dropped
 
@@ -605,6 +620,23 @@ class ImportService:
             metrics["energy_series"] = energy_series
         return metrics, time_series_samples, duration
 
+    def _replace_ranges(self, db_session: DbSession, request: SDKSyncRequest, user_id: UUID) -> int:
+        """Delete the stored samples of each range the batch replaces; returns how many went. Food and water
+        items are removed by id, never by range, and types this backend can't map are skipped."""
+        try:
+            provider = ProviderName(request.provider)
+        except ValueError:
+            return 0
+        replaced = 0
+        for replace in request.data.replaceRanges:
+            series_type = get_series_type_from_metric_type(replace.type)
+            if series_type is None or series_type in MEAL_NUTRIENT_SERIES_TYPES:
+                continue
+            replaced += self.timeseries_service.delete_range(
+                db_session, user_id, provider, series_type, replace.start, replace.end
+            )
+        return replaced
+
     def load_data(
         self,
         db_session: DbSession,
@@ -662,6 +694,9 @@ class ImportService:
         unsupported_types = Counter(
             rjson.type or "" for rjson in records if get_series_type_from_metric_type(rjson.type or "") is None
         )
+
+        # Before anything is written, so the batch refills each range with what the device still holds
+        records_replaced = self._replace_ranges(db_session, request, UUID(user_id))
 
         # Process meals in batch
         meal_bundles = list(self._build_meal_bundles(correlation_records, nutrient_records, request.provider, user_id))
@@ -754,6 +789,7 @@ class ImportService:
             "records_saved": records_saved,
             "records_inserted": records_inserted,
             "records_updated": records_updated,
+            "records_replaced": records_replaced,
             "types": sorted(types),
             "spans": spans,
             "sleep_saved": sleep_saved,
@@ -820,6 +856,7 @@ class ImportService:
                 records_saved=saved_counts["records_saved"],
                 records_inserted=saved_counts["records_inserted"],
                 records_updated=saved_counts["records_updated"],
+                records_replaced=saved_counts["records_replaced"],
                 workouts_saved=saved_counts["workouts_saved"],
                 meals_saved=saved_counts["meals_saved"],
                 reproductive_health_saved=saved_counts["reproductive_health_saved"],
