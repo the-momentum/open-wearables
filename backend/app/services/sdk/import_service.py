@@ -242,11 +242,11 @@ def _parse_sync_request(raw: dict) -> tuple[SDKSyncRequest, list[InvalidRecord]]
     return request, dropped
 
 
-def _dropped_types(raw: dict, dropped: list[InvalidRecord]) -> set[str]:
-    """Types of the records validation dropped, whose ranges can't be refilled in full."""
+def _dropped_series(raw: dict, dropped: list[InvalidRecord]) -> set[SeriesType | None]:
+    """Series of the records validation dropped, whose ranges can't be refilled in full."""
     records = (raw.get("data") or {}).get("records") or []
     return {
-        str(item.get("type"))
+        get_series_type_from_metric_type(str(item.get("type")))
         for d in dropped
         if d["collection"] == "records" and d["index"] < len(records) and isinstance(item := records[d["index"]], dict)
     }
@@ -646,7 +646,7 @@ class ImportService:
         return metrics, time_series_samples, duration
 
     def _replace_ranges(
-        self, db_session: DbSession, request: SDKSyncRequest, user_id: UUID, dropped_types: set[str]
+        self, db_session: DbSession, request: SDKSyncRequest, user_id: UUID, dropped: set[SeriesType | None]
     ) -> tuple[int, dict[SeriesType, set[tuple[UUID, date]]]]:
         """Delete the stored samples of each range the batch replaces; returns how many went and, per series type,
         the (source, local day) pairs they were on.
@@ -668,7 +668,7 @@ class ImportService:
                 series_type is None
                 or series_type in MEAL_NUTRIENT_SERIES_TYPES
                 or series_type in SHARED_SERIES_TYPES
-                or replace.type in dropped_types
+                or series_type in dropped
             ):
                 logger.info("SDK replace range skipped", user_id=str(user_id), record_type=replace.type)
                 continue
@@ -754,6 +754,11 @@ class ImportService:
                 if rjson.type and rjson.id:
                     widen(rjson.type, rjson.startDate, rjson.endDate)
 
+        # Before any sample is written, in their transaction, so the batch refills each range with what the device holds
+        records_replaced, replaced_days = self._replace_ranges(
+            db_session, request, UUID(user_id), _dropped_series(raw, dropped)
+        )
+
         # Process workouts in batch
         workout_bundles = list(self._build_workout_bundles(request, user_id))
         if workout_bundles:
@@ -795,11 +800,6 @@ class ImportService:
                 records_inserted += counts.inserted
                 records_updated += counts.updated
                 types.update(sample.series_type.value for sample in time_series_samples)
-
-        # Right before the samples, in their transaction, so the batch refills each range with what the device holds
-        records_replaced, replaced_days = self._replace_ranges(
-            db_session, request, UUID(user_id), _dropped_types(raw, dropped)
-        )
 
         # Process time series samples (records)
         samples = self._build_statistic_bundles(records, request.provider, user_id, request.sdkVersion)

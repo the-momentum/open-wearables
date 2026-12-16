@@ -29,6 +29,7 @@ from app.models import (
     SeriesSample,
     WorkoutDetails,
 )
+from app.models.archival_setting import ArchivalSetting
 from app.schemas.enums import ComputedBy, PeriodKind, ProviderName, SeriesType, get_series_type_id
 from app.schemas.enums.series_types import get_series_type_from_id
 from app.schemas.model_crud.activities import EventRecordQueryParams
@@ -2648,6 +2649,42 @@ class TestSDKImportReplaceRanges:
 
         assert result["records_replaced"] == 0
         assert len(self._stored(db, user.id, SeriesType.heart_rate)) == 3
+
+    def test_a_dropped_record_under_another_name_of_the_series_blocks_its_range(
+        self, db: Session, import_service: ImportService
+    ) -> None:
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        broken = self._record("hr-2", "HEART_RATE", "not a date", 70)
+
+        result = import_service.load_data(db, self._payload([broken], [self._range()]), str(user.id))
+
+        assert result["records_replaced"] == 0
+        assert len(self._stored(db, user.id, SeriesType.heart_rate)) == 3
+
+    def test_a_days_frozen_aggregate_outlives_its_late_sample(self, db: Session, import_service: ImportService) -> None:
+        """Retention deleted the day; the summary is all that is left of it."""
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        self._aggregate_each_source(db, user.id)
+        setting = db.get(ArchivalSetting, 1) or ArchivalSetting(id=1)
+        setting.deleted_before = date.fromisoformat(self._next(self.DAY))
+        db.add(setting)
+        db.flush()
+
+        import_service.load_data(db, self._payload([], [self._range()]), str(user.id))
+
+        assert self._day_aggregates(db, user.id) == 2
+
+    def test_the_batchs_own_workout_samples_are_kept(self, db: Session, import_service: ImportService) -> None:
+        user = UserFactory()
+        payload = TestSDKWorkoutRouteAndSamples._samsung_payload()
+        payload["data"]["replaceRanges"] = [self._range("HEART_RATE", "2026-02-24")]
+
+        with patch("app.services.sdk.import_service.settings", ingest_workout_samples=True):
+            import_service.load_data(db, payload, str(user.id))
+
+        assert self._stored(db, user.id, SeriesType.heart_rate) == [("2026-02-24T06:01:00+00:00", Decimal(110))]
 
     def test_a_batch_without_ranges_only_upserts(self, db: Session, import_service: ImportService) -> None:
         user = UserFactory()

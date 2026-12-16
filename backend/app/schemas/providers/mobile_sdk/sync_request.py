@@ -268,7 +268,8 @@ class SyncRequestData(BaseModel):
         default_factory=list,
         description=(
             "Ranges of one record type whose stored samples are deleted before this batch is written, so the batch "
-            "replaces them. Sent with every sample of the range the device still holds."
+            "replaces them. Sent with every sample of the range the device still holds. Ignored for food, water, "
+            "series several record types share, and a type the batch lost a record of to validation."
         ),
     )
 

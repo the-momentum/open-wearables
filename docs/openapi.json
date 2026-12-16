@@ -10028,7 +10028,7 @@
                         "type": "array"
                       },
                       "replaceRanges": {
-                        "description": "Ranges of one record type whose stored samples are deleted before this batch is written, so the batch replaces them. Sent with every sample of the range the device still holds.",
+                        "description": "Ranges of one record type whose stored samples are deleted before this batch is written, so the batch replaces them. Sent with every sample of the range the device still holds. Ignored for food, water, series several record types share, and a type the batch lost a record of to validation.",
                         "items": {
                           "description": "A range of one type whose stored samples the batch replaces, sent for a day the device deleted from.",
                           "properties": {

@@ -13,6 +13,7 @@ from uuid import UUID
 from celery.exceptions import SoftTimeLimitExceeded
 
 from app.config import settings
+from app.constants.sdk_providers import SDK_PROVIDERS
 from app.database import DbSession
 from app.integrations import rollup_queue
 from app.models import DataSource
@@ -24,11 +25,13 @@ from app.repositories.archival_repository import (
     BatchedRun,
     DataPointSeriesArchiveRepository,
 )
+from app.repositories.data_source_repository import DataSourceRepository
 from app.repositories.data_type_coverage_repository import data_type_coverage_repository
 from app.repositories.local_day import OFFSET_REACH, utc_midnight
 from app.repositories.repositories import SourceRanking
 from app.repositories.series_reconcile_repository import SeriesReconcileRepository
 from app.repositories.series_rollup_repository import SeriesRollupRepository
+from app.schemas.enums import ProviderName
 from app.schemas.utils import (
     ArchivalSettingRead,
     ArchivalSettingUpdate,
@@ -225,13 +228,16 @@ class ArchivalService:
         try:
             for user_id, source_ids in sources_by_user.items():
                 done_days: set[date] = set()
-                for source_id in source_ids:
+                for source_id, provider in source_ids:
                     days = days_by_source[source_id]
                     done = 0
                     try:
                         for chunk in batched(sorted(days), ROLLUP_DAYS_PER_COMMIT):
                             if out_of_time():
                                 break
+                            if provider.value in SDK_PROVIDERS:
+                                # A day an SDK batch replaces meanwhile would get back the summary of its samples
+                                DataSourceRepository.lock_users(db, provider, {user_id})
                             self.rollup_repo.roll_up(db, source_id, list(chunk), frozen_before)
                             db.commit()
                             done += len(chunk)
@@ -267,11 +273,17 @@ class ArchivalService:
         return rolled_up
 
     @staticmethod
-    def _sources_by_user(db: DbSession, days_by_source: dict[UUID, list[date]]) -> dict[UUID, list[UUID]]:
-        owners = db.query(DataSource.id, DataSource.user_id).filter(DataSource.id.in_(days_by_source)).all()
-        sources_by_user: dict[UUID, list[UUID]] = defaultdict(list)
-        for source_id, user_id in owners:
-            sources_by_user[user_id].append(source_id)
+    def _sources_by_user(
+        db: DbSession, days_by_source: dict[UUID, list[date]]
+    ) -> dict[UUID, list[tuple[UUID, ProviderName]]]:
+        owners = (
+            db.query(DataSource.id, DataSource.user_id, DataSource.provider)
+            .filter(DataSource.id.in_(days_by_source))
+            .all()
+        )
+        sources_by_user: dict[UUID, list[tuple[UUID, ProviderName]]] = defaultdict(list)
+        for source_id, user_id, provider in owners:
+            sources_by_user[user_id].append((source_id, ProviderName(provider)))
         return sources_by_user
 
     def drop_reconciled_days(
