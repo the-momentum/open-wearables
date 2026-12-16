@@ -77,7 +77,7 @@ Example output:
 
 ### S3
 
-Uploads each payload as a JSON file to an S3 bucket (or any S3-compatible object store like MinIO or Railway Object Storage).
+Uploads each payload as a JSON file to an S3 bucket (or any S3-compatible object store like SeaweedFS or Railway Object Storage).
 
 ```bash
 RAW_PAYLOAD_STORAGE=s3
@@ -179,45 +179,58 @@ This covers archival only. Under `SDK_PAYLOAD_S3_OFFLOAD` the upload is the payl
     docker compose logs -f backend | grep raw_payload
     ```
   </Tab>
-  <Tab title="Development (MinIO)">
-    [MinIO](https://min.io/) is an S3-compatible object store you can run locally. This lets you browse stored payloads via a web UI without needing an AWS account.
+  <Tab title="Development (SeaweedFS)">
+    [SeaweedFS](https://github.com/seaweedfs/seaweedfs) is an S3-compatible object store you can run locally, without an AWS account. The same bucket works for raw payloads, [SDK payload offload](#sdk-payload-offload) and [Apple Health XML uploads](/api-reference/guides/apple-xml-import#method-1b-multipart-upload-s3-compatible).
 
-    **1. Start MinIO** (on the same Docker network as the app):
+    <Steps>
+      <Step title="Configure env vars">
+        In `backend/config/.env`, replace the placeholder values copied from `.env.example`:
 
-    ```bash
-    docker run -d \
-      --name minio-open-wearables \
-      --hostname minio \
-      --network open-wearables_default \
-      -p 9002:9000 -p 9003:9001 \
-      -e MINIO_ROOT_USER=minioadmin \
-      -e MINIO_ROOT_PASSWORD=minioadmin \
-      minio/minio server /data --console-address ":9001"
-    ```
+        ```bash
+        RAW_PAYLOAD_STORAGE=s3
+        RAW_PAYLOAD_S3_BUCKET=open-wearables
+        RAW_PAYLOAD_S3_PREFIX=raw-payloads
+        RAW_PAYLOAD_S3_ENDPOINT_URL=http://seaweedfs:8333
+
+        AWS_BUCKET_NAME=open-wearables
+        AWS_ACCESS_KEY_ID=seaweedfs
+        AWS_SECRET_ACCESS_KEY=seaweedfs
+        AWS_REGION=us-east-1
+        AWS_ENDPOINT_URL=http://seaweedfs:8333         # used by the backend and the worker
+        AWS_PUBLIC_ENDPOINT_URL=http://localhost:8333  # used by the browser for XML uploads
+        ```
+      </Step>
+      <Step title="Start the stack with SeaweedFS">
+        The `storage` profile adds SeaweedFS, which creates the `open-wearables` bucket on startup. The command also recreates the containers with the new env values:
+
+        ```bash
+        docker compose --profile storage up -d
+        ```
+      </Step>
+      <Step title="Browse the files">
+        Open the SeaweedFS file browser at [http://localhost:8888/buckets/open-wearables/](http://localhost:8888/buckets/open-wearables/). You can view, download, upload and delete files there:
+
+        - `raw-payloads/` - payloads from webhooks and SDK syncs
+        - `<user_id>/raw/` - uploaded Apple Health XML exports
+
+        If port `8888` is taken, set `S3_BROWSER_PORT` in a `.env` file next to `docker-compose.yml`, not in `backend/config/.env`.
+      </Step>
+    </Steps>
+
+    Browser uploads need no extra CORS setup: SeaweedFS allows all origins and exposes `ETag` by default.
 
     <Warning>
-      Use `--hostname minio` to register a clean DNS name in the Docker network. Boto3 rejects hostnames with special characters (e.g. double underscores), so container names like `minio__open-wearables` won't work as endpoint URLs.
+      This setup is for local development only. The credentials are fixed and the file browser has no login, so both ports are bound to `127.0.0.1`.
     </Warning>
 
-    **2. Create the bucket** - open the MinIO Console at [http://localhost:9003](http://localhost:9003) (login `minioadmin` / `minioadmin`) and create a bucket called `raw-payloads`, or use the CLI:
+    **Stop or reset it.** Pass the profile here too. Without it, `docker compose stop` and `docker compose down` leave SeaweedFS running:
 
     ```bash
-    docker exec minio-open-wearables mc alias set local http://localhost:9000 minioadmin minioadmin
-    docker exec minio-open-wearables mc mb local/raw-payloads
+    docker compose --profile storage down     # keeps the stored files
+    docker compose --profile storage down -v  # deletes them, and the database
     ```
 
-    **3. Configure env vars** in `backend/config/.env`:
-
-    ```bash
-    RAW_PAYLOAD_STORAGE=s3
-    RAW_PAYLOAD_S3_BUCKET=raw-payloads
-    RAW_PAYLOAD_S3_ENDPOINT_URL=http://minio:9000
-    AWS_ACCESS_KEY_ID=minioadmin
-    AWS_SECRET_ACCESS_KEY=minioadmin
-    AWS_REGION=us-east-1
-    ```
-
-    Payloads will appear in the MinIO Console under the `raw-payloads` bucket.
+    Files are kept in the `seaweedfs_data` volume. With `RAW_PAYLOAD_STORAGE=s3` nothing deletes them automatically, so the volume keeps growing.
   </Tab>
   <Tab title="Production (S3)">
     ```bash

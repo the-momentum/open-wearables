@@ -50,9 +50,9 @@ def _resolve_client(endpoint_url: str | None) -> Any | None:
 def get_s3_client() -> Any | None:
     """Return an S3 client for the Apple XML upload flow, or None when unconfigured.
 
-    Credentials are required (MinIO uses them too), which keeps the "storage not
+    Credentials are required (self-hosted servers use them too), which keeps the "storage not
     configured -> 503" behaviour that callers rely on. When ``AWS_ENDPOINT_URL``
-    is set the client points at that S3-compatible server (e.g. MinIO).
+    is set the client points at that S3-compatible server.
     """
     return _resolve_client(settings.aws_endpoint_url)
 
@@ -61,7 +61,7 @@ def get_public_s3_client() -> Any | None:
     """S3 client whose endpoint is what the *browser* will hit for presigned uploads.
 
     Uses ``AWS_PUBLIC_ENDPOINT_URL`` when set (e.g. ``http://localhost:9000`` for a
-    Dockerised MinIO whose service name the browser can't resolve), otherwise
+    Dockerised S3 server whose service name the browser can't resolve), otherwise
     falls back to the internal ``AWS_ENDPOINT_URL``. Only used to presign POST /
     ``upload_part`` URLs handed to the browser — all backend-side S3 calls use
     :func:`get_s3_client`.
