@@ -150,6 +150,30 @@ describe('checkTemplate', () => {
     assert.deepEqual(check(body), { missing: [], empty: ['AI usage'] });
   });
 
+  // A fenced block is literal: "## " and "<!--" inside it are not headings or comments.
+  for (const [name, evidence] of [
+    ['a ## line', '```\n## Result\n200 steps\n```'],
+    ['an unclosed <!--', '```html\n<!-- unclosed fixture\n```'],
+  ]) {
+    it(`reads a code block with ${name} as an answer`, () => {
+      const body = FILLED.replace('Imported an export.xml and compared the totals.', evidence);
+
+      assert.deepEqual(check(body), { missing: [], empty: [] });
+    });
+  }
+
+  it('does not count an empty code block as an answer', () => {
+    const body = FILLED.replace('Imported an export.xml and compared the totals.', '```\n```');
+
+    assert.deepEqual(check(body), { missing: [], empty: ['How did you test this?'] });
+  });
+
+  it('reads ```npm test``` on one line as inline code, not the start of a block', () => {
+    const body = FILLED.replace('Imported an export.xml and compared the totals.', '```npm test``` passes.');
+
+    assert.deepEqual(check(body), { missing: [], empty: [] });
+  });
+
   it('counts ### sub-sections as content', () => {
     const body = FILLED.replace('Imported an export.xml and compared the totals.', '### Before\n200 steps');
 

@@ -5,9 +5,12 @@
 
 const CODERABBIT_BLOCK =
   /<!-- This is an auto-generated comment: release notes by coderabbit\.ai -->[\s\S]*?(?:<!-- end of auto-generated comment: release notes by coderabbit\.ai -->|$)/g;
-// Only comments that start a line: template hints and CodeRabbit markers always do, while a
-// "<!--" inside inline code is text GitHub shows.
-const HTML_COMMENT = /^ {0,3}<!--[\s\S]*?(?:-->|(?![\s\S]))/gm;
+// An HTML comment or a fenced code block that starts a line, either running to the end when
+// unclosed. One pattern, so whichever starts first wins, as on GitHub: "<!--" in code is text.
+// Template hints and CodeRabbit markers always start a line; a "<!--" in inline code doesn't.
+// ```npm test``` on one line is inline code, so an opening fence has no backtick after it.
+const COMMENT_OR_FENCE =
+  /^ {0,3}(?:<!--[\s\S]*?(?:-->|(?![\s\S]))|(`{3,}|~{3,})[^`\n]*$[\s\S]*?(?:\n {0,3}\1[`~]*[ \t]*$|(?![\s\S])))/gm;
 const H2 = /^ {0,3}##(?!#)[ \t]+(.*)$/;
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 // A line that only links issues ("Fixes #", "- Relates to: #."), as placeholderKey leaves it.
@@ -19,13 +22,14 @@ const REPO_REF = /(?<![\w./-])([\w.-]+)\/([\w.-]+)#(\d+)\b/g;
 const BARE_REF = /(?<![\w&#/])#(\d+)\b/g;
 
 // The description as a reader sees it: LF line endings, no HTML comments (template hints) and
-// no release notes that CodeRabbit appends.
+// no release notes that CodeRabbit appends. Code blocks stay, indented past the three spaces a
+// heading may have, so a "## " line inside one doesn't start a section.
 function normalizeBody(body) {
   return (body || '')
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
     .replace(CODERABBIT_BLOCK, '')
-    .replace(HTML_COMMENT, '');
+    .replace(COMMENT_OR_FENCE, (match, fence) => (fence ? match.replace(/^/gm, '    ') : ''));
 }
 
 // "AI usage", "AI usage:" and "**AI usage**" are the same heading.
