@@ -81,7 +81,8 @@ import {
 	resetWebhooks,
 	updateSubscription,
 	resetSleep,
-	resetWorkouts
+	resetWorkouts,
+	APP_HEALTH_TYPES
 } from './fixtures';
 
 // Mutable: the write endpoints change it, and /__reset restores it between tests.
@@ -108,6 +109,8 @@ function makeInstanceSettings() {
 		terms_url: null as string | null,
 		require_acceptance: false,
 		legal_documents_version: 1,
+		app_health_types: null as string[] | null,
+		app_sync_days_back: null as number | null,
 		updated_at: null as string | null
 	};
 }
@@ -284,6 +287,10 @@ const server = Bun.serve({
 				};
 			}
 			return json(INSTANCE_SETTINGS);
+		}
+
+		if (pathname === '/api/v1/instance/app-health-types') {
+			return json(APP_HEALTH_TYPES);
 		}
 
 		const slowMatch = pathname.match(/^\/__slow\/([a-z-]+)$/);

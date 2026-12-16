@@ -317,6 +317,57 @@
         ]
       }
     },
+    "/api/v1/instance/app-health-types": {
+      "get": {
+        "tags": [
+          "Internal: Instance"
+        ],
+        "summary": "List App Health Types",
+        "description": "Health data types the Connect app can ask for, grouped, to pick from in the settings.",
+        "operationId": "list_app_health_types_api_v1_instance_app_health_types_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppHealthTypeGroup"
+                  },
+                  "type": "array",
+                  "title": "Response List App Health Types Api V1 Instance App Health Types Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -16355,6 +16406,27 @@
         "title": "AppEntitlement",
         "description": "App seat usage from the license server, for \"3 of 5 app seats used\"."
       },
+      "AppHealthTypeGroup": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Types"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "types"
+        ],
+        "title": "AppHealthTypeGroup"
+      },
       "AppRegistrationCreate": {
         "properties": {
           "admin_email": {
@@ -18793,6 +18865,33 @@
             "title": "Legal Documents Version",
             "description": "Current version of the documents; an app asks again when the version it accepted differs",
             "default": 1
+          },
+          "app_health_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Health Types",
+            "description": "Health data types (mobile SDK HealthDataType names) the app asks the phone for; null asks for every type the app knows. An app skips names it does not know."
+          },
+          "app_sync_days_back": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Sync Days Back",
+            "description": "Days of history the app's first sync reads; null reads all of it"
           }
         },
         "type": "object",
@@ -18872,6 +18971,31 @@
             "type": "integer",
             "title": "Legal Documents Version",
             "default": 1
+          },
+          "app_health_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Health Types"
+          },
+          "app_sync_days_back": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Sync Days Back"
           },
           "updated_at": {
             "anyOf": [
@@ -18979,6 +19103,36 @@
             "title": "Bump Legal Documents Version",
             "description": "Publish a new version of the documents without changing their URLs, so users who must accept them are asked again. A URL change bumps the version by itself.",
             "default": false
+          },
+          "app_health_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Health Types",
+            "description": "Health data types the Connect app asks for (names from GET /instance/app-health-types); null asks for every type the app knows"
+          },
+          "app_sync_days_back": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Sync Days Back",
+            "description": "Days of history the Connect app's first sync reads; null reads all of it"
           }
         },
         "type": "object",

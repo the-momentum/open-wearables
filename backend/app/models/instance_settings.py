@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, text
+from sqlalchemy import CheckConstraint, String, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import BaseDbModel
@@ -20,6 +21,9 @@ class InstanceSettings(BaseDbModel):
     - require_acceptance: the app asks users to accept the documents and reports it (LegalAcceptance).
     - legal_documents_version: bumped when a document URL changes or by hand; the app asks again
       when the version it accepted is not the current one.
+    - app_health_types: SDK health data types the Connect app asks a phone for; null asks for
+      every type the app knows.
+    - app_sync_days_back: how many days of history the app's first sync reads; null reads all of it.
     """
 
     __tablename__ = "instance_settings"
@@ -33,4 +37,6 @@ class InstanceSettings(BaseDbModel):
     terms_url: Mapped[str | None]
     require_acceptance: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     legal_documents_version: Mapped[int] = mapped_column(default=1, server_default=text("1"))
+    app_health_types: Mapped[list[str] | None] = mapped_column(ARRAY(String))
+    app_sync_days_back: Mapped[int | None]
     updated_at: Mapped[datetime | None]

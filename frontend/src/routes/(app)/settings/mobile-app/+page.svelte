@@ -12,6 +12,7 @@
 	import CopyableId from '$lib/components/ui/CopyableId.svelte';
 	import TextField from '$lib/components/ui/TextField.svelte';
 	import { INLINE_LINK, MICRO } from '$lib/components/ui/typography';
+	import AppSyncSettings from '$lib/components/mobile-app/AppSyncSettings.svelte';
 	import OrganisationSettings from '$lib/components/mobile-app/OrganisationSettings.svelte';
 	import SeatUsage from '$lib/components/mobile-app/SeatUsage.svelte';
 	import { formatDateTime } from '$lib/utils/datetime';
@@ -165,6 +166,8 @@
 	</Card>
 
 	<OrganisationSettings settings={data.settings} {form} />
+
+	<AppSyncSettings settings={data.settings} groups={data.healthTypes} {form} />
 </div>
 
 <ConfirmDialog

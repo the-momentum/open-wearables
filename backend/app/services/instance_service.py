@@ -1,7 +1,13 @@
 from app import __version__ as core_version
+from app.constants.app_health_types import APP_HEALTH_TYPE_GROUPS
 from app.database import DbSession
 from app.repositories.instance_settings_repository import InstanceSettingsRepository
-from app.schemas.model_crud.instance_settings import InstanceInfo, InstanceSettingsRead, InstanceSettingsUpdate
+from app.schemas.model_crud.instance_settings import (
+    AppHealthTypeGroup,
+    InstanceInfo,
+    InstanceSettingsRead,
+    InstanceSettingsUpdate,
+)
 from app.services.app_registration_service import app_registration_service
 from app.utils.exceptions import InvalidInputError
 from app.utils.structured_logging import get_logger
@@ -54,7 +60,12 @@ class InstanceService:
             terms_url=settings.terms_url,
             require_acceptance=settings.require_acceptance,
             legal_documents_version=settings.legal_documents_version,
+            app_health_types=settings.app_health_types,
+            app_sync_days_back=settings.app_sync_days_back,
         )
+
+    def get_app_health_types(self) -> list[AppHealthTypeGroup]:
+        return [AppHealthTypeGroup(name=name, types=list(types)) for name, types in APP_HEALTH_TYPE_GROUPS.items()]
 
 
 instance_service = InstanceService()
