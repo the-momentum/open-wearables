@@ -56,6 +56,10 @@ describe('normalizeBody', () => {
     assert.equal(normalizeBody(body), body);
   });
 
+  it('keeps a ``` inside a hidden comment from starting a code block', () => {
+    assert.equal(normalizeBody('<!--\n```\n-->\n## Why?\nBecause.'), '\n## Why?\nBecause.');
+  });
+
   it('drops a byte order mark', () => {
     assert.equal(normalizeBody('\uFEFF## Why?\nBecause.'), '## Why?\nBecause.');
   });
@@ -154,6 +158,11 @@ describe('checkTemplate', () => {
   for (const [name, evidence] of [
     ['a ## line', '```\n## Result\n200 steps\n```'],
     ['an unclosed <!--', '```html\n<!-- unclosed fixture\n```'],
+    ['~~~ fences', '~~~\n## Result\n200 steps\n~~~'],
+    ['backticks in its ~~~ info string', '~~~ `js`\n## Result\n200 steps\n~~~'],
+    ['a shorter fence inside', '````\n```\n## Result\n```\n````'],
+    ['a fence line with text after it', '```\n``` x\n## Result\n```'],
+    ['a ``` line followed by ~', '```\nlog\n```~\n## Result\n```'],
   ]) {
     it(`reads a code block with ${name} as an answer`, () => {
       const body = FILLED.replace('Imported an export.xml and compared the totals.', evidence);
@@ -161,6 +170,12 @@ describe('checkTemplate', () => {
       assert.deepEqual(check(body), { missing: [], empty: [] });
     });
   }
+
+  it('runs an unclosed code block to the end, as GitHub renders it', () => {
+    const body = FILLED.replace('Imported an export.xml and compared the totals.', '```\nlog');
+
+    assert.deepEqual(check(body), { missing: ['AI usage'], empty: [] });
+  });
 
   it('does not count an empty code block as an answer', () => {
     const body = FILLED.replace('Imported an export.xml and compared the totals.', '```\n```');

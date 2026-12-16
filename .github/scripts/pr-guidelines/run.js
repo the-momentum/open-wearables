@@ -23,7 +23,7 @@ const CLOSING_ISSUES_QUERY = `
   query($owner: String!, $repo: String!, $number: Int!) {
     repository(owner: $owner, name: $repo) {
       pullRequest(number: $number) {
-        closingIssuesReferences(first: 1) { totalCount }
+        closingIssuesReferences(first: 50) { nodes { repository { owner { login } } } }
       }
     }
   }`;
@@ -49,11 +49,12 @@ module.exports = async function run({ github, context, core, workspace = process
   }
 };
 
-// An issue linked in the sidebar or by a closing keyword, or any issue (not a pull request)
-// the description points at.
+// An issue in one of this owner's repositories (the SDKs count too), linked in the sidebar or by
+// a closing keyword, or any such issue (not a pull request) the description points at.
 async function hasLinkedIssue(github, { owner, repo, number, body }) {
   const { repository } = await github.graphql(CLOSING_ISSUES_QUERY, { owner, repo, number });
-  if (repository.pullRequest.closingIssuesReferences.totalCount > 0) {
+  const closing = repository.pullRequest.closingIssuesReferences.nodes;
+  if (closing.some((issue) => issue.repository.owner.login.toLowerCase() === owner.toLowerCase())) {
     return true;
   }
   for (const ref of findIssueRefs(body, { owner, repo }).slice(0, MAX_ISSUE_LOOKUPS)) {

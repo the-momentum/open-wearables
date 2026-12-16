@@ -8,10 +8,12 @@ const CODERABBIT_BLOCK =
 // An HTML comment or a fenced code block that starts a line, either running to the end when
 // unclosed. One pattern, so whichever starts first wins, as on GitHub: "<!--" in code is text.
 // Template hints and CodeRabbit markers always start a line; a "<!--" in inline code doesn't.
-// ```npm test``` on one line is inline code, so an opening fence has no backtick after it.
+// A fence closes with the same character, at least as many, and nothing else on the line. A
+// backtick fence has no backtick after it (```npm test``` is inline code). (?!`) and (?!~) take
+// the whole run as the fence, so it can't backtrack into the info string.
 const COMMENT_OR_FENCE =
-  /^ {0,3}(?:<!--[\s\S]*?(?:-->|(?![\s\S]))|(`{3,}|~{3,})[^`\n]*$[\s\S]*?(?:\n {0,3}\1[`~]*[ \t]*$|(?![\s\S])))/gm;
-const H2 = /^ {0,3}##(?!#)[ \t]+(.*)$/;
+  /^ {0,3}(?:<!--[\s\S]*?(?:-->|(?![\s\S]))|(`{3,})(?!`)[^`\n]*$[\s\S]*?(?:\n {0,3}\1`*[ \t]*$|(?![\s\S]))|(~{3,})(?!~)[^\n]*$[\s\S]*?(?:\n {0,3}\2~*[ \t]*$|(?![\s\S])))/gm;
+const H2 = /^ {0,3}##[ \t](.*)$/;
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 // A line that only links issues ("Fixes #", "- Relates to: #."), as placeholderKey leaves it.
 const ISSUE_LINK_ONLY =
@@ -29,7 +31,9 @@ function normalizeBody(body) {
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
     .replace(CODERABBIT_BLOCK, '')
-    .replace(COMMENT_OR_FENCE, (match, fence) => (fence ? match.replace(/^/gm, '    ') : ''));
+    .replace(COMMENT_OR_FENCE, (match, backticks, tildes) =>
+      backticks || tildes ? match.replace(/^/gm, '    ') : '',
+    );
 }
 
 // "AI usage", "AI usage:" and "**AI usage**" are the same heading.
@@ -147,7 +151,7 @@ function buildComment({ hasIssue, missing, empty }, repoUrl) {
   }
   if (missing.length > 0 || empty.length > 0) {
     lines.push(
-      `- **Fill in the PR template.** Keep its headings and answer each of them ([why](${guide}#filling-in-the-pr-template)):`,
+      `- **Fill in the PR template.** Keep its headings and answer each of them ([details](${guide}#filling-in-the-pr-template)):`,
       ...missing.map((heading) => `  - \`## ${heading}\` is missing`),
       ...empty.map((heading) => `  - \`## ${heading}\` has no answer`),
     );

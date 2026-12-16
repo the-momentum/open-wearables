@@ -10,7 +10,9 @@ name: PR guidelines
 # the PR description is only read as data inside the script, never put into ${{ }} or run:.
 on:
   pull_request_target:
-    types: [opened, edited, reopened]
+    # synchronize: the check belongs to the PR's head commit, so after a push it has to run
+    # again or the result disappears from the PR.
+    types: [opened, edited, reopened, synchronize]
 
 concurrency:
   group: pr-guidelines-${{ github.event.pull_request.number }}
@@ -18,8 +20,8 @@ concurrency:
 
 jobs:
   check:
-    # Team and Dependabot PRs come from branches in this repository; they track work in Linear.
-    # "edited" also fires on closed PRs, which need no nagging.
+    # Only PRs from forks: maintainer and Dependabot PRs come from branches in this repository.
+    # "edited" also fires on closed PRs, which are skipped.
     if: github.event.pull_request.head.repo.full_name != github.repository && github.event.pull_request.state == 'open'
     runs-on: ubuntu-latest
     timeout-minutes: 5

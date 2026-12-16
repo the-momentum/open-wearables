@@ -28,12 +28,19 @@ before(() => {
 
 after(() => fs.rmSync(workspace, { recursive: true, force: true }));
 
-// Records what run() does through the API. `issues` maps "owner/repo#N" to the API's issue data.
-function fakeGithub({ closing = 0, issues = {}, comments = [] } = {}) {
+// Records what run() does through the API. `closing` lists the owners of the issues the PR
+// closes, `issues` maps "owner/repo#N" to the API's issue data.
+function fakeGithub({ closing = [], issues = {}, comments = [] } = {}) {
   const calls = { lookups: [], created: [], updated: [] };
   return {
     calls,
-    graphql: async () => ({ repository: { pullRequest: { closingIssuesReferences: { totalCount: closing } } } }),
+    graphql: async () => ({
+      repository: {
+        pullRequest: {
+          closingIssuesReferences: { nodes: closing.map((login) => ({ repository: { owner: { login } } })) },
+        },
+      },
+    }),
     paginate: async (method, params) => (await method(params)).data,
     rest: {
       issues: {
@@ -104,7 +111,7 @@ describe('run', () => {
   });
 
   it('stays silent when the PR follows the guidelines from the start', async () => {
-    const github = fakeGithub({ closing: 1 });
+    const github = fakeGithub({ closing: [OWNER] });
 
     const core = await check(FILLED, github);
 
@@ -112,8 +119,17 @@ describe('run', () => {
     assert.equal(core.failed, null);
   });
 
+  it("doesn't count an issue it closes in another owner's repository", async () => {
+    const github = fakeGithub({ closing: ['encode'] });
+
+    const core = await check(FILLED, github);
+
+    assert.match(github.calls.created[0], /Link the issue/);
+    assert.ok(core.failed);
+  });
+
   it('turns its comment into a thank-you once the PR is fixed', async () => {
-    const github = fakeGithub({ closing: 1, comments: [botComment(`${MARKER}\nold`)] });
+    const github = fakeGithub({ closing: [OWNER], comments: [botComment(`${MARKER}\nold`)] });
 
     const core = await check(FILLED, github);
 
