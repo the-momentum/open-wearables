@@ -455,7 +455,7 @@ class TestFinishSleep:
         mock_record = EventRecord()
         mock_record.id = uuid4()
         mock_event_service.create.return_value = mock_record
-        mock_event_service.find_adjacent_sleep_record.return_value = None
+        mock_event_service.find_adjacent_sleep_records.return_value = []
 
         state = SleepState(
             uuid=str(uuid4()),
@@ -516,7 +516,7 @@ class TestFinishSleep:
         mock_record = EventRecord()
         mock_record.id = uuid4()
         mock_event_service.create.return_value = mock_record
-        mock_event_service.find_adjacent_sleep_record.return_value = None
+        mock_event_service.find_adjacent_sleep_records.return_value = []
 
         state = SleepState(
             uuid=str(uuid4()),
@@ -585,7 +585,7 @@ class TestFinishSleepUnreportedStages:
             patch("app.services.sdk.sleep_service.delete_sleep_state", autospec=True),
         ):
             mock_event_service.create.return_value = EventRecord(id=uuid4())
-            mock_event_service.find_adjacent_sleep_record.return_value = None
+            mock_event_service.find_adjacent_sleep_records.return_value = []
             state = SleepState(
                 uuid=str(uuid4()),
                 source_name="iPhone",
@@ -661,7 +661,7 @@ class TestHandleSleepDataIntegration:
         mock_record = EventRecord()
         mock_record.id = uuid4()
         mock_event_service.create.return_value = mock_record
-        mock_event_service.find_adjacent_sleep_record.return_value = None
+        mock_event_service.find_adjacent_sleep_records.return_value = []
 
         request = SyncRequest.model_validate(OLD_WATCH_PAYLOAD)
 
@@ -705,7 +705,7 @@ class TestHandleSleepDataIntegration:
         mock_record = EventRecord()
         mock_record.id = uuid4()
         mock_event_service.create.return_value = mock_record
-        mock_event_service.find_adjacent_sleep_record.return_value = None
+        mock_event_service.find_adjacent_sleep_records.return_value = []
 
         request = SyncRequest.model_validate(DETAILED_STAGES_PAYLOAD)
 
@@ -857,7 +857,7 @@ class TestNoIntermediateRedisSaves:
         mock_record = EventRecord()
         mock_record.id = uuid4()
         mock_event_service.create.return_value = mock_record
-        mock_event_service.find_adjacent_sleep_record.return_value = None
+        mock_event_service.find_adjacent_sleep_records.return_value = []
 
         request = SyncRequest.model_validate(DETAILED_STAGES_PAYLOAD)
 
@@ -1109,16 +1109,15 @@ class TestHistoricalBulkUploadMerging:
         mock_record = EventRecord()
         mock_record.id = uuid4()
         mock_event_service.create.return_value = mock_record
-        # First call to find_adjacent returns the payload-A record; second call (if any) returns None
-        mock_event_service.find_adjacent_sleep_record.return_value = mock_adjacent
+        mock_event_service.find_adjacent_sleep_records.return_value = [mock_adjacent]
 
         handle_sleep_data(db, SyncRequest.model_validate(payload_b), user_id)
 
-        # find_adjacent_sleep_record must have been called to look for a matching record
-        mock_event_service.find_adjacent_sleep_record.assert_called_once()
+        # find_adjacent_sleep_records must have been called to look for a matching record
+        mock_event_service.find_adjacent_sleep_records.assert_called_once()
 
         # The old record must be deleted before the merged one is created
-        mock_event_service.delete.assert_called_once_with(db, mock_adjacent.id)
+        mock_event_service.delete_merged_sleep_records.assert_called_once_with(db, [mock_adjacent])
 
         # A new (merged) record must be created
         mock_event_service.create.assert_called_once()
@@ -1213,7 +1212,7 @@ class TestProviderSleepScore:
         mock_redis = MagicMock(spec=redis.Redis)
         mock_redis.get.return_value = None
         mock_redis_func.return_value = mock_redis
-        mock_event_service.find_adjacent_sleep_record.return_value = None
+        mock_event_service.find_adjacent_sleep_records.return_value = []
 
         with patch("app.services.sdk.sleep_service.finish_sleep", autospec=True) as mock_finish:
             handle_sleep_data(db, SyncRequest.model_validate(self.SAMSUNG_PAYLOAD), user_id=str(uuid4()))
@@ -1231,7 +1230,7 @@ class TestProviderSleepScore:
         mock_redis.get.return_value = None
         mock_redis.hgetall.return_value = {"apple:": self._state("apple", None).model_dump_json()}
         mock_redis_func.return_value = mock_redis
-        mock_event_service.find_adjacent_sleep_record.return_value = None
+        mock_event_service.find_adjacent_sleep_records.return_value = []
 
         with patch("app.services.sdk.sleep_service.finish_sleep", autospec=True) as mock_finish:
             handle_sleep_data(db, SyncRequest.model_validate(self.SAMSUNG_PAYLOAD), user_id=str(uuid4()))
@@ -1249,7 +1248,7 @@ class TestProviderSleepScore:
         mock_record.id = uuid4()
         mock_record.data_source_id = uuid4()
         mock_event_service.create.return_value = mock_record
-        mock_event_service.find_adjacent_sleep_record.return_value = None
+        mock_event_service.find_adjacent_sleep_records.return_value = []
 
         finish_sleep(db, user_id, self._state("samsung", 82))
 
@@ -1268,7 +1267,7 @@ class TestProviderSleepScore:
         mock_event_service = mocker.patch("app.services.sdk.sleep_service.event_record_service", autospec=True)
         mock_score_service = mocker.patch("app.services.sdk.sleep_service.health_score_service", autospec=True)
         mock_event_service.create.return_value = EventRecord(id=uuid4())
-        mock_event_service.find_adjacent_sleep_record.return_value = None
+        mock_event_service.find_adjacent_sleep_records.return_value = []
 
         finish_sleep(db, str(uuid4()), self._state("apple", None))
 
@@ -1524,6 +1523,35 @@ class TestMergedNightBoundaries:
         assert sessions[0].sleep_detail is not None
         assert sessions[0].sleep_detail.sleep_awake_minutes == 30
         assert sessions[0].sleep_detail.sleep_total_duration_minutes == 450
+
+    @pytest.mark.parametrize("full_replay", [False, True], ids=["gap-only", "full-replay"])
+    def test_upload_bridging_two_stored_sessions_counts_each_stage_once(
+        self, mocker: MockerFixture, db: Session, full_replay: bool
+    ) -> None:
+        mocker.patch("app.services.sdk.sleep_service.celery_app", autospec=True)
+        user = UserFactory()
+        nap = ("nap", "light", "2026-03-22T18:00:00Z", "2026-03-22T19:00:00Z")
+        early = ("early", "light", "2026-03-23T01:00:00Z", "2026-03-23T03:00:00Z")
+        middle = ("middle", "deep", "2026-03-23T04:00:00Z", "2026-03-23T05:00:00Z")
+        late = ("late", "rem", "2026-03-23T06:00:00Z", "2026-03-23T07:00:00Z")
+
+        for sample in (nap, late, early):
+            handle_sleep_data(db, _sleep_request(sample), str(user.id))
+        assert len(_sleep_sessions(db, user)) == 3
+
+        # A refreshed upload can give the same interval a different external ID.
+        refreshed = ("refreshed", early[1], early[2], early[3])
+        upload = _sleep_request(refreshed, middle, late) if full_replay else _sleep_request(middle)
+        for _ in range(2):
+            handle_sleep_data(db, upload, str(user.id))
+            sessions = sorted(_sleep_sessions(db, user), key=lambda record: record.start_datetime)
+            assert len(sessions) == 2
+            assert sessions[0].start_datetime == _dt(nap[2])
+            night = sessions[1]
+            assert night.start_datetime == _dt(early[2])
+            assert night.end_datetime == _dt(late[3])
+            assert night.sleep_detail is not None
+            assert night.sleep_detail.sleep_total_duration_minutes == 240
 
     def test_in_bed_before_sleep_does_not_bridge_an_earlier_session(self, mocker: MockerFixture, db: Session) -> None:
         """The lookup starts where the night's stages do, not where a wider in_bed does."""
