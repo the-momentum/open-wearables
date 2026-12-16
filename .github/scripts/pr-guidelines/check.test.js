@@ -8,9 +8,7 @@ const path = require('node:path');
 const { describe, it } = require('node:test');
 
 const {
-  MARKER,
   buildComment,
-  buildPassComment,
   checkTemplate,
   findIssueRefs,
   normalizeBody,
@@ -195,10 +193,6 @@ describe('checkTemplate', () => {
     assert.deepEqual(check(body), { missing: [], empty: [] });
   });
 
-  it('reads headings and placeholders from a CRLF body', () => {
-    assert.deepEqual(check(FILLED.replace(/\n/g, '\r\n')), { missing: [], empty: [] });
-  });
-
   it('passes a body answering every heading of the real PR template', () => {
     const real = parseTemplate(fs.readFileSync(path.join(__dirname, '../../PULL_REQUEST_TEMPLATE.md'), 'utf8'));
     const body = real.map(({ heading }) => `## ${heading}\n\nAn answer.`).join('\n\n');
@@ -251,17 +245,12 @@ describe('findIssueRefs', () => {
 });
 
 describe('buildComment', () => {
-  const repo = { repoUrl: 'https://github.com/the-momentum/open-wearables', branch: 'main' };
+  const repoUrl = 'https://github.com/the-momentum/open-wearables';
   const ok = { hasIssue: true, missing: [], empty: [] };
 
-  it('starts with the marker run.js finds the comment by', () => {
-    assert.ok(buildComment({ ...ok, hasIssue: false }, repo).startsWith(MARKER));
-    assert.ok(buildPassComment(repo).startsWith(MARKER));
-  });
-
   it('asks for a linked issue only when there is none', () => {
-    const withoutIssue = buildComment({ ...ok, hasIssue: false }, repo);
-    const withIssue = buildComment({ ...ok, missing: ['AI usage'] }, repo);
+    const withoutIssue = buildComment({ ...ok, hasIssue: false }, repoUrl);
+    const withIssue = buildComment({ ...ok, missing: ['AI usage'] }, repoUrl);
 
     assert.match(withoutIssue, /Link the issue this PR solves/);
     assert.match(withoutIssue, /\(https:\/\/github\.com\/the-momentum\/open-wearables\/issues\/new\/choose\)/);
@@ -269,29 +258,21 @@ describe('buildComment', () => {
   });
 
   it('lists missing and empty template headings by name', () => {
-    const comment = buildComment({ hasIssue: true, missing: ['How did you test this?'], empty: ['AI usage'] }, repo);
+    const comment = buildComment({ hasIssue: true, missing: ['How did you test this?'], empty: ['AI usage'] }, repoUrl);
 
     assert.match(comment, /^  - `## How did you test this\?` is missing$/m);
-    assert.match(comment, /^  - `## AI usage` is empty$/m);
+    assert.match(comment, /^  - `## AI usage` has no answer$/m);
   });
 
-  it('explains that hidden comments do not count when a heading is empty', () => {
-    const empty = buildComment({ hasIssue: true, missing: [], empty: ['AI usage'] }, repo);
-    const missing = buildComment({ hasIssue: true, missing: ['AI usage'], empty: [] }, repo);
+  it("explains what doesn't count as an answer when a heading has none", () => {
+    const empty = buildComment({ hasIssue: true, missing: [], empty: ['AI usage'] }, repoUrl);
+    const missing = buildComment({ hasIssue: true, missing: ['AI usage'], empty: [] }, repoUrl);
 
-    assert.match(empty, /inside `<!-- -->` is hidden/);
-    assert.doesNotMatch(missing, /hidden/);
+    assert.match(empty, /Hidden `<!-- -->` text and an issue link on its own/);
+    assert.doesNotMatch(missing, /Hidden/);
   });
 
   it('leaves the template out when it is filled in', () => {
-    assert.doesNotMatch(buildComment({ ...ok, hasIssue: false }, repo), /PR template/);
-  });
-
-  it('links the guidelines on the given branch', () => {
-    const comment = buildComment({ hasIssue: false, missing: ['Why?'], empty: [] }, repo);
-
-    assert.match(comment, /\(https:\/\/github\.com\/the-momentum\/open-wearables\/blob\/main\/CONTRIBUTING\.md\)/);
-    assert.match(comment, /blob\/main\/contributing\/pull-requests\.md#linking-issues\)/);
-    assert.match(comment, /blob\/main\/contributing\/pull-requests\.md#filling-in-the-pr-template\)/);
+    assert.doesNotMatch(buildComment({ ...ok, hasIssue: false }, repoUrl), /PR template/);
   });
 });

@@ -99,7 +99,7 @@ Trim JSON to the fields that make the point, drop the rest. Strip secrets and pe
 
 ## Linking Issues
 
-Every PR needs a linked issue - that's how we track work. A bot checks this when you open the PR. Link the issue in your PR description:
+Every PR needs a linked issue - that's how we track work. A bot checks this when you open the PR or edit its description. Link the issue in your PR description:
 
 - `Closes #123` - Closes the issue when the PR is merged (the template already has this line)
 - `Fixes #456` - Same as Closes

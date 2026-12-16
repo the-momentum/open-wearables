@@ -127,11 +127,11 @@ function findIssueRefs(body, { owner, repo }) {
 const MARKER = '<!-- pr-guidelines-check -->';
 
 // The comment for a PR that breaks the guidelines. `missing` and `empty` come from checkTemplate.
-function buildComment({ hasIssue, missing, empty }, { repoUrl, branch }) {
-  const guide = `${repoUrl}/blob/${branch}/contributing/pull-requests.md`;
+function buildComment({ hasIssue, missing, empty }, repoUrl) {
+  const guide = `${repoUrl}/blob/HEAD/contributing/pull-requests.md`;
   const lines = [
     MARKER,
-    `Thanks for the PR! Before we review it, please fix the following so it follows our [contributing guidelines](${repoUrl}/blob/${branch}/CONTRIBUTING.md):`,
+    `Thanks for the PR! Before we review it, please fix the following so it follows our [contributing guidelines](${repoUrl}/blob/HEAD/CONTRIBUTING.md):`,
     '',
   ];
   if (!hasIssue) {
@@ -145,10 +145,10 @@ function buildComment({ hasIssue, missing, empty }, { repoUrl, branch }) {
     lines.push(
       `- **Fill in the PR template.** Keep its headings and answer each of them ([why](${guide}#filling-in-the-pr-template)):`,
       ...missing.map((heading) => `  - \`## ${heading}\` is missing`),
-      ...empty.map((heading) => `  - \`## ${heading}\` is empty`),
+      ...empty.map((heading) => `  - \`## ${heading}\` has no answer`),
     );
     if (empty.length > 0) {
-      lines.push("  - Text inside `<!-- -->` is hidden on GitHub, so it doesn't count as an answer.");
+      lines.push("  - Hidden `<!-- -->` text and an issue link on its own don't count as an answer.");
     }
   }
   lines.push('', 'This comment updates when you edit the description.');
@@ -156,10 +156,10 @@ function buildComment({ hasIssue, missing, empty }, { repoUrl, branch }) {
 }
 
 // Replaces the comment once the PR follows the guidelines.
-function buildPassComment({ repoUrl, branch }) {
+function buildPassComment(repoUrl) {
   return [
     MARKER,
-    `Thanks! The description now follows our [contributing guidelines](${repoUrl}/blob/${branch}/CONTRIBUTING.md).`,
+    `Thanks! The description now follows our [contributing guidelines](${repoUrl}/blob/HEAD/CONTRIBUTING.md).`,
   ].join('\n');
 }
 

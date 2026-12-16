@@ -2,8 +2,7 @@ name: PR guidelines
 
 # Tells contributors right away when a PR from a fork has no linked issue or leaves the PR
 # template unfilled (CONTRIBUTING.md, contributing/pull-requests.md). Logic and tests:
-# .github/scripts/pr-guidelines/. Every ## heading of .github/PULL_REQUEST_TEMPLATE.md is
-# required, and visible lines under a heading count as placeholders, not answers.
+# .github/scripts/pr-guidelines/.
 #
 # pull_request_target, not pull_request: it runs for first-time contributors without a
 # maintainer approving the run, and its token can comment on PRs from forks. In exchange it

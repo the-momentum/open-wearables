@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { before, describe, it } = require('node:test');
+const { after, before, describe, it } = require('node:test');
 
 const { MARKER } = require('./check');
 const run = require('./run');
@@ -25,6 +25,8 @@ before(() => {
     '## Why?\n<!-- Tell us. -->\nCloses #\n## AI usage\n<!-- Tools. -->\n',
   );
 });
+
+after(() => fs.rmSync(workspace, { recursive: true, force: true }));
 
 // Records what run() does through the API. `issues` maps "owner/repo#N" to the API's issue data.
 function fakeGithub({ closing = 0, issues = {}, comments = [] } = {}) {
@@ -56,13 +58,13 @@ async function check(body, github) {
   const context = {
     repo: { owner: OWNER, repo: REPO },
     serverUrl: 'https://github.com',
-    payload: { pull_request: { number: 50, body }, repository: { default_branch: 'main' } },
+    payload: { pull_request: { number: 50, body } },
   };
   await run({ github, context, core, workspace });
   return core;
 }
 
-const botComment = (body) => ({ id: 7, user: { type: 'Bot', login: 'github-actions[bot]' }, body });
+const botComment = (body) => ({ id: 7, user: { login: 'github-actions[bot]' }, body });
 
 describe('run', () => {
   it('comments and fails when the PR breaks the guidelines', async () => {
@@ -90,8 +92,8 @@ describe('run', () => {
   it("doesn't take over someone else's comment that contains the marker", async () => {
     const github = fakeGithub({
       comments: [
-        { id: 8, user: { type: 'User', login: 'contributor' }, body: `${MARKER}\nhi` },
-        { id: 9, user: { type: 'Bot', login: 'coderabbitai[bot]' }, body: `${MARKER}\nhi` },
+        { id: 8, user: { login: 'contributor' }, body: `${MARKER}\nhi` },
+        { id: 9, user: { login: 'coderabbitai[bot]' }, body: `${MARKER}\nhi` },
       ],
     });
 
@@ -138,10 +140,10 @@ describe('run', () => {
     assert.equal(core.failed, null);
   });
 
-  it('rejects #N that is a pull request, does not exist or is the PR itself', async () => {
+  it('rejects #N that is a pull request or does not exist', async () => {
     const github = fakeGithub({ issues: { [`${OWNER}/${REPO}#11`]: { number: 11, pull_request: {} } } });
 
-    const core = await check(`${FILLED}\nSee #11, #13 and #50`, github);
+    const core = await check(`${FILLED}\nSee #11 and #13`, github);
 
     assert.deepEqual(github.calls.lookups, [`${OWNER}/${REPO}#11`, `${OWNER}/${REPO}#13`]);
     assert.match(github.calls.created[0], /Link the issue/);

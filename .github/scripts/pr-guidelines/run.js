@@ -38,14 +38,14 @@ module.exports = async function run({ github, context, core, workspace = process
 
   const { missing, empty } = checkTemplate(body, template);
   const hasIssue = await hasLinkedIssue(github, { ...target, body });
-  const links = { repoUrl: `${context.serverUrl}/${owner}/${repo}`, branch: context.payload.repository.default_branch };
+  const repoUrl = `${context.serverUrl}/${owner}/${repo}`;
   const existing = await findComment(github, target);
 
   if (!hasIssue || missing.length > 0 || empty.length > 0) {
-    await upsertComment(github, target, existing, buildComment({ hasIssue, missing, empty }, links));
+    await upsertComment(github, target, existing, buildComment({ hasIssue, missing, empty }, repoUrl));
     core.setFailed('The PR does not follow the contributing guidelines yet, see the comment on the PR.');
   } else if (existing) {
-    await upsertComment(github, target, existing, buildPassComment(links));
+    await upsertComment(github, target, existing, buildPassComment(repoUrl));
   }
 };
 
@@ -56,10 +56,7 @@ async function hasLinkedIssue(github, { owner, repo, number, body }) {
   if (repository.pullRequest.closingIssuesReferences.totalCount > 0) {
     return true;
   }
-  const isSelf = (ref) =>
-    ref.number === number && `${ref.owner}/${ref.repo}`.toLowerCase() === `${owner}/${repo}`.toLowerCase();
-  const refs = findIssueRefs(body, { owner, repo }).filter((ref) => !isSelf(ref));
-  for (const ref of refs.slice(0, MAX_ISSUE_LOOKUPS)) {
+  for (const ref of findIssueRefs(body, { owner, repo }).slice(0, MAX_ISSUE_LOOKUPS)) {
     if (await isIssue(github, ref)) {
       return true;
     }
