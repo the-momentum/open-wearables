@@ -19,6 +19,7 @@
 	let {
 		open = $bindable(false),
 		user,
+		message,
 		invitation,
 		appEnabled,
 		seats,
@@ -28,6 +29,8 @@
 	}: {
 		open?: boolean;
 		user: User;
+		/** Why no invitation could be issued, when the attempt failed. */
+		message?: string;
 		invitation: InvitationCode | null;
 		appEnabled: boolean;
 		seats: AppEntitlement | null;
@@ -91,7 +94,9 @@
 
 <Sheet bind:open title="Connect mobile app">
 	<div class="flex flex-col gap-5 px-4 pb-2">
-		{#if !mobileApp}
+		{#if message}
+			<Alert>{message}</Alert>
+		{:else if !mobileApp}
 			<p class="text-sm text-muted-foreground">
 				Enter these in the Open Wearables app. The code is single use and issuing it expires any
 				earlier one.

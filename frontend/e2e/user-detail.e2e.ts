@@ -142,6 +142,21 @@ test('points to Settings > Mobile app once the instance switches it on', async (
 	await expect(dialog.getByText('Enter manually')).toHaveCount(0);
 });
 
+test('does not call the app disabled when its registration cannot be checked', async ({
+	page,
+	request
+}) => {
+	await request.post('http://localhost:8787/__mobile-app-on');
+	await request.post('http://localhost:8787/__fail/app-registration');
+	await page.goto(`/users/${CONNECTED}`);
+	await page.getByRole('button', { name: 'Mobile app' }).click();
+
+	const dialog = page.getByRole('dialog', { name: 'Connect mobile app' });
+	await expect(dialog.getByRole('alert')).toBeVisible();
+	await expect(dialog).not.toContainText('is not enabled');
+	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveCount(0);
+});
+
 test('keeps backfill history and live activity apart', async ({ page }) => {
 	await page.goto(`/users/${CONNECTED}`);
 

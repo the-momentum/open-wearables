@@ -92,3 +92,42 @@ test('picks the data types and history the app syncs', async ({ page, request })
 	await expect(card.getByText('1 of 6 types')).toBeVisible();
 	await expect(card.getByLabel('Days back')).toHaveValue('14');
 });
+
+test('keeps unsaved edits while it waits for the registration to be confirmed', async ({
+	page,
+	request
+}) => {
+	await request.post('http://localhost:8787/__mobile-app-on');
+	await request.post('http://localhost:8787/__registration-pending');
+	await page.goto('/settings/mobile-app');
+	await expect(page.getByRole('button', { name: 'Send the link again' })).toBeVisible();
+	const card = page.locator('form[action="?/saveSync"]');
+
+	await page.getByLabel('Organisation name').fill('Acme Wellness');
+	await card.getByRole('button', { name: 'Only these' }).click();
+	await card.getByRole('button', { name: 'Clear all' }).first().click();
+	const picked = await card.getByText(/ of 6 types/).textContent();
+
+	// Two, so the first one's data is on the page before the fields are read.
+	for (let refresh = 0; refresh < 2; refresh++) {
+		await page.waitForResponse((response) => response.url().includes('__data.json'));
+	}
+
+	await expect(page.getByLabel('Organisation name')).toHaveValue('Acme Wellness');
+	expect(await card.getByText(/ of 6 types/).textContent()).toBe(picked);
+	expect(picked).not.toContain('6 of 6');
+});
+
+test('loses only the Synced data card when the data types cannot be loaded', async ({
+	page,
+	request
+}) => {
+	await request.post('http://localhost:8787/__mobile-app-on');
+	await request.post('http://localhost:8787/__fail/app-health-types');
+	await page.goto('/settings/mobile-app');
+
+	await expect(page.getByText('The data types could not be loaded.')).toBeVisible();
+	await expect(page.locator('form[action="?/saveSync"]')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Register instance' })).toBeVisible();
+	await expect(page.getByLabel('Organisation name')).toHaveValue('Acme Health');
+});

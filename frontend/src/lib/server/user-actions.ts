@@ -25,9 +25,7 @@ export const userActions: Actions = {
 		try {
 			// MOBILE_APP_ENABLED off: the portal says nothing about the Connect app, and asks nothing about it.
 			const { mobileApp } = await readFeatures(accessToken);
-			const registration = mobileApp
-				? await fetchAppRegistration(accessToken).catch(() => null)
-				: null;
+			const registration = mobileApp ? await fetchAppRegistration(accessToken) : null;
 			const appEnabled = registration?.status === 'active';
 			// The Connect app turns away every code while it is not enabled, and issuing one
 			// expires the user's earlier code: so none is issued until the instance is registered.

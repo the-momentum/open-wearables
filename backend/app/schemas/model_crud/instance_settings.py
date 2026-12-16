@@ -70,9 +70,8 @@ class InstanceSettingsUpdate(BaseModel):
     def _known_health_types(cls, value: list[str] | None) -> list[str] | None:
         if value is None:
             return None
-        unknown = sorted(set(value) - set(APP_HEALTH_TYPES))
-        if unknown:
-            raise ValueError(f"Unknown health data types: {', '.join(unknown)}")
+        if not set(value) <= set(APP_HEALTH_TYPES):
+            raise ValueError("Unknown health data type; GET /api/v1/instance/app-health-types lists the known ones")
         # Catalog order without duplicates, so the same selection always reads back the same.
         return [t for t in APP_HEALTH_TYPES if t in value]
 

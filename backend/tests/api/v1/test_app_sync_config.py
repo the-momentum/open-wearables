@@ -58,7 +58,8 @@ class TestAppSyncConfig:
     ) -> None:
         unknown = _patch(client, api_v1_prefix, auth_headers, app_health_types=["steps", "telepathy"])
         assert unknown.status_code == 422
-        assert "telepathy" in unknown.text
+        assert "Unknown health data type" in unknown.text
+        assert "telepathy" not in unknown.text
         assert _patch(client, api_v1_prefix, auth_headers, app_health_types=[]).status_code == 422
 
     def test_rejects_days_out_of_range(

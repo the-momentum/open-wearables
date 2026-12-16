@@ -39,6 +39,13 @@
 	const registerMessage = $derived(messageFrom(form, 'register'));
 	const unregisterMessage = $derived(messageFrom(form, 'unregister'));
 
+	// Keyed by content: the refresh while pending brings equal settings as new objects, and the
+	// cards below would drop unsaved edits for them.
+	const savedKey = $derived(
+		JSON.stringify({ settings: data.settings, healthTypes: data.healthTypes })
+	);
+	const saved = $derived(JSON.parse(savedKey) as Pick<PageData, 'settings' | 'healthTypes'>);
+
 	// The admin clicks the link in their email in another tab: keep asking until it lands.
 	$effect(() => {
 		if (!pending) return;
@@ -165,9 +172,9 @@
 		{/if}
 	</Card>
 
-	<OrganisationSettings settings={data.settings} {form} />
+	<OrganisationSettings settings={saved.settings} {form} />
 
-	<AppSyncSettings settings={data.settings} groups={data.healthTypes} {form} />
+	<AppSyncSettings settings={saved.settings} groups={saved.healthTypes} {form} />
 </div>
 
 <ConfirmDialog

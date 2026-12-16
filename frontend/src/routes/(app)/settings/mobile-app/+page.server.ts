@@ -30,7 +30,8 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 	const [registration, settings, healthTypes] = await Promise.all([
 		fetchAppRegistration(accessToken),
 		fetchInstanceSettings(accessToken),
-		fetchAppHealthTypes(accessToken)
+		// Without the catalog only the Synced data card has nothing to offer.
+		fetchAppHealthTypes(accessToken).catch(() => null)
 	]);
 	let entitlement: AppEntitlement | null = null;
 	if (registration.status === 'active') {

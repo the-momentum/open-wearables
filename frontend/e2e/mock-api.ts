@@ -93,6 +93,9 @@ let DISCONNECTED = new Set<string>();
 let SLOW = new Set<string>();
 const late = (name: string, ms: number) =>
 	SLOW.has(name) ? new Promise((resolve) => setTimeout(resolve, ms)) : undefined;
+/** Endpoints a test has asked to fail. */
+let FAILING = new Set<string>();
+let REGISTRATION_PENDING = false;
 let LIFECYCLE_ENABLED = true;
 let EMAIL_ENABLED = true;
 let WEBHOOKS_ENABLED = true;
@@ -181,6 +184,8 @@ const server = Bun.serve({
 			USERS = makeUsers();
 			DISCONNECTED = new Set();
 			SLOW = new Set();
+			FAILING = new Set();
+			REGISTRATION_PENDING = false;
 			LIFECYCLE_ENABLED = true;
 			EMAIL_ENABLED = true;
 			WEBHOOKS_ENABLED = true;
@@ -255,6 +260,17 @@ const server = Bun.serve({
 			return new Response(null, { status: 204 });
 		}
 
+		if (pathname === '/__registration-pending') {
+			REGISTRATION_PENDING = true;
+			return new Response(null, { status: 204 });
+		}
+
+		const failMatch = pathname.match(/^\/__fail\/([a-z-]+)$/);
+		if (failMatch) {
+			FAILING.add(failMatch[1]);
+			return new Response(null, { status: 204 });
+		}
+
 		if (pathname === '/api/v1/config') {
 			return json({
 				outgoing_webhooks_enabled: WEBHOOKS_ENABLED,
@@ -265,6 +281,21 @@ const server = Bun.serve({
 		}
 
 		if (pathname === '/api/v1/app-registration' && request.method === 'GET') {
+			if (FAILING.has('app-registration')) {
+				return problem(500, 'Internal Server Error', 'INTERNAL_SERVER_ERROR');
+			}
+			if (REGISTRATION_PENDING) {
+				return json({
+					registered: true,
+					instance_id: '00000000-0000-4000-8000-000000000001',
+					status: 'pending_verification',
+					admin_email: CREDENTIALS.email,
+					marketing_consent: false,
+					terms_version: '2026-10',
+					email_verified_at: null,
+					registered_at: '2026-09-08T12:00:00Z'
+				});
+			}
 			return json({
 				registered: false,
 				instance_id: null,
@@ -290,7 +321,9 @@ const server = Bun.serve({
 		}
 
 		if (pathname === '/api/v1/instance/app-health-types') {
-			return json(APP_HEALTH_TYPES);
+			return FAILING.has('app-health-types')
+				? problem(500, 'Internal Server Error', 'INTERNAL_SERVER_ERROR')
+				: json(APP_HEALTH_TYPES);
 		}
 
 		const slowMatch = pathname.match(/^\/__slow\/([a-z-]+)$/);
