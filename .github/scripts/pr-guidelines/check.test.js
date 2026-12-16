@@ -177,6 +177,12 @@ describe('checkTemplate', () => {
     assert.deepEqual(check(body), { missing: ['AI usage'], empty: [] });
   });
 
+  it('ends an unclosed code block in a list item where the item ends, as GitHub renders it', () => {
+    const body = FILLED.replace('Imported an export.xml and compared the totals.', '- evidence:\n  ```\n  log\n');
+
+    assert.deepEqual(check(body), { missing: [], empty: [] });
+  });
+
   it('does not count an empty code block as an answer', () => {
     const body = FILLED.replace('Imported an export.xml and compared the totals.', '```\n```');
 
