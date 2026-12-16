@@ -34,7 +34,7 @@
 		invitation: InvitationCode | null;
 		appEnabled: boolean;
 		seats: AppEntitlement | null;
-		/** MOBILE_APP_ENABLED: off, the dialog shows the code and server only and never names the Connect app. */
+		/** MOBILE_APP_ENABLED: off, the dialog shows the code and API URL only and never names the Connect app. */
 		mobileApp?: boolean;
 		sentTo?: string;
 		emailMessage?: string;
@@ -82,7 +82,12 @@
 
 {#snippet manual(code: InvitationCode)}
 	{#if apiUrl}
-		<CopyField label="Server" value={server} />
+		{#if mobileApp}
+			<CopyField label="Server" value={server} />
+		{:else}
+			<!-- Other apps build request URLs from this as typed, so it keeps its scheme and path. -->
+			<CopyField label="API URL" value={apiUrl} />
+		{/if}
 	{:else}
 		<Alert>No VITE_API_URL is configured, so the address a device should dial is unknown.</Alert>
 	{/if}

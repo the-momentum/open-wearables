@@ -119,7 +119,10 @@ test('issues a mobile invitation code and shows what to type into the app', asyn
 	const dialog = page.getByRole('dialog', { name: 'Connect mobile app' });
 	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveValue('ABCD-2345');
 	// The address a phone dials, not the one the SvelteKit server uses.
-	await expect(dialog.getByRole('textbox', { name: 'Server' })).toHaveValue('localhost:8787');
+	// In full: apps other than Connect build request URLs from it as typed.
+	await expect(dialog.getByRole('textbox', { name: 'API URL' })).toHaveValue(
+		'http://localhost:8787'
+	);
 	// MOBILE_APP_ENABLED is off by default: the dialog does not name the Connect app.
 	await expect(dialog).not.toContainText('Connect app');
 	await expect(dialog.getByRole('link', { name: 'Register in Settings' })).toHaveCount(0);
