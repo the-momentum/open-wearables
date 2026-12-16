@@ -475,7 +475,16 @@ def on_sync_completed(
     message: str | None = None,
     items_processed: int | None = None,
     metadata: dict[str, Any] | None = None,
+    window_start: str | None = None,
+    window_end: str | None = None,
 ) -> None:
+    """Announce that a run finished.
+
+    ``window`` is the time range the run covered, when the run knows it. A consumer
+    that keeps a derived copy of the data can re-read just that range instead of
+    guessing a lookback. Pull runs and imports pass it; runs that write outside any
+    range leave it None.
+    """
     _dispatch(
         WebhookEventType.SYNC_COMPLETED,
         {
@@ -489,6 +498,7 @@ def on_sync_completed(
                 "message": message,
                 "items_processed": items_processed,
                 "metadata": metadata or {},
+                "window": {"start": window_start, "end": window_end} if window_end else None,
             },
         },
         idempotency_key=f"sync.completed.{run_id}",

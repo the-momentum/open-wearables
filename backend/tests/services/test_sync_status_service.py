@@ -118,6 +118,25 @@ class TestTerminalSvixDispatch:
         sync_status_service.emit_sync_completed(user_id, "garmin", SyncSource.PULL, run_id="run_b")
         mock_outgoing["completed"].assert_called_once()
 
+    def test_completed_forwards_the_run_window(
+        self,
+        user_id: str,
+        mock_outgoing: dict[str, object],
+    ) -> None:
+        with patch("celery.current_app", autospec=True):
+            sync_status_service.emit_sync_completed(
+                user_id,
+                "oura",
+                SyncSource.PULL,
+                run_id="run_w",
+                window_start=datetime(2026, 12, 1, tzinfo=timezone.utc),
+                window_end=datetime(2026, 12, 8, tzinfo=timezone.utc),
+            )
+
+        kwargs = mock_outgoing["completed"].call_args.kwargs
+        assert kwargs["window_start"] == "2026-12-01T00:00:00+00:00"
+        assert kwargs["window_end"] == "2026-12-08T00:00:00+00:00"
+
     @pytest.mark.parametrize(("scope", "rolls_up"), [(SyncScope.HISTORICAL, True), (SyncScope.LIVE, False)])
     def test_a_finished_history_sync_rolls_up_right_away(
         self,
