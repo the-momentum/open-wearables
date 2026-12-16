@@ -1,9 +1,9 @@
 <script lang="ts">
 	import SearchX from '@lucide/svelte/icons/search-x';
 	import Users from '@lucide/svelte/icons/users';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import type { UsersQuery } from '$lib/users/query';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import type { UsersQuery } from '#lib/users/query.ts';
 
 	let { query }: { query: UsersQuery } = $props();
 

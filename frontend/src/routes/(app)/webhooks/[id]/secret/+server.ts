@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { requireToken } from '$lib/server/guard';
-import { getSigningSecret } from '$lib/server/webhooks';
+import { requireToken } from '#lib/server/guard.ts';
+import { getSigningSecret } from '#lib/server/webhooks.ts';
 import type { RequestHandler } from './$types';
 
 /**

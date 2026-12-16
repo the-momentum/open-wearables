@@ -1,8 +1,8 @@
 <script lang="ts">
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import { paginationItems, type PageItem, type PageSize } from '$lib/lists/pagination';
-	import { cn } from '$lib/utils/cn';
+	import { paginationItems, type PageItem, type PageSize } from '#lib/lists/pagination.ts';
+	import { cn } from '#lib/utils/cn.ts';
 	import { ICON } from './icon';
 	import PageSizeSelect from './PageSizeSelect.svelte';
 	import { STEP, STEP_SPENT } from './typography';

@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { ApiError } from '$lib/server/api';
-import { authorizeProvider } from '$lib/server/oauth';
-import { fetchCloudProviders } from '$lib/server/providers';
-import { PAIR_TOKEN_COOKIE, pairingSuccessUrl, safeReturnUrl } from '$lib/pairing/links';
+import { ApiError } from '#lib/server/api.ts';
+import { authorizeProvider } from '#lib/server/oauth.ts';
+import { fetchCloudProviders } from '#lib/server/providers.ts';
+import { PAIR_TOKEN_COOKIE, pairingSuccessUrl, safeReturnUrl } from '#lib/pairing/links.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const invalidLink = 'This link has expired or is invalid. Ask whoever sent it for a new one.';

@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import CopyField from '$lib/components/ui/CopyField.svelte';
-	import DialogActions from '$lib/components/ui/DialogActions.svelte';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
-	import TextField from '$lib/components/ui/TextField.svelte';
-	import { inviteLink } from '$lib/settings/invitations';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import CopyField from '#lib/components/ui/CopyField.svelte';
+	import DialogActions from '#lib/components/ui/DialogActions.svelte';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import TextField from '#lib/components/ui/TextField.svelte';
+	import { inviteLink } from '#lib/settings/invitations.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
 
 	let {
 		open = $bindable(false),

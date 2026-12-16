@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import DateField from '$lib/components/ui/DateField.svelte';
-	import DateRangeField from '$lib/components/ui/DateRangeField.svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
+	import DateField from '#lib/components/ui/DateField.svelte';
+	import DateRangeField from '#lib/components/ui/DateRangeField.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
 	import {
 		ALL_TIME,
 		RANGE_PRESETS,
@@ -12,7 +12,7 @@
 		periodChanges,
 		todayIso,
 		type Period
-	} from '$lib/filters/period';
+	} from '#lib/filters/period.ts';
 
 	let {
 		period,

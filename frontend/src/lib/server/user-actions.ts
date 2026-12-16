@@ -37,6 +37,6 @@ export const userActions: Actions = {
 		} catch (error) {
 			return fail(400, { action: 'delete', id: params.id, message: describe(error) });
 		}
-		redirect(303, resolve('/users'));
+		redirect(303, resolve('users'));
 	}
 };

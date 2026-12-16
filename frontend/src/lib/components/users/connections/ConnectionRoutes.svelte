@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Connection } from '$lib/connections/types';
+	import type { Connection } from '#lib/connections/types.ts';
 	import HistoryRoute from './HistoryRoute.svelte';
 	import LiveRoute from './LiveRoute.svelte';
 

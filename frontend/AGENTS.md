@@ -55,7 +55,7 @@ browser --cookie ow_session (HttpOnly)--> SvelteKit server --Bearer--> FastAPI
 **The portal is stateless.** The session (tokens and developer profile) lives in
 one `HttpOnly` cookie (`server/session.ts`), so no script on the page can read it.
 Nothing needs Redis or a database, and **no new environment variable may be
-required** to run it. Anything in `$lib/server` cannot be imported by client code,
+required** to run it. Anything in `#lib/server` cannot be imported by client code,
 and the build enforces that: never re-export around it.
 
 - The backend **rotates refresh tokens and revokes the old one on first use**.
@@ -71,7 +71,7 @@ and the build enforces that: never re-export around it.
 
 | Need                    | Mechanism                                                                                                                               |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Page data               | server `load` calling `$lib/server/<domain>.ts` (`apiGet`/`apiPost`)                                                                    |
+| Page data               | server `load` calling `#lib/server/<domain>.ts` (`apiGet`/`apiPost`)                                                                    |
 | Filters, paging, period | **URL state**, parsed defensively, defaults omitted from the URL                                                                        |
 | Mutations               | form actions + `use:enhance`; `attempt()`/`describe()` in `server/form.ts`; `createSubmitFlag`/`messageFrom` in `utils/forms.svelte.ts` |
 | Slow secondary figures  | own `+server.ts` (`totals/`, `samples/`, `trends/`) fetched with `resource()`, so the page does not wait                                |

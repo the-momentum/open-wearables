@@ -1,9 +1,9 @@
 <script lang="ts">
-	import ProviderLogo from '$lib/components/providers/ProviderLogo.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import type { ProviderBrand } from '$lib/providers/labels';
-	import type { SourceGroup } from '$lib/sources/types';
+	import ProviderLogo from '#lib/components/providers/ProviderLogo.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import type { ProviderBrand } from '#lib/providers/labels.ts';
+	import type { SourceGroup } from '#lib/sources/types.ts';
 	import SourceRow from './SourceRow.svelte';
 
 	let { group, brand }: { group: SourceGroup; brand: ProviderBrand } = $props();

@@ -1,11 +1,11 @@
 <script lang="ts">
-	import LegendItem from '$lib/components/charts/LegendItem.svelte';
-	import Sparkline from '$lib/components/charts/Sparkline.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { categorySpec } from '$lib/scores/categories';
-	import type { CategoryTrend } from '$lib/scores/trends';
-	import { showDecimal } from '$lib/utils/format';
+	import LegendItem from '#lib/components/charts/LegendItem.svelte';
+	import Sparkline from '#lib/components/charts/Sparkline.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { categorySpec } from '#lib/scores/categories.ts';
+	import type { CategoryTrend } from '#lib/scores/trends.ts';
+	import { showDecimal } from '#lib/utils/format.ts';
 
 	let {
 		trend,

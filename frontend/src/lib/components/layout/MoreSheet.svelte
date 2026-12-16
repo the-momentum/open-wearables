@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { SECONDARY_NAV_ITEMS, isNavItemActive } from '$lib/config/nav';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
+	import { SECONDARY_NAV_ITEMS, isNavItemActive } from '#lib/config/nav.ts';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import AccountFooter from './AccountFooter.svelte';
 	import NavLink from './NavLink.svelte';
 

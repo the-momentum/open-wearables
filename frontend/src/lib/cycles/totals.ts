@@ -1,4 +1,4 @@
-import { isPartial, meanOf } from '$lib/events/totals';
+import { isPartial, meanOf } from '#lib/events/totals.ts';
 import { cycleDays } from './phases';
 import type { Cycle } from './types';
 

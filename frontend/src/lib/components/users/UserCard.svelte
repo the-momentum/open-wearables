@@ -1,7 +1,7 @@
 <script lang="ts">
-	import CopyableId from '$lib/components/ui/CopyableId.svelte';
-	import type { User } from '$lib/users/types';
-	import { formatDate } from '$lib/utils/datetime';
+	import CopyableId from '#lib/components/ui/CopyableId.svelte';
+	import type { User } from '#lib/users/types.ts';
+	import { formatDate } from '#lib/utils/datetime.ts';
 	import ConnectionBadges from './ConnectionBadges.svelte';
 	import SyncCell from './SyncCell.svelte';
 	import UserActions from './UserActions.svelte';

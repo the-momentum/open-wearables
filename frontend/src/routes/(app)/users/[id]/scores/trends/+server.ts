@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
-import { requireToken } from '$lib/server/guard';
-import { fetchScoreHistory } from '$lib/server/scores';
-import { parsePeriod } from '$lib/filters/period';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchScoreHistory } from '#lib/server/scores.ts';
+import { parsePeriod } from '#lib/filters/period.ts';
 import type { RequestHandler } from './$types';
 
 /**

@@ -1,18 +1,18 @@
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
 	import Webhook from '@lucide/svelte/icons/webhook';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import PageHeader from '$lib/components/layout/PageHeader.svelte';
-	import SubscriptionCard from '$lib/components/webhooks/SubscriptionCard.svelte';
-	import SubscriptionDialog from '$lib/components/webhooks/SubscriptionDialog.svelte';
-	import type { Subscription } from '$lib/webhooks/types';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import PageHeader from '#lib/components/layout/PageHeader.svelte';
+	import SubscriptionCard from '#lib/components/webhooks/SubscriptionCard.svelte';
+	import SubscriptionDialog from '#lib/components/webhooks/SubscriptionDialog.svelte';
+	import type { Subscription } from '#lib/webhooks/types.ts';
 	import type { ActionData, PageData } from './$types';
-	import { messageFrom } from '$lib/utils/forms.svelte';
+	import { messageFrom } from '#lib/utils/forms.svelte.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 

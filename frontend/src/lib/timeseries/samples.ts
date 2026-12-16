@@ -1,9 +1,9 @@
-import type { Line } from '$lib/charts/geometry';
-import { SERIES_TONES } from '$lib/charts/palette';
-import { collect } from '$lib/utils/collect';
-import { humanise } from '$lib/utils/text';
+import type { Line } from '#lib/charts/geometry.ts';
+import { SERIES_TONES } from '#lib/charts/palette.ts';
+import { collect } from '#lib/utils/collect.ts';
+import { humanise } from '#lib/utils/text.ts';
 import { dailyPoints } from './daily';
-import { isoDay } from '$lib/utils/datetime';
+import { isoDay } from '#lib/utils/datetime.ts';
 
 /** Mirrors backend `TimeSeriesSample`. */
 export type Sample = {

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import FilterGroup from '$lib/components/filters/FilterGroup.svelte';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import { STATUS_OPTIONS } from '$lib/webhooks/status';
-	import type { EventType } from '$lib/webhooks/types';
+	import FilterGroup from '#lib/components/filters/FilterGroup.svelte';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import { STATUS_OPTIONS } from '#lib/webhooks/status.ts';
+	import type { EventType } from '#lib/webhooks/types.ts';
 
 	let {
 		status,

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import LineChart from '$lib/components/charts/LineChart.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { categoryLabel } from '$lib/scores/categories';
-	import type { CategoryTrend } from '$lib/scores/trends';
-	import { formatDays, formatLocalDay, showDecimal } from '$lib/utils/format';
+	import LineChart from '#lib/components/charts/LineChart.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { categoryLabel } from '#lib/scores/categories.ts';
+	import type { CategoryTrend } from '#lib/scores/trends.ts';
+	import { formatDays, formatLocalDay, showDecimal } from '#lib/utils/format.ts';
 
 	let {
 		trend,

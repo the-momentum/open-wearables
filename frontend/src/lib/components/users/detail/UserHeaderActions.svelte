@@ -5,13 +5,13 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Upload from '@lucide/svelte/icons/upload';
 	import { enhance } from '$app/forms';
-	import ActionMenu from '$lib/components/ui/ActionMenu.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { menuItemClass } from '$lib/components/ui/menu';
-	import { fetchPairingLink } from '$lib/pairing/links';
-	import type { User } from '$lib/users/types';
-	import { createCopier } from '$lib/utils/clipboard.svelte';
+	import ActionMenu from '#lib/components/ui/ActionMenu.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { menuItemClass } from '#lib/components/ui/menu.ts';
+	import { fetchPairingLink } from '#lib/pairing/links.ts';
+	import type { User } from '#lib/users/types.ts';
+	import { createCopier } from '#lib/utils/clipboard.svelte.ts';
 
 	let { user, ondelete }: { user: User; ondelete: () => void } = $props();
 

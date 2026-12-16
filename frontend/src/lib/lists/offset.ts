@@ -1,5 +1,5 @@
 import type { PageSize } from './pagination';
-import { withParams } from '$lib/utils/url';
+import { withParams } from '#lib/utils/url.ts';
 
 /**
  * Numbered paging kept in the URL. Any filter change returns to page one:

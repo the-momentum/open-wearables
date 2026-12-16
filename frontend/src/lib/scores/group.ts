@@ -1,5 +1,5 @@
-import { collect } from '$lib/utils/collect';
-import { localDayKey } from '$lib/utils/format';
+import { collect } from '#lib/utils/collect.ts';
+import { localDayKey } from '#lib/utils/format.ts';
 import { byCategory, providerOf, scoreOf } from './categories';
 import type { HealthScore } from './types';
 

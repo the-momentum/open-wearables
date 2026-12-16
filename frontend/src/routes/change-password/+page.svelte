@@ -2,14 +2,14 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-	import { ICON } from '$lib/components/ui/icon';
-	import PublicPage from '$lib/components/layout/PublicPage.svelte';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import PasswordField from '$lib/components/ui/PasswordField.svelte';
-	import { INLINE_LINK } from '$lib/components/ui/typography';
-	import { MIN_PASSWORD_LENGTH } from '$lib/settings/password';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import PublicPage from '#lib/components/layout/PublicPage.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import PasswordField from '#lib/components/ui/PasswordField.svelte';
+	import { INLINE_LINK } from '#lib/components/ui/typography.ts';
+	import { MIN_PASSWORD_LENGTH } from '#lib/settings/password.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -57,7 +57,8 @@
 				<button type="submit" class={INLINE_LINK}>Not now</button>
 			</form>
 		{/if}
-		<form method="POST" action={resolve('/logout')} use:enhance>
+
+		<form method="POST" action={resolve('logout')} use:enhance>
 			<button type="submit" class="text-muted-foreground hover:underline">Sign out</button>
 		</form>
 	</div>

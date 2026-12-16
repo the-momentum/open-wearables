@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import FilterGroup from '$lib/components/filters/FilterGroup.svelte';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import SearchField from '$lib/components/ui/SearchField.svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import TabStrip from '$lib/components/ui/TabStrip.svelte';
-	import { LAYERS, type Filters } from '$lib/coverage/rows';
+	import FilterGroup from '#lib/components/filters/FilterGroup.svelte';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import SearchField from '#lib/components/ui/SearchField.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
+	import TabStrip from '#lib/components/ui/TabStrip.svelte';
+	import { LAYERS, type Filters } from '#lib/coverage/rows.ts';
 
 	let {
 		filters,

@@ -4,15 +4,15 @@
 	import Layers from '@lucide/svelte/icons/layers';
 	import Table from '@lucide/svelte/icons/table';
 	import Activity from '@lucide/svelte/icons/activity';
-	import ShareBar from '$lib/components/charts/ShareBar.svelte';
-	import BetaTag from '$lib/components/ui/BetaTag.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import { ICON, ICON_TILE } from '$lib/components/ui/icon';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { aggregateBytes, liveBytes } from '$lib/lifecycle/projection';
-	import type { StorageEstimate } from '$lib/lifecycle/types';
-	import { cn } from '$lib/utils/cn';
-	import { formatBytes, formatCompact } from '$lib/utils/format';
+	import ShareBar from '#lib/components/charts/ShareBar.svelte';
+	import BetaTag from '#lib/components/ui/BetaTag.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import { ICON, ICON_TILE } from '#lib/components/ui/icon.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { aggregateBytes, liveBytes } from '#lib/lifecycle/projection.ts';
+	import type { StorageEstimate } from '#lib/lifecycle/types.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { formatBytes, formatCompact } from '#lib/utils/format.ts';
 
 	let { storage }: { storage: StorageEstimate } = $props();
 

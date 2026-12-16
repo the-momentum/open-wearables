@@ -1,6 +1,6 @@
 import { apiGet } from './api';
 import { optional } from './optional';
-import type { Features } from '$lib/config/features';
+import type { Features } from '#lib/config/features.ts';
 
 /** Mirrors `ConfigResponse`. A backend older than a flag leaves it out. */
 export type AppConfig = {

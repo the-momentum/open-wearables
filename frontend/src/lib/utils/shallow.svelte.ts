@@ -1,4 +1,4 @@
-import { pushState } from '$app/navigation';
+import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { withParams } from './url';
 
@@ -15,9 +15,9 @@ export function shallowParam(key: string, stateKey: keyof App.PageState) {
 		},
 		set(value: string) {
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- built from page.url
-			pushState(withParams(page.url, { [key]: value || null }), {
-				...page.state,
-				[stateKey]: value
+			goto(withParams(page.url, { [key]: value || null }), {
+				shallow: true,
+				state: { ...page.state, [stateKey]: value }
 			});
 		}
 	};

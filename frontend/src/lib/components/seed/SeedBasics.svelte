@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { ProviderBrand } from '$lib/providers/labels';
+	import type { ProviderBrand } from '#lib/providers/labels.ts';
 	import UsersIcon from '@lucide/svelte/icons/users';
-	import Card from '$lib/components/ui/Card.svelte';
-	import NumberField from '$lib/components/ui/NumberField.svelte';
-	import { LIMITS, type Draft } from '$lib/seed/draft';
+	import Card from '#lib/components/ui/Card.svelte';
+	import NumberField from '#lib/components/ui/NumberField.svelte';
+	import { LIMITS, type Draft } from '#lib/seed/draft.ts';
 	import ProviderPicker from './ProviderPicker.svelte';
 	import WindowPicker from './WindowPicker.svelte';
 

@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { publicApiUrl } from '$lib/config/public-api';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import CopyField from '$lib/components/ui/CopyField.svelte';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
-	import type { InvitationCode } from '$lib/server/invitations';
-	import { formatDateTime } from '$lib/utils/datetime';
+	import { publicApiUrl } from '#lib/config/public-api.ts';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import CopyField from '#lib/components/ui/CopyField.svelte';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import type { InvitationCode } from '#lib/server/invitations.ts';
+	import { formatDateTime } from '#lib/utils/datetime.ts';
 
 	let {
 		open = $bindable(false),

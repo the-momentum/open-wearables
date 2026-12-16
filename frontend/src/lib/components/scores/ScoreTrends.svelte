@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { windowOf } from '$lib/charts/geometry';
-	import Skeleton from '$lib/components/ui/Skeleton.svelte';
-	import { MICRO, NOTE } from '$lib/components/ui/typography';
-	import { knownCategory } from '$lib/scores/categories';
-	import type { CategoryTrend } from '$lib/scores/trends';
-	import { cn } from '$lib/utils/cn';
-	import { formatLocalDay } from '$lib/utils/format';
+	import { windowOf } from '#lib/charts/geometry.ts';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
+	import { MICRO, NOTE } from '#lib/components/ui/typography.ts';
+	import { knownCategory } from '#lib/scores/categories.ts';
+	import type { CategoryTrend } from '#lib/scores/trends.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { formatLocalDay } from '#lib/utils/format.ts';
 	import CategoryChart from './CategoryChart.svelte';
 	import ScoreTrend from './ScoreTrend.svelte';
 

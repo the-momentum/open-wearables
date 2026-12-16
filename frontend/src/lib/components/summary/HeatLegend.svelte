@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { CELL_SHAPE, HEAT_STEPS } from '$lib/summary/shades';
-	import { MICRO } from '$lib/components/ui/typography';
+	import { CELL_SHAPE, HEAT_STEPS } from '#lib/summary/shades.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
 
 	let { peak }: { peak: number } = $props();
 </script>

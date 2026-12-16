@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
-	import ChartRow from '$lib/components/ui/ChartRow.svelte';
+	import ChartRow from '#lib/components/ui/ChartRow.svelte';
 	import BarTrack from './BarTrack.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { HEAT_STEPS } from '$lib/summary/shades';
-	import { formatDuration } from '$lib/utils/format';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { HEAT_STEPS } from '#lib/summary/shades.ts';
+	import { formatDuration } from '#lib/utils/format.ts';
 
 	let {
 		title,

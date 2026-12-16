@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import ConnectionHeader from './ConnectionHeader.svelte';
 import ConnectionRoutes from './ConnectionRoutes.svelte';
-import type { Connection } from '$lib/connections/types';
+import type { Connection } from '#lib/connections/types.ts';
 
 const connection = (overrides: Partial<Connection> = {}): Connection =>
 	({

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import FilterGroup from '$lib/components/filters/FilterGroup.svelte';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import { categoryLabel } from '$lib/scores/categories';
+	import FilterGroup from '#lib/components/filters/FilterGroup.svelte';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import { categoryLabel } from '#lib/scores/categories.ts';
 
 	let {
 		category,

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { NAV_ITEMS, isNavItemActive } from '$lib/config/nav';
+	import { NAV_ITEMS, isNavItemActive } from '#lib/config/nav.ts';
 	import AccountFooter from './AccountFooter.svelte';
 	import NavLink from './NavLink.svelte';
 	import Wordmark from './Wordmark.svelte';

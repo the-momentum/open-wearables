@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
-import { requireToken } from '$lib/server/guard';
-import { fetchSamples, NO_SAMPLES, samplesFor } from '$lib/server/timeseries';
-import { ACTIVITY_TYPES } from '$lib/timeseries/samples';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchSamples, NO_SAMPLES, samplesFor } from '#lib/server/timeseries.ts';
+import { ACTIVITY_TYPES } from '#lib/timeseries/samples.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, url, locals }) => {

@@ -1,16 +1,16 @@
 <script lang="ts">
 	import Activity from '@lucide/svelte/icons/activity';
 	import { page } from '$app/state';
-	import ActivityCard from '$lib/components/activity/ActivityCard.svelte';
-	import ActivitySummary from '$lib/components/activity/ActivitySummary.svelte';
-	import FilterBar from '$lib/components/filters/FilterBar.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import CursorBar from '$lib/components/events/CursorBar.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { RESULTS } from '$lib/components/ui/table';
-	import { cursorHrefs, filterSearch } from '$lib/lists/cursor';
-	import { providerLabel } from '$lib/providers/labels';
+	import ActivityCard from '#lib/components/activity/ActivityCard.svelte';
+	import ActivitySummary from '#lib/components/activity/ActivitySummary.svelte';
+	import FilterBar from '#lib/components/filters/FilterBar.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import CursorBar from '#lib/components/events/CursorBar.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { RESULTS } from '#lib/components/ui/table.ts';
+	import { cursorHrefs, filterSearch } from '#lib/lists/cursor.ts';
+	import { providerLabel } from '#lib/providers/labels.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

@@ -1,5 +1,5 @@
-import { collect } from '$lib/utils/collect';
-import { humanise } from '$lib/utils/text';
+import { collect } from '#lib/utils/collect.ts';
+import { humanise } from '#lib/utils/text.ts';
 import type { EventType } from './types';
 
 export type EventGroup = {

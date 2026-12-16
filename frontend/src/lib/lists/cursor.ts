@@ -1,4 +1,4 @@
-import { withParams } from '$lib/utils/url';
+import { withParams } from '#lib/utils/url.ts';
 
 /**
  * Keyset paging for a list whose endpoint hands out cursors. `at` rides in the

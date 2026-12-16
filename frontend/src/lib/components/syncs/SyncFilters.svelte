@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import FilterGroup from '$lib/components/filters/FilterGroup.svelte';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import SearchField from '$lib/components/ui/SearchField.svelte';
-	import type { Provider } from '$lib/server/providers';
-	import { SYNC_STATUSES, type RunFilters } from '$lib/syncs/runs';
-	import { SYNC_SOURCES, sourceLabel } from '$lib/syncs/source';
-	import { humanise } from '$lib/utils/text';
+	import FilterGroup from '#lib/components/filters/FilterGroup.svelte';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import SearchField from '#lib/components/ui/SearchField.svelte';
+	import type { Provider } from '#lib/server/providers.ts';
+	import { SYNC_STATUSES, type RunFilters } from '#lib/syncs/runs.ts';
+	import { SYNC_SOURCES, sourceLabel } from '#lib/syncs/source.ts';
+	import { humanise } from '#lib/utils/text.ts';
 
 	let {
 		filters,

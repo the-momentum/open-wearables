@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import type { Period } from '$lib/filters/period';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
+	import type { Period } from '#lib/filters/period.ts';
 	import FilterGroup from './FilterGroup.svelte';
 	import PeriodFilter from './PeriodFilter.svelte';
 

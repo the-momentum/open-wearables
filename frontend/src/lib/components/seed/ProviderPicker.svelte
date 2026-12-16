@@ -1,13 +1,13 @@
 <script lang="ts">
-	import type { ProviderBrand } from '$lib/providers/labels';
-	import ProviderLogo from '$lib/components/providers/ProviderLogo.svelte';
-	import NumberField from '$lib/components/ui/NumberField.svelte';
-	import { chipClass } from '$lib/components/ui/chip';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { MAX_CONNECTIONS } from '$lib/seed/catalogue';
-	import { LIMITS } from '$lib/seed/draft';
-	import { cn } from '$lib/utils/cn';
-	import { toggled } from '$lib/utils/collect';
+	import type { ProviderBrand } from '#lib/providers/labels.ts';
+	import ProviderLogo from '#lib/components/providers/ProviderLogo.svelte';
+	import NumberField from '#lib/components/ui/NumberField.svelte';
+	import { chipClass } from '#lib/components/ui/chip.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { MAX_CONNECTIONS } from '#lib/seed/catalogue.ts';
+	import { LIMITS } from '#lib/seed/draft.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { toggled } from '#lib/utils/collect.ts';
 
 	let {
 		providers,

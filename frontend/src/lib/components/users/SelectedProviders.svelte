@@ -1,14 +1,14 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
-	import FilterChip from '$lib/components/ui/FilterChip.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import type { Provider } from '$lib/server/providers';
+	import FilterChip from '#lib/components/ui/FilterChip.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import type { Provider } from '#lib/server/providers.ts';
 	import {
 		toggleProvider,
 		usersQueryHref,
 		withUsersQuery,
 		type UsersQuery
-	} from '$lib/users/query';
+	} from '#lib/users/query.ts';
 
 	let { query, providers }: { query: UsersQuery; providers: Provider[] } = $props();
 

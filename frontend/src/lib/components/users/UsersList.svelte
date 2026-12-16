@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { LIST_FRAME, LIST_ROW } from '$lib/components/ui/table';
-	import type { UsersQuery } from '$lib/users/query';
-	import type { User } from '$lib/users/types';
+	import { LIST_FRAME, LIST_ROW } from '#lib/components/ui/table.ts';
+	import type { UsersQuery } from '#lib/users/query.ts';
+	import type { User } from '#lib/users/types.ts';
 	import UserCard from './UserCard.svelte';
 	import UsersTable from './UsersTable.svelte';
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '$lib/utils/cn';
+	import { cn } from '#lib/utils/cn.ts';
 	import CopyButton from './CopyButton.svelte';
 
 	let { label, value, mono = false }: { label: string; value: string; mono?: boolean } = $props();

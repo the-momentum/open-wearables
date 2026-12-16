@@ -1,8 +1,8 @@
 import { json } from '@sveltejs/kit';
-import { sumCycles } from '$lib/cycles/totals';
-import { fetchCycles } from '$lib/server/cycles';
-import { SUMMARY_CAP } from '$lib/server/events';
-import { requireToken } from '$lib/server/guard';
+import { sumCycles } from '#lib/cycles/totals.ts';
+import { fetchCycles } from '#lib/server/cycles.ts';
+import { SUMMARY_CAP } from '#lib/server/events.ts';
+import { requireToken } from '#lib/server/guard.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, locals }) => {

@@ -1,8 +1,8 @@
 import { json } from '@sveltejs/kit';
-import { fetchActivityTotals } from '$lib/server/activity';
-import { requireToken } from '$lib/server/guard';
-import { parsePeriod } from '$lib/filters/period';
-import { toActivityTotals } from '$lib/activity/totals';
+import { fetchActivityTotals } from '#lib/server/activity.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { parsePeriod } from '#lib/filters/period.ts';
+import { toActivityTotals } from '#lib/activity/totals.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, url, locals }) => {
