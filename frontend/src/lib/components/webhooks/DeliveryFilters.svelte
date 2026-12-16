@@ -34,7 +34,7 @@
 			options={statuses}
 			onselect={(next) =>
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-				goto(hrefFor({ status: next || null }), { noScroll: true })}
+				goto(hrefFor({ status: next || null }), { reset: false })}
 		/>
 	</FilterGroup>
 
@@ -46,7 +46,7 @@
 			options={events}
 			onselect={(next) =>
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-				goto(hrefFor({ type: next || null }), { noScroll: true })}
+				goto(hrefFor({ type: next || null }), { reset: false })}
 		/>
 	</FilterGroup>
 </div>

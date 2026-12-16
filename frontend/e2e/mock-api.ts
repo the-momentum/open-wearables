@@ -286,6 +286,10 @@ const server = Bun.serve({
 			});
 		}
 
+		if (pathname === '/__provider') {
+			return Response.redirect(new URL(request.url).searchParams.get('to') ?? '/', 302);
+		}
+
 		const authorizeMatch = pathname.match(/^\/api\/v1\/oauth\/([^/]+)\/authorize$/);
 		if (authorizeMatch) {
 			const provider = authorizeMatch[1];
@@ -302,8 +306,9 @@ const server = Bun.serve({
 			if (provider === 'suunto') {
 				return problem(400, 'Provider credentials are not configured.', 'BAD_REQUEST');
 			}
-			// A real provider sends the browser to redirect_uri once the person
-			// consents, and the callback adds the result, so handing it straight back walks the same path.
+			// A real provider sends the browser to redirect_uri once the person consents, and the
+			// callback adds the result. `/__provider` stands in for its sign-in page: on another
+			// origin than the portal, because that is what the portal has to be allowed to redirect to.
 			const redirectUri = new URL(
 				new URL(request.url).searchParams.get('redirect_uri') ?? '/',
 				'http://placeholder'
@@ -313,7 +318,7 @@ const server = Bun.serve({
 			const target =
 				redirectUri.origin === 'http://placeholder'
 					? `${redirectUri.pathname}${redirectUri.search}`
-					: redirectUri.toString();
+					: `http://localhost:${PORT}/__provider?${new URLSearchParams({ to: redirectUri.toString() })}`;
 			return json({ authorization_url: target, state: 'state-1' });
 		}
 

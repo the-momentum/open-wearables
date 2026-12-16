@@ -45,9 +45,9 @@
 	const box = 'h-9 w-full justify-center rounded-lg bg-surface px-2.5 text-xs sm:w-auto';
 
 	function pick(changes: Record<string, string | null>) {
-		// noScroll: changing a date must not throw the reader back to the header.
+		// reset: changing a date must not throw the reader back to the header.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-		goto(hrefFor(changes), { noScroll: true });
+		goto(hrefFor(changes), { reset: false });
 	}
 </script>
 

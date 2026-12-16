@@ -1,4 +1,3 @@
-import { json } from '@sveltejs/kit';
 import { parsePeriod } from '#lib/filters/period.ts';
 import { sumMeals } from '#lib/meals/totals.ts';
 import { fetchConnections } from '#lib/server/connections.ts';
@@ -21,5 +20,5 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		limit: SUMMARY_CAP
 	});
 
-	return json(sumMeals(page.data, page.pagination.total_count, page.pagination.has_more));
+	return Response.json(sumMeals(page.data, page.pagination.total_count, page.pagination.has_more));
 };

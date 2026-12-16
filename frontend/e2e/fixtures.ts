@@ -46,7 +46,7 @@ export const setLiveSyncMode = (provider: string, mode: string) => {
 };
 
 /** 47 users: enough for three pages at 20, with a memorable one to search for. */
-/** Mirrors UserRead; declared here so e2e files need no $lib alias. */
+/** Mirrors UserRead; declared here so e2e files need no #lib alias. */
 export type MockUser = {
 	id: string;
 	created_at: string;

@@ -1,4 +1,3 @@
-import { json } from '@sveltejs/kit';
 import { fetchWorkoutTotals } from '#lib/server/workouts.ts';
 import { requireToken } from '#lib/server/guard.ts';
 import { parsePeriod } from '#lib/filters/period.ts';
@@ -13,5 +12,5 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		type: url.searchParams.get('type') ?? '',
 		topSourceOnly: url.searchParams.get('top') === '1'
 	});
-	return json(toWorkoutTotals(totals));
+	return Response.json(toWorkoutTotals(totals));
 };

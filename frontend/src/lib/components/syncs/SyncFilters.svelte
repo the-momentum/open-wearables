@@ -46,7 +46,7 @@
 
 	const pick = (key: string) => (value: string) =>
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-		goto(hrefFor({ [key]: value || null }), { noScroll: true });
+		goto(hrefFor({ [key]: value || null }), { reset: false });
 </script>
 
 <!-- Stacked full width on a phone, where three selects in a row are too small to tap. -->

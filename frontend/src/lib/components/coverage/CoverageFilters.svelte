@@ -53,7 +53,7 @@
 			options={providerOptions}
 			onselect={(provider) =>
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-				goto(hrefFor({ provider: provider || null, missing: null }), { noScroll: true })}
+				goto(hrefFor({ provider: provider || null, missing: null }), { reset: false })}
 		/>
 	</FilterGroup>
 
@@ -66,6 +66,6 @@
 </div>
 
 <!-- A filter, not a page: changing it keeps the reader where they are. -->
-<div data-sveltekit-noscroll>
+<div data-sveltekit-reset="false">
 	<TabStrip label="Layer" tabs={layers} active={hrefFor({ layer: filters.layer || null })} />
 </div>

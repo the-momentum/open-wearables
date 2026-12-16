@@ -46,6 +46,6 @@ export const actions: Actions = {
 		}
 
 		// Outside the try: redirect() throws, and would be caught above.
-		redirect(303, resolve(tokens.password_change ? '/change-password' : '/dashboard'));
+		redirect(303, resolve(tokens.password_change ? 'change-password' : 'dashboard'));
 	}
 };

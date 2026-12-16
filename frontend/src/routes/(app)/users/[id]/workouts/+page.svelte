@@ -59,7 +59,7 @@
 				options={typeOptions}
 				onselect={(type) =>
 					// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-					goto(hrefFor({ type: type || null }), { noScroll: true })}
+					goto(hrefFor({ type: type || null }), { reset: false })}
 			/>
 		</FilterGroup>
 	{/if}

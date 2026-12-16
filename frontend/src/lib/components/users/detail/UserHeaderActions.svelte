@@ -12,6 +12,7 @@
 	import { fetchPairingLink } from '#lib/pairing/links.ts';
 	import type { User } from '#lib/users/types.ts';
 	import { createCopier } from '#lib/utils/clipboard.svelte.ts';
+	import { stayOnPage } from '#lib/utils/forms.svelte.ts';
 
 	let { user, ondelete }: { user: User; ondelete: () => void } = $props();
 
@@ -42,7 +43,7 @@
 		{/if}
 	</Button>
 
-	<form method="POST" action="?/invite" use:enhance class="hidden sm:block">
+	<form method="POST" action="?/invite" use:enhance={stayOnPage} class="hidden sm:block">
 		<Button
 			type="submit"
 			variant="outline"
@@ -65,7 +66,7 @@
 			Copy pairing link
 		</button>
 
-		<form method="POST" action="?/invite" use:enhance class="sm:hidden">
+		<form method="POST" action="?/invite" use:enhance={stayOnPage} class="sm:hidden">
 			<button type="submit" class={menuItemClass()}>
 				<Smartphone size={ICON.sm} aria-hidden="true" />
 				Connect mobile app

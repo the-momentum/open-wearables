@@ -3,7 +3,7 @@ import { page } from '$app/state';
 import { withParams } from './url';
 
 /**
- * URL-visible state that must not re-run a load. `pushState` leaves `page.url`
+ * URL-visible state that must not re-run a load. A shallow `goto` leaves `page.url`
  * on the loaded page, so the value lives in `page.state`, which back and
  * forward restore; the query string is read only on arrival.
  */

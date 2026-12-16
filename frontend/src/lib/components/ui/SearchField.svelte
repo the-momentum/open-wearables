@@ -34,7 +34,7 @@
 		// SvelteKit aborts a superseded navigation, so a slow response cannot
 		// overwrite a newer one.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-		goto(hrefFor(value.trim()), { replaceState: true, keepFocus: true, noScroll: true });
+		goto(hrefFor(value.trim()), { replace: true, reset: false });
 	}
 </script>
 

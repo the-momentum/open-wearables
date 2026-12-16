@@ -19,7 +19,7 @@
 	const Icon = $derived(item.icon);
 </script>
 
-<!-- Hrefs are pre-resolved in $lib/config/nav; the rule cannot see that. -->
+<!-- Hrefs are pre-resolved in #lib/config/nav; the rule cannot see that. -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 <a
 	href={item.href}

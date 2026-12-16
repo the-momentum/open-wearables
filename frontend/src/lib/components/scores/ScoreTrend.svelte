@@ -30,7 +30,7 @@
 <svelte:element
 	this={href ? 'a' : 'div'}
 	{href}
-	data-sveltekit-noscroll
+	data-sveltekit-reset="false"
 	class="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 transition-colors
 		{href ? 'hover:border-primary/40' : ''}"
 >

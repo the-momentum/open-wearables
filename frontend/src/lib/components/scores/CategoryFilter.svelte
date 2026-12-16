@@ -32,7 +32,7 @@
 			{options}
 			onselect={(next) =>
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-				goto(hrefFor({ category: next || null }), { noScroll: true })}
+				goto(hrefFor({ category: next || null }), { reset: false })}
 		/>
 	</FilterGroup>
 {/if}

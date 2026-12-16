@@ -48,6 +48,7 @@ export const actions: Actions = {
 			sameSite: 'lax',
 			maxAge: 60 * 60
 		});
-		redirect(303, authorizationUrl);
+		// The provider's own sign-in page, so it is always another origin.
+		redirect(303, authorizationUrl, { external: true });
 	}
 };
