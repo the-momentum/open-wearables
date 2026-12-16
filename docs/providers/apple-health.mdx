@@ -120,6 +120,12 @@ The repair can't be undone: a series that overwrote an original gets the origina
 docker compose run --rm app uv run python scripts/data_migrations/repair_condensed_series.py --dry-run
 ```
 
+## XML Import Timezone Offsets
+
+Apple Health XML imports store each record's `zone_offset` from its `startDate` timestamp so daily summaries bucket by the user's local day, matching the mobile SDK path.
+
+Upgrading does not run a database backfill on records imported by earlier versions, because the original offset was not stored in Postgres. Only newly processed XML files receive `zone_offset` automatically. To fix daily bucketing for historical XML imports, re-import the original `export.xml`: existing series samples are updated in place with the parsed `zone_offset`, and stale Open Wearables daily aggregates from the previous UTC day are cleared and rebuilt (unless already frozen by retention settings).
+
 ## Apple Health as a Data Bridge
 
 Even if a provider is **not yet directly supported** by Open Wearables, its data can still be collected by syncing it into Apple Health first.

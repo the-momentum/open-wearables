@@ -37,7 +37,7 @@ from sqlalchemy.orm import Query
 from sqlalchemy.schema import CreateTable
 
 from app.database import DbSession
-from app.integrations.rollup_queue import mark_dirty_days
+from app.integrations.rollup_queue import mark_dirty_days, source_deleted_before
 from app.mappings import SERIES_VALUE_SCALE
 from app.models import (
     DataPointSeriesArchive,
@@ -51,9 +51,10 @@ from app.models import (
 )
 from app.models.series_type_definition import SeriesTypeDefinition
 from app.repositories.aggregate_repository import AggregateRepository
+from app.repositories.archival_repository import ArchivalSettingRepository
 from app.repositories.data_source_repository import DATA_SOURCE_FIELDS, DataSourceIdentity, DataSourceRepository
 from app.repositories.data_type_coverage_repository import data_type_coverage_repository
-from app.repositories.local_day import OFFSET_REACH
+from app.repositories.local_day import OFFSET_REACH, sample_day_sql
 from app.repositories.repositories import (
     CrudRepository,
     SourceRanking,
@@ -94,6 +95,42 @@ from app.utils.pagination import decode_bucket_cursor, decode_sample_cursor
 from app.utils.structured_logging import get_logger
 
 logger = get_logger(__name__)
+
+# Existing samples whose zone_offset changes enough to move them onto a different local day.
+_MOVED_OFFSET_DAYS_SQL = typing_cast(
+    LiteralString,
+    f"""
+        SELECT DISTINCT
+            old.data_source_id,
+            old.series_type_definition_id,
+            {sample_day_sql("old")} AS old_day
+        FROM series_sample_staging stg
+        JOIN series_sample old
+          ON old.data_source_id = stg.data_source_id
+         AND old.series_type_definition_id = stg.series_type_definition_id
+         AND old.recorded_at = stg.recorded_at
+        WHERE old.zone_offset IS DISTINCT FROM stg.zone_offset
+          AND {sample_day_sql("old")} <> {sample_day_sql("stg")}
+    """,
+)
+
+# Remove only open_wearables day aggregates whose (source, type, old_day) lost samples to an offset update,
+# leaving provider rows, unrelated series types, and frozen/archived days untouched.
+_DELETE_MOVED_DAY_AGGREGATES = text("""
+    DELETE FROM series_aggregate a
+    USING unnest(
+        CAST(:source_ids AS uuid[]),
+        CAST(:type_ids AS integer[]),
+        CAST(:days AS date[])
+    ) AS moved(source_id, type_id, day)
+    WHERE a.data_source_id = moved.source_id
+      AND a.series_type_definition_id = moved.type_id
+      AND a.computed_by = :computed_by
+      AND a.period_kind = :period_kind
+      AND a.period_start >= (moved.day::timestamp AT TIME ZONE 'UTC') - interval '14 hours'
+      AND a.period_start < ((moved.day + 1)::timestamp AT TIME ZONE 'UTC') + interval '14 hours'
+      AND ((a.period_start AT TIME ZONE 'UTC') + a.zone_offset::interval)::date = moved.day
+""")
 
 
 class TypeCounts(NamedTuple):
@@ -422,16 +459,15 @@ class DataPointSeriesRepository(
         sample_rows, _ = self._staging_rows(
             [c for c in creators if c.period is None and c.session is None], identity_to_source_id
         )
-        counts = (
+        counts, moved_old_days = (
             self._insert_data_points(db_session, sample_rows, _spans_by_source_and_type(sample_rows))
             if sample_rows
-            else WriteCounts(0, 0)
+            else (WriteCounts(0, 0), set())
         )
         self._mirror_aggregates(db_session, creators, identity_to_source_id)
-        mark_dirty_days(
-            db_session,
-            {(row.data_source_id, local_date(row.recorded_at, row.zone_offset)) for row in sample_rows},
-        )
+        dirty_days = {(row.data_source_id, local_date(row.recorded_at, row.zone_offset)) for row in sample_rows}
+        dirty_days |= moved_old_days
+        mark_dirty_days(db_session, dirty_days)
 
         # 3. Widen what we hold per type, under the same provider the sources resolved to
         data_type_coverage_repository.record(
@@ -621,20 +657,65 @@ class DataPointSeriesRepository(
             deduped[(row.data_source_id, row.series_type_definition_id, row.recorded_at)] = row
         return list(deduped.values()), owners
 
+    def _invalidate_moved_day_aggregates(
+        self,
+        db_session: DbSession,
+        moved_old_keys: list[tuple[UUID, int, date]],
+    ) -> set[tuple[UUID, date]]:
+        """Drop stale open_wearables day rows for samples that moved to another local day, skipping frozen days."""
+        global_frozen = ArchivalSettingRepository().deleted_before(db_session)
+        floor_by_source: dict[UUID, date | None] = {}
+        for source_id in {src for src, _, _ in moved_old_keys}:
+            try:
+                source_frozen = source_deleted_before(source_id)
+            except Exception:
+                logger.warning(
+                    "Could not read per-source retention mark; falling back to global deleted_before",
+                    source_id=str(source_id),
+                    exc_info=True,
+                )
+                source_frozen = None
+            floor_by_source[source_id] = max(
+                (day for day in (global_frozen, source_frozen) if day is not None),
+                default=None,
+            )
+
+        unfrozen = [
+            (source_id, type_id, old_day)
+            for source_id, type_id, old_day in moved_old_keys
+            if (floor := floor_by_source[source_id]) is None or old_day >= floor
+        ]
+        if not unfrozen:
+            return set()
+
+        db_session.execute(
+            _DELETE_MOVED_DAY_AGGREGATES,
+            {
+                "source_ids": [source_id for source_id, _, _ in unfrozen],
+                "type_ids": [type_id for _, type_id, _ in unfrozen],
+                "days": [old_day for _, _, old_day in unfrozen],
+                "computed_by": ComputedBy.OPEN_WEARABLES,
+                "period_kind": PeriodKind.DAY,
+            },
+        )
+        return {(source_id, old_day) for source_id, _, old_day in unfrozen}
+
     def _insert_data_points(
         self,
         db_session: DbSession,
         rows: list["DataPointSeriesRepository._StagingRow"],
         spans: dict[tuple[UUID, int], "_StagedSpan"],
-    ) -> WriteCounts:
+    ) -> tuple[WriteCounts, set[tuple[UUID, date]]]:
         """Batch insert data points via COPY into a staging table + one merge statement.
 
-        Returns the split of rows actually written (inserted vs updated). The split is
-        derived from ``RETURNING (xmax = 0)`` on the merge statement.
+        Returns the split of rows actually written (inserted vs updated) along with any
+        unfrozen ``(data_source_id, old_day)`` pairs whose samples moved onto a different
+        local day due to a ``zone_offset`` change.
         """
 
         raw_conn: PGConnection | None = db_session.connection().connection.driver_connection
         assert raw_conn is not None, "no DBAPI connection on an active Session"
+        moved_old_keys: list[tuple[UUID, int, date]] = []
         with raw_conn.cursor() as cursor:
             # Create the temporary staging table for bulk-importing data points.
             model_columns = SeriesSample.__table__.c
@@ -654,6 +735,9 @@ class DataPointSeriesRepository(
             with cursor.copy(f"COPY series_sample_staging ({self._COPY_COLUMNS_SQL}) FROM STDIN") as copy:
                 for row in rows:
                     copy.write_row(row)
+
+            cursor.execute(_MOVED_OFFSET_DAYS_SQL)
+            moved_old_keys = [(UUID(str(src)), int(type_id), old_day) for src, type_id, old_day in cursor.fetchall()]
 
             cursor.execute(
                 f"""
@@ -680,6 +764,8 @@ class DataPointSeriesRepository(
             )
             inserted_by_type_id = dict(cursor.fetchall())
 
+        moved_old_days = self._invalidate_moved_day_aggregates(db_session, moved_old_keys) if moved_old_keys else set()
+
         # Staged per type across its sources; updated is staged minus inserted, matching the
         # run-level split: a conflict whose values were unchanged never reaches RETURNING,
         # and still counts as written.
@@ -696,7 +782,7 @@ class DataPointSeriesRepository(
             )
 
         inserted = sum(inserted_by_type_id.values())
-        return WriteCounts(inserted, len(rows) - inserted, by_type)
+        return WriteCounts(inserted, len(rows) - inserted, by_type), moved_old_days
 
     def try_commit(self, db_session: DbSession, creation: SeriesSample) -> SeriesSample:
         try:

@@ -1,5 +1,7 @@
 """Apple Health XML import preserves zone_offset so daily summaries bucket by local day."""
 
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -10,10 +12,18 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.integrations.celery.tasks.process_xml_upload_task import _import_xml_data
-from app.models import DataSource, EventRecord
-from app.schemas.enums import EventCategory, SeriesType
+from app.models import ArchivalSetting, DataSource, EventRecord, SeriesAggregate
+from app.schemas.enums import ComputedBy, EventCategory, PeriodKind, SeriesType, get_series_type_id
+from app.schemas.model_crud.activities import TimeSeriesSampleCreate
 from app.services.providers.apple.apple_xml.xml_service import XMLService
-from tests.factories import ApiKeyFactory, SeriesTypeDefinitionFactory, UserFactory, roll_up_everything
+from app.services.timeseries_service import timeseries_service
+from tests.factories import (
+    ApiKeyFactory,
+    SeriesTypeDefinitionFactory,
+    UserFactory,
+    provider_day,
+    roll_up_everything,
+)
 from tests.utils import api_key_headers
 
 
@@ -243,3 +253,247 @@ class TestAppleXmlZoneOffsetSummaries:
         assert "2026-09-21" in by_date
         assert by_date["2026-09-21"]["steps"] == 600
         assert "2026-09-22" not in by_date
+
+    def test_reimport_after_upgrade_clears_stale_old_day_and_preserves_unrelated_aggregates(
+        self,
+        client: TestClient,
+        db: Session,
+        tmp_path: Path,
+    ) -> None:
+        """Reimporting an XML after upgrade removes the stale UTC-day step aggregate when its last sample moves,
+        while preserving unrelated series types on that day and unrelated provider aggregates."""
+        SeriesTypeDefinitionFactory.get_or_create_steps()
+        SeriesTypeDefinitionFactory.get_or_create_heart_rate()
+        user = UserFactory()
+        api_key = ApiKeyFactory()
+
+        # 1. Pre-upgrade state: 450 steps at 2026-09-22 00:30 +0530 (2026-09-21 19:00 UTC) stored with NULL offset,
+        # plus an unrelated heart-rate reading on 2026-09-21 12:00 UTC.
+        timeseries_service.bulk_create_samples(
+            db,
+            [
+                TimeSeriesSampleCreate(
+                    user_id=user.id,
+                    source="apple_health_xml",
+                    recorded_at=datetime(2026, 9, 21, 19, 0, 0, tzinfo=timezone.utc),
+                    zone_offset=None,
+                    window_seconds=600,
+                    value=Decimal("450"),
+                    series_type=SeriesType.steps,
+                ),
+                TimeSeriesSampleCreate(
+                    user_id=user.id,
+                    source="apple_health_xml",
+                    recorded_at=datetime(2026, 9, 21, 12, 0, 0, tzinfo=timezone.utc),
+                    zone_offset=None,
+                    value=Decimal("68"),
+                    series_type=SeriesType.heart_rate,
+                ),
+            ],
+        )
+        db.commit()
+        roll_up_everything(db)
+
+        source = db.query(DataSource).filter(DataSource.user_id == user.id).one()
+        # Add an unrelated provider-computed day aggregate on 2026-09-20 that must stay untouched.
+        provider_day(db, source, SeriesType.steps, date(2026, 9, 20), sum=Decimal("1000"), count=1)
+        db.commit()
+
+        # Before reimport: the 450 steps sit on 2026-09-21 (the old bug).
+        before = client.get(
+            f"/api/v1/users/{user.id}/summaries/activity",
+            headers=api_key_headers(api_key.plain_key),
+            params={"start_date": "2026-09-21", "end_date": "2026-09-22"},
+        )
+        assert before.status_code == 200
+        before_by_date = {row["date"]: row for row in before.json()["data"]}
+        assert before_by_date["2026-09-21"]["steps"] == 450
+        assert "2026-09-22" not in before_by_date
+
+        # 2. Post-upgrade reimport of the same XML record now populates zone_offset="+05:30".
+        xml_file = tmp_path / "reimport_plus_0530.xml"
+        xml_file.write_bytes(
+            b"""<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="en_IN">
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count"
+  startDate="2026-09-22 00:30:00 +0530" endDate="2026-09-22 00:40:00 +0530" value="450"/>
+</HealthData>
+"""
+        )
+        _import_xml_data(db, str(xml_file), str(user.id))
+        roll_up_everything(db)
+
+        # 3. After reimport: 2026-09-22 has 450 steps; 2026-09-21 has no steps left (only unrelated HR).
+        after = client.get(
+            f"/api/v1/users/{user.id}/summaries/activity",
+            headers=api_key_headers(api_key.plain_key),
+            params={"start_date": "2026-09-21", "end_date": "2026-09-22"},
+        )
+        assert after.status_code == 200
+        after_by_date = {row["date"]: row for row in after.json()["data"]}
+        assert after_by_date["2026-09-22"]["steps"] == 450
+        assert "2026-09-21" not in after_by_date or after_by_date["2026-09-21"]["steps"] is None
+
+        # Verify DB aggregates directly: only 1 open_wearables step aggregate (Sep 22), HR on Sep 21 intact,
+        # and provider aggregate on Sep 20 intact.
+        step_type_id = get_series_type_id(SeriesType.steps)
+        hr_type_id = get_series_type_id(SeriesType.heart_rate)
+        ow_step_aggs = (
+            db.query(SeriesAggregate)
+            .filter(
+                SeriesAggregate.data_source_id == source.id,
+                SeriesAggregate.series_type_definition_id == step_type_id,
+                SeriesAggregate.computed_by == ComputedBy.OPEN_WEARABLES,
+                SeriesAggregate.period_kind == PeriodKind.DAY,
+            )
+            .all()
+        )
+        assert len(ow_step_aggs) == 1
+        assert ow_step_aggs[0].zone_offset == "+05:30"
+        assert ow_step_aggs[0].sum == Decimal("450")
+
+        hr_aggs = (
+            db.query(SeriesAggregate)
+            .filter(
+                SeriesAggregate.data_source_id == source.id,
+                SeriesAggregate.series_type_definition_id == hr_type_id,
+                SeriesAggregate.period_kind == PeriodKind.DAY,
+            )
+            .all()
+        )
+        assert len(hr_aggs) == 1
+
+        provider_aggs = (
+            db.query(SeriesAggregate)
+            .filter(
+                SeriesAggregate.data_source_id == source.id,
+                SeriesAggregate.series_type_definition_id == step_type_id,
+                SeriesAggregate.computed_by == ComputedBy.PROVIDER,
+            )
+            .all()
+        )
+        assert len(provider_aggs) == 1
+
+    def test_reimport_rebuilds_old_day_when_other_samples_remain(
+        self,
+        client: TestClient,
+        db: Session,
+        tmp_path: Path,
+    ) -> None:
+        """When only some samples move off the old UTC day, the old day is rebuilt with its remaining samples."""
+        SeriesTypeDefinitionFactory.get_or_create_steps()
+        user = UserFactory()
+        api_key = ApiKeyFactory()
+
+        # Pre-upgrade: both 10:00 +0530 (04:30 UTC) and next-day 00:30 +0530 (19:00 UTC) rolled up onto Sep 21 -> 750.
+        timeseries_service.bulk_create_samples(
+            db,
+            [
+                TimeSeriesSampleCreate(
+                    user_id=user.id,
+                    source="apple_health_xml",
+                    recorded_at=datetime(2026, 9, 21, 4, 30, 0, tzinfo=timezone.utc),
+                    zone_offset=None,
+                    window_seconds=600,
+                    value=Decimal("300"),
+                    series_type=SeriesType.steps,
+                ),
+                TimeSeriesSampleCreate(
+                    user_id=user.id,
+                    source="apple_health_xml",
+                    recorded_at=datetime(2026, 9, 21, 19, 0, 0, tzinfo=timezone.utc),
+                    zone_offset=None,
+                    window_seconds=600,
+                    value=Decimal("450"),
+                    series_type=SeriesType.steps,
+                ),
+            ],
+        )
+        db.commit()
+        roll_up_everything(db)
+
+        xml_file = tmp_path / "reimport_split.xml"
+        xml_file.write_bytes(
+            b"""<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="en_IN">
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count"
+  startDate="2026-09-21 10:00:00 +0530" endDate="2026-09-21 10:10:00 +0530" value="300"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count"
+  startDate="2026-09-22 00:30:00 +0530" endDate="2026-09-22 00:40:00 +0530" value="450"/>
+</HealthData>
+"""
+        )
+        _import_xml_data(db, str(xml_file), str(user.id))
+        roll_up_everything(db)
+
+        response = client.get(
+            f"/api/v1/users/{user.id}/summaries/activity",
+            headers=api_key_headers(api_key.plain_key),
+            params={"start_date": "2026-09-21", "end_date": "2026-09-22"},
+        )
+        assert response.status_code == 200
+        by_date = {row["date"]: row for row in response.json()["data"]}
+        assert by_date["2026-09-21"]["steps"] == 300
+        assert by_date["2026-09-22"]["steps"] == 450
+
+    def test_reimport_preserves_frozen_old_day_aggregate(
+        self,
+        db: Session,
+        tmp_path: Path,
+    ) -> None:
+        """Retention-frozen days (before archival deleted_before) keep their stored aggregates on offset change."""
+        SeriesTypeDefinitionFactory.get_or_create_steps()
+        user = UserFactory()
+
+        timeseries_service.bulk_create_samples(
+            db,
+            [
+                TimeSeriesSampleCreate(
+                    user_id=user.id,
+                    source="apple_health_xml",
+                    recorded_at=datetime(2026, 9, 21, 19, 0, 0, tzinfo=timezone.utc),
+                    zone_offset=None,
+                    window_seconds=600,
+                    value=Decimal("450"),
+                    series_type=SeriesType.steps,
+                ),
+            ],
+        )
+        db.commit()
+        roll_up_everything(db)
+
+        setting = db.query(ArchivalSetting).filter(ArchivalSetting.id == 1).one_or_none()
+        if setting is None:
+            setting = ArchivalSetting(id=1, deleted_before=date(2026, 9, 25))
+            db.add(setting)
+        else:
+            setting.deleted_before = date(2026, 9, 25)
+        db.commit()
+
+        xml_file = tmp_path / "reimport_frozen.xml"
+        xml_file.write_bytes(
+            b"""<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="en_IN">
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count"
+  startDate="2026-09-22 00:30:00 +0530" endDate="2026-09-22 00:40:00 +0530" value="450"/>
+</HealthData>
+"""
+        )
+        _import_xml_data(db, str(xml_file), str(user.id))
+
+        source = db.query(DataSource).filter(DataSource.user_id == user.id).one()
+        step_type_id = get_series_type_id(SeriesType.steps)
+        aggs = (
+            db.query(SeriesAggregate)
+            .filter(
+                SeriesAggregate.data_source_id == source.id,
+                SeriesAggregate.series_type_definition_id == step_type_id,
+                SeriesAggregate.computed_by == ComputedBy.OPEN_WEARABLES,
+                SeriesAggregate.period_kind == PeriodKind.DAY,
+            )
+            .all()
+        )
+        # Frozen Sep 21 row was not deleted.
+        assert len(aggs) == 1
+        assert aggs[0].zone_offset == "+00:00"
+        assert aggs[0].sum == Decimal("450")
