@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -64,6 +65,7 @@ from app.repositories.repositories import (
 )
 from app.repositories.series_aggregate_repository import LOCAL_DAY
 from app.repositories.series_reconcile_repository import NOT_RECONCILED_SOURCE
+from app.repositories.series_rollup_repository import SeriesRollupRepository
 from app.schemas.data_type_coverage import CoverageSpan
 from app.schemas.enums import (
     BUCKET_SIZES,
@@ -662,29 +664,27 @@ class DataPointSeriesRepository(
         db_session: DbSession,
         moved_old_keys: list[tuple[UUID, int, date]],
     ) -> set[tuple[UUID, date]]:
-        """Drop stale open_wearables day rows for samples that moved to another local day, skipping frozen days."""
+        """Rebuild unfrozen open_wearables day rows for samples that moved to another local day.
+
+        Per-source retention lookup failures propagate before commit so the transaction rolls back
+        instead of risking deletion of a retention-frozen aggregate. Affected unfrozen days are
+        deleted and rebuilt in the same database transaction so remaining samples stay visible even
+        if the post-commit Redis rollup enqueue fails.
+        """
         global_frozen = ArchivalSettingRepository().deleted_before(db_session)
         floor_by_source: dict[UUID, date | None] = {}
-        for source_id in {src for src, _, _ in moved_old_keys}:
-            try:
-                source_frozen = source_deleted_before(source_id)
-            except Exception:
-                logger.warning(
-                    "Could not read per-source retention mark; falling back to global deleted_before",
-                    source_id=str(source_id),
-                    exc_info=True,
-                )
-                source_frozen = None
+        for source_id in sorted({src for src, _, _ in moved_old_keys}):
+            source_frozen = source_deleted_before(source_id)
             floor_by_source[source_id] = max(
                 (day for day in (global_frozen, source_frozen) if day is not None),
                 default=None,
             )
 
-        unfrozen = [
+        unfrozen = sorted(
             (source_id, type_id, old_day)
             for source_id, type_id, old_day in moved_old_keys
             if (floor := floor_by_source[source_id]) is None or old_day >= floor
-        ]
+        )
         if not unfrozen:
             return set()
 
@@ -698,6 +698,15 @@ class DataPointSeriesRepository(
                 "period_kind": PeriodKind.DAY,
             },
         )
+
+        days_by_source: dict[UUID, set[date]] = defaultdict(set)
+        for source_id, _, old_day in unfrozen:
+            days_by_source[source_id].add(old_day)
+
+        rollup_repo = SeriesRollupRepository()
+        for source_id in sorted(days_by_source):
+            rollup_repo.roll_up_days(db_session, source_id, days_by_source[source_id], floor_by_source[source_id])
+
         return {(source_id, old_day) for source_id, _, old_day in unfrozen}
 
     def _insert_data_points(

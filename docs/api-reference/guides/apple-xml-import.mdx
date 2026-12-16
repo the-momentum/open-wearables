@@ -20,7 +20,7 @@ Import complete Apple Health data exports via XML files using one of these metho
 3. **Direct Upload** - For files up to 200 MiB or testing, uploads directly to the API. Needs no object storage.
 
 <Note>
-  **Timezone offsets & re-imports:** Each record's `zone_offset` is extracted from `startDate` during import so daily summaries bucket by the user's local day. Upgrading does not backfill previously imported rows with `NULL` offsets; re-import the original `export.xml` to update existing series samples in place and clear stale UTC-bucketed daily aggregates.
+  **Timezone offsets & re-imports:** Each record's `zone_offset` is extracted from `startDate` during import so daily summaries bucket by the user's local day. Upgrading does not backfill previously imported rows with `NULL` offsets; re-import the original `export.xml` to update existing series samples in place and clear or rebuild stale UTC-bucketed daily aggregates (days already frozen by retention settings are preserved).
 </Note>
 
 ## Authentication

@@ -11,8 +11,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.integrations import rollup_queue
 from app.integrations.celery.tasks.process_xml_upload_task import _import_xml_data
-from app.models import ArchivalSetting, DataSource, EventRecord, SeriesAggregate
+from app.models import ArchivalSetting, DataSource, EventRecord, SeriesAggregate, SeriesSample
 from app.schemas.enums import ComputedBy, EventCategory, PeriodKind, SeriesType, get_series_type_id
 from app.schemas.model_crud.activities import TimeSeriesSampleCreate
 from app.services.providers.apple.apple_xml.xml_service import XMLService
@@ -494,6 +495,227 @@ class TestAppleXmlZoneOffsetSummaries:
             .all()
         )
         # Frozen Sep 21 row was not deleted.
+        assert len(aggs) == 1
+        assert aggs[0].zone_offset == "+00:00"
+        assert aggs[0].sum == Decimal("450")
+
+    def test_reimport_rebuilds_old_day_transactionally_when_post_commit_redis_enqueue_fails(
+        self,
+        db: Session,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Remaining samples on the old day stay aggregated even if the post-commit Redis enqueue fails."""
+        SeriesTypeDefinitionFactory.get_or_create_steps()
+        user = UserFactory()
+
+        timeseries_service.bulk_create_samples(
+            db,
+            [
+                TimeSeriesSampleCreate(
+                    user_id=user.id,
+                    source="apple_health_xml",
+                    recorded_at=datetime(2026, 9, 21, 4, 30, 0, tzinfo=timezone.utc),
+                    zone_offset=None,
+                    window_seconds=600,
+                    value=Decimal("300"),
+                    series_type=SeriesType.steps,
+                ),
+                TimeSeriesSampleCreate(
+                    user_id=user.id,
+                    source="apple_health_xml",
+                    recorded_at=datetime(2026, 9, 21, 19, 0, 0, tzinfo=timezone.utc),
+                    zone_offset=None,
+                    window_seconds=600,
+                    value=Decimal("450"),
+                    series_type=SeriesType.steps,
+                ),
+            ],
+        )
+        db.commit()
+        roll_up_everything(db)
+
+        real_redis = rollup_queue.get_redis_client()
+
+        class _FailingPipelineRedis:
+            def __getattr__(self, name: str) -> Any:
+                return getattr(real_redis, name)
+
+            def pipeline(self) -> Any:
+                raise RuntimeError("redis enqueue down")
+
+        monkeypatch.setattr(rollup_queue, "get_redis_client", lambda: _FailingPipelineRedis())
+
+        xml_file = tmp_path / "reimport_redis_enqueue_fail.xml"
+        xml_file.write_bytes(
+            b"""<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="en_IN">
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count"
+  startDate="2026-09-21 10:00:00 +0530" endDate="2026-09-21 10:10:00 +0530" value="300"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count"
+  startDate="2026-09-22 00:30:00 +0530" endDate="2026-09-22 00:40:00 +0530" value="450"/>
+</HealthData>
+"""
+        )
+        # Do NOT call roll_up_everything afterwards: the old day must already be rebuilt transactionally.
+        _import_xml_data(db, str(xml_file), str(user.id))
+
+        source = db.query(DataSource).filter(DataSource.user_id == user.id).one()
+        step_type_id = get_series_type_id(SeriesType.steps)
+        aggs = (
+            db.query(SeriesAggregate)
+            .filter(
+                SeriesAggregate.data_source_id == source.id,
+                SeriesAggregate.series_type_definition_id == step_type_id,
+                SeriesAggregate.computed_by == ComputedBy.OPEN_WEARABLES,
+                SeriesAggregate.period_kind == PeriodKind.DAY,
+            )
+            .all()
+        )
+        assert len(aggs) == 1
+        assert aggs[0].sum == Decimal("300")
+        assert aggs[0].zone_offset == "+05:30"
+
+    def test_reimport_preserves_per_source_frozen_old_day_aggregate(
+        self,
+        db: Session,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Per-source partial retention mark protects old-day aggregates ahead of global deleted_before."""
+        SeriesTypeDefinitionFactory.get_or_create_steps()
+        user = UserFactory()
+
+        timeseries_service.bulk_create_samples(
+            db,
+            [
+                TimeSeriesSampleCreate(
+                    user_id=user.id,
+                    source="apple_health_xml",
+                    recorded_at=datetime(2026, 9, 21, 19, 0, 0, tzinfo=timezone.utc),
+                    zone_offset=None,
+                    window_seconds=600,
+                    value=Decimal("450"),
+                    series_type=SeriesType.steps,
+                ),
+            ],
+        )
+        db.commit()
+        roll_up_everything(db)
+
+        setting = db.query(ArchivalSetting).filter(ArchivalSetting.id == 1).one_or_none()
+        if setting is None:
+            setting = ArchivalSetting(id=1, deleted_before=date(2026, 9, 20))
+            db.add(setting)
+        else:
+            setting.deleted_before = date(2026, 9, 20)
+        db.commit()
+
+        monkeypatch.setattr(
+            "app.repositories.data_point_series_repository.source_deleted_before",
+            lambda _source_id: date(2026, 9, 25),
+        )
+
+        xml_file = tmp_path / "reimport_source_frozen.xml"
+        xml_file.write_bytes(
+            b"""<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="en_IN">
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count"
+  startDate="2026-09-22 00:30:00 +0530" endDate="2026-09-22 00:40:00 +0530" value="450"/>
+</HealthData>
+"""
+        )
+        _import_xml_data(db, str(xml_file), str(user.id))
+
+        source = db.query(DataSource).filter(DataSource.user_id == user.id).one()
+        step_type_id = get_series_type_id(SeriesType.steps)
+        aggs = (
+            db.query(SeriesAggregate)
+            .filter(
+                SeriesAggregate.data_source_id == source.id,
+                SeriesAggregate.series_type_definition_id == step_type_id,
+                SeriesAggregate.computed_by == ComputedBy.OPEN_WEARABLES,
+                SeriesAggregate.period_kind == PeriodKind.DAY,
+            )
+            .all()
+        )
+        assert len(aggs) == 1
+        assert aggs[0].zone_offset == "+00:00"
+        assert aggs[0].sum == Decimal("450")
+
+    def test_reimport_rolls_back_when_source_retention_lookup_fails(
+        self,
+        db: Session,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """If Redis fails while reading per-source retention floor, the error propagates so nothing is deleted."""
+        SeriesTypeDefinitionFactory.get_or_create_steps()
+        user = UserFactory()
+
+        recorded_at = datetime(2026, 9, 21, 19, 0, 0, tzinfo=timezone.utc)
+        timeseries_service.bulk_create_samples(
+            db,
+            [
+                TimeSeriesSampleCreate(
+                    user_id=user.id,
+                    source="apple_health_xml",
+                    recorded_at=recorded_at,
+                    zone_offset=None,
+                    window_seconds=600,
+                    value=Decimal("450"),
+                    series_type=SeriesType.steps,
+                ),
+            ],
+        )
+        db.commit()
+        roll_up_everything(db)
+        db.commit()
+
+        def _raise_redis_down(_source_id: Any) -> date | None:
+            raise RuntimeError("redis unavailable")
+
+        monkeypatch.setattr("app.repositories.data_point_series_repository.source_deleted_before", _raise_redis_down)
+
+        with pytest.raises(RuntimeError, match="redis unavailable"):
+            timeseries_service.bulk_create_samples(
+                db,
+                [
+                    TimeSeriesSampleCreate(
+                        user_id=user.id,
+                        source="apple_health_xml",
+                        recorded_at=recorded_at,
+                        zone_offset="+05:30",
+                        window_seconds=600,
+                        value=Decimal("450"),
+                        series_type=SeriesType.steps,
+                    ),
+                ],
+            )
+        db.rollback()
+
+        source = db.query(DataSource).filter(DataSource.user_id == user.id).one()
+        step_type_id = get_series_type_id(SeriesType.steps)
+        sample = (
+            db.query(SeriesSample)
+            .filter(
+                SeriesSample.data_source_id == source.id,
+                SeriesSample.series_type_definition_id == step_type_id,
+                SeriesSample.recorded_at == recorded_at,
+            )
+            .one()
+        )
+        assert sample.zone_offset is None
+
+        aggs = (
+            db.query(SeriesAggregate)
+            .filter(
+                SeriesAggregate.data_source_id == source.id,
+                SeriesAggregate.series_type_definition_id == step_type_id,
+                SeriesAggregate.computed_by == ComputedBy.OPEN_WEARABLES,
+                SeriesAggregate.period_kind == PeriodKind.DAY,
+            )
+            .all()
+        )
         assert len(aggs) == 1
         assert aggs[0].zone_offset == "+00:00"
         assert aggs[0].sum == Decimal("450")
