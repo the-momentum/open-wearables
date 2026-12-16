@@ -207,9 +207,17 @@ This covers archival only. Under `SDK_PAYLOAD_S3_OFFLOAD` the upload is the payl
         docker compose --profile storage up -d
         ```
       </Step>
+      <Step title="Browse the files">
+        Open the SeaweedFS file browser at [http://localhost:8888/buckets/open-wearables/](http://localhost:8888/buckets/open-wearables/). You can view, download, upload and delete files there:
+
+        - `raw-payloads/` - payloads from webhooks and SDK syncs
+        - `<user_id>/raw/` - uploaded Apple Health XML exports
+
+        If port `8888` is taken, set `S3_BROWSER_PORT` in a `.env` file next to `docker-compose.yml`, not in `backend/config/.env`.
+      </Step>
     </Steps>
 
-    After the next webhook or SDK sync, payloads appear in the file browser at [http://localhost:8888/buckets/open-wearables/](http://localhost:8888/buckets/open-wearables/) under `raw-payloads`. Browser uploads need no extra CORS setup: SeaweedFS allows all origins and exposes `ETag` by default.
+    Browser uploads need no extra CORS setup: SeaweedFS allows all origins and exposes `ETag` by default.
 
     <Warning>
       This setup is for local development only. The credentials are fixed and the file browser has no login, so both ports are bound to `127.0.0.1`.
