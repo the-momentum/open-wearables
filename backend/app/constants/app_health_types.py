@@ -1,0 +1,110 @@
+"""Health data types the Open Wearables Connect app can ask a phone for.
+
+Names are the mobile SDK's ``HealthDataType`` values (open_wearables_health_sdk), which the
+app passes straight to ``requestAuthorization``. Grouped the way the dashboard lists them.
+Aliases the SDK keeps for older apps (``restingEnergy`` = ``basalEnergy``,
+``bloodOxygen`` = ``oxygenSaturation``) are left out so a type cannot be picked twice.
+"""
+
+APP_HEALTH_TYPE_GROUPS: dict[str, tuple[str, ...]] = {
+    "Activity": (
+        "steps",
+        "distanceWalkingRunning",
+        "distanceCycling",
+        "flightsClimbed",
+        "walkingSpeed",
+        "walkingStepLength",
+        "walkingAsymmetryPercentage",
+        "walkingDoubleSupportPercentage",
+        "sixMinuteWalkTestDistance",
+        "activeEnergy",
+        "basalEnergy",
+    ),
+    "Workouts": (
+        "workout",
+        "workoutEffortScore",
+        "estimatedWorkoutEffortScore",
+        "runningPower",
+        "runningVerticalOscillation",
+        "runningGroundContactTime",
+        "cyclingPower",
+        "cyclingCadence",
+        "cyclingSpeed",
+        "cyclingFunctionalThresholdPower",
+    ),
+    "Heart and lungs": (
+        "heartRate",
+        "restingHeartRate",
+        "heartRateVariabilitySDNN",
+        "heartRateVariabilityRMSSD",
+        "heartRateRecoveryOneMinute",
+        "vo2Max",
+        "oxygenSaturation",
+        "respiratoryRate",
+    ),
+    "Sleep and mindfulness": ("sleep", "mindfulSession"),
+    "Body": (
+        "bodyMass",
+        "height",
+        "bmi",
+        "bodyFatPercentage",
+        "leanBodyMass",
+        "waistCircumference",
+        "bodyTemperature",
+    ),
+    "Vitals": (
+        "bloodGlucose",
+        "insulinDelivery",
+        "bloodPressureSystolic",
+        "bloodPressureDiastolic",
+        "bloodPressure",
+    ),
+    "Cycle tracking": ("menstrualFlow", "cervicalMucusQuality", "ovulationTestResult", "sexualActivity"),
+    "Nutrition": (
+        "dietaryEnergyConsumed",
+        "dietaryCarbohydrates",
+        "dietaryFiber",
+        "dietarySugar",
+        "dietaryProtein",
+        "dietaryFatTotal",
+        "dietaryFatSaturated",
+        "dietaryFatMonounsaturated",
+        "dietaryFatPolyunsaturated",
+        "dietaryCholesterol",
+        "dietaryWater",
+        "dietaryCaffeine",
+        "dietarySodium",
+        "dietaryPotassium",
+        "dietaryChloride",
+        "dietaryCalcium",
+        "dietaryIron",
+        "dietaryMagnesium",
+        "dietaryPhosphorus",
+        "dietaryZinc",
+        "dietaryCopper",
+        "dietaryManganese",
+        "dietarySelenium",
+        "dietaryChromium",
+        "dietaryMolybdenum",
+        "dietaryIodine",
+        "dietaryVitaminA",
+        "dietaryVitaminB6",
+        "dietaryVitaminB12",
+        "dietaryVitaminC",
+        "dietaryVitaminD",
+        "dietaryVitaminE",
+        "dietaryVitaminK",
+        "dietaryThiamin",
+        "dietaryRiboflavin",
+        "dietaryNiacin",
+        "dietaryFolate",
+        "dietaryBiotin",
+        "dietaryPantothenicAcid",
+    ),
+}
+
+# Catalog order, which is also the order a saved selection is stored in.
+APP_HEALTH_TYPES: tuple[str, ...] = tuple(t for types in APP_HEALTH_TYPE_GROUPS.values() for t in types)
+
+# Longest history an administrator can limit the first sync to; beyond that, "all history".
+MAX_APP_SYNC_DAYS_BACK = 3650

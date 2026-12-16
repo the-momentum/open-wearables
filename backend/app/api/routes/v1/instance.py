@@ -3,7 +3,12 @@
 from fastapi import APIRouter
 
 from app.database import DbSession
-from app.schemas.model_crud.instance_settings import InstanceInfo, InstanceSettingsRead, InstanceSettingsUpdate
+from app.schemas.model_crud.instance_settings import (
+    AppHealthTypeGroup,
+    InstanceInfo,
+    InstanceSettingsRead,
+    InstanceSettingsUpdate,
+)
 from app.services import DeveloperDep
 from app.services.instance_service import instance_service
 
@@ -30,3 +35,9 @@ def update_instance_settings(
     payload: InstanceSettingsUpdate, db: DbSession, _developer: DeveloperDep
 ) -> InstanceSettingsRead:
     return instance_service.update_settings(db, payload)
+
+
+@router.get("/app-health-types", tags=["Internal: Instance"])
+def list_app_health_types(_developer: DeveloperDep) -> list[AppHealthTypeGroup]:
+    """Health data types the Connect app can ask for, grouped, to pick from in the settings."""
+    return instance_service.get_app_health_types()
