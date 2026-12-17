@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-    paths: &paths
+    paths:
       - "mcp/**"
       - "backend/**"
       - "frontend/**"
@@ -14,7 +14,6 @@ on:
       - ".github/scripts/pr-guidelines/**"
       - ".github/PULL_REQUEST_TEMPLATE.md"
   pull_request:
-    paths: *paths
 
 jobs:
   # Detect which parts of the codebase changed

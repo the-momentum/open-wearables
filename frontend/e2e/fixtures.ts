@@ -11,6 +11,13 @@ export const DEVELOPER = {
 	created_at: '2026-01-01T00:00:00Z'
 };
 
+/** A few of the types the backend lists for the Connect app, in its catalog order. */
+export const APP_HEALTH_TYPES = [
+	{ name: 'Activity', types: ['steps', 'flightsClimbed'] },
+	{ name: 'Heart and lungs', types: ['heartRate', 'heartRateVariabilitySDNN'] },
+	{ name: 'Nutrition', types: ['dietaryWater', 'dietaryVitaminC'] }
+];
+
 export const PROVIDERS = ['garmin', 'oura', 'whoop', 'suunto'];
 
 /** Garmin is webhook-only and Whoop is off, so the settings rows are not all alike. */

@@ -4,6 +4,7 @@ import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
 import Archive from '@lucide/svelte/icons/archive';
 import Users from '@lucide/svelte/icons/users';
 import Sprout from '@lucide/svelte/icons/sprout';
+import Smartphone from '@lucide/svelte/icons/smartphone';
 import type { Features } from '$lib/config/features';
 import type { Component } from 'svelte';
 import { resolve } from '$app/paths';
@@ -32,6 +33,12 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
 		icon: Archive,
 		beta: true,
 		feature: 'lifecycle'
+	},
+	{
+		href: resolve('/settings/mobile-app'),
+		label: 'Mobile app',
+		icon: Smartphone,
+		feature: 'mobileApp'
 	},
 	{ href: resolve('/settings/team'), label: 'Team', icon: Users },
 	{ href: resolve('/settings/seed-data'), label: 'Seed Data', icon: Sprout }
