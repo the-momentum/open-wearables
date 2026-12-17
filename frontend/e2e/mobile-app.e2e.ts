@@ -29,6 +29,19 @@ test('keeps registration, organisation and legal documents on one tab', async ({
 	await expect(page).toHaveURL('/settings/mobile-app');
 	await expect(tabs.getByRole('link', { name: 'Organisation' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Register instance' })).toBeVisible();
+	await expect(
+		page.getByRole('checkbox', {
+			name: 'I agree to the Open Wearables Terms of Service on behalf of myself or my organization.'
+		})
+	).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Open Wearables Terms of Service' })).toHaveAttribute(
+		'href',
+		'https://openwearables.io/terms'
+	);
+	await expect(page.getByRole('link', { name: 'Privacy Policy', exact: true })).toHaveAttribute(
+		'href',
+		'https://openwearables.io/instance-privacy-policy'
+	);
 	await expect(page.getByLabel('Organisation name')).toHaveValue('Acme Health');
 	await expect(page.getByLabel('Privacy policy URL')).toBeVisible();
 
