@@ -124,8 +124,11 @@ docker compose run --rm app uv run python scripts/data_migrations/repair_condens
 
 HealthKit reports a deleted sample by its id only. The SDK keeps a compact index of which day each quantity sample of the last year is on. When one is deleted, the SDK reads that day of the type again and uploads it in full with a `replaceRanges` entry. Open Wearables then deletes what the user's Apple Health sources hold of the type in that range and stores the batch in the same transaction, so the day matches the phone.
 
+A range is `{type, start, end}` and covers `[start, end)`. Both times need a UTC offset, and `end` must be after `start` and at most one day later. An invalid range is dropped and reported like an invalid record; the rest of the batch is stored.
+
 Some ranges are ignored and their stored samples stay:
 
+- types this backend does not map to a series;
 - food and water, which are removed by id;
 - series that more than one HealthKit type is stored in (`exercise_time`, `distance_other`, `power`);
 - a type for which the same batch lost a record to validation.

@@ -331,8 +331,13 @@ class TimeSeriesService(
     ) -> None:
         """Drop the computed day aggregates of the pairs that hold no sample of ``series_type`` any more; a day
         retention deleted keeps its aggregate, as in the rollup."""
+        days = list(days)
         frozen_before = ArchivalSettingRepository().deleted_before(db_session)
-        fresh = [(source_id, day) for source_id, day in days if frozen_before is None or day >= frozen_before]
+        floors = {
+            source_id: max(d or date.min for d in (frozen_before, rollup_queue.source_deleted_before(source_id)))
+            for source_id in {source_id for source_id, _ in days}
+        }
+        fresh = [(source_id, day) for source_id, day in days if day >= floors[source_id]]
         self.crud.delete_emptied_day_aggregates(db_session, get_series_type_id(series_type), fresh)
 
     def stored_in_windows(

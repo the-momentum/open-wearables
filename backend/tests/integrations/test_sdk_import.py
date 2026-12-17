@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.constants.celery_tasks import CeleryTask
 from app.constants.series_types.sdk import get_series_type_from_metric_type
+from app.integrations.rollup_queue import mark_source_deleted_before
 from app.models import (
     DataSource,
     EventRecord,
@@ -2675,6 +2676,21 @@ class TestSDKImportReplaceRanges:
         import_service.load_data(db, self._payload([], [self._range()]), str(user.id))
 
         assert self._day_aggregates(db, user.id) == 2
+
+    def test_a_source_retention_reached_keeps_its_days_aggregate(
+        self, db: Session, import_service: ImportService
+    ) -> None:
+        """An unfinished retention run has deleted this source's day; the other source's day is still live."""
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        self._aggregate_each_source(db, user.id)
+        sources = db.query(DataSource).filter(DataSource.user_id == user.id).order_by(DataSource.id).all()
+        mark_source_deleted_before(sources[0].id, date.fromisoformat(self._next(self.DAY)))
+
+        import_service.load_data(db, self._payload([], [self._range()]), str(user.id))
+
+        kept = db.query(SeriesAggregate.data_source_id).join(DataSource).filter(DataSource.user_id == user.id).all()
+        assert kept == [(sources[0].id,)]
 
     def test_the_batchs_own_workout_samples_are_kept(self, db: Session, import_service: ImportService) -> None:
         user = UserFactory()
