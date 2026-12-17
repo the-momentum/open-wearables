@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-    paths: &paths
+    paths:
       - "mcp/**"
       - "backend/**"
       - "frontend/**"
@@ -13,8 +13,9 @@ on:
       - "scripts/**"
       - ".github/scripts/pr-guidelines/**"
       - ".github/PULL_REQUEST_TEMPLATE.md"
+  # No path filter: a required check never reports when its workflow is filtered out, which blocks the PR.
+  # `changes` skips the jobs a PR does not need, and skipped jobs pass as required checks.
   pull_request:
-    paths: *paths
 
 jobs:
   # Detect which parts of the codebase changed
