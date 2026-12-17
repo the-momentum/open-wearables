@@ -23,17 +23,21 @@ export const userActions: Actions = {
 		const accessToken = await requireToken(locals);
 
 		try {
-			const [invitation, features] = await Promise.all([
-				generateInvitationCode(params.id!, accessToken),
-				readFeatures(accessToken)
-			]);
 			// MOBILE_APP_ENABLED off: the portal says nothing about the Connect app, and asks nothing about it.
-			const mobileApp = features.mobileApp;
+			const { mobileApp } = await readFeatures(accessToken);
 			const registration = mobileApp
 				? await fetchAppRegistration(accessToken).catch(() => null)
 				: null;
 			const appEnabled = registration?.status === 'active';
-			const seats = appEnabled ? await fetchAppEntitlement(accessToken).catch(() => null) : null;
+			// The Connect app turns away every code while it is not enabled, and issuing one
+			// expires the user's earlier code: so none is issued until the instance is registered.
+			if (mobileApp && !appEnabled) {
+				return { action: 'invite', invitation: null, appEnabled, seats: null, mobileApp };
+			}
+			const [invitation, seats] = await Promise.all([
+				generateInvitationCode(params.id!, accessToken),
+				appEnabled ? fetchAppEntitlement(accessToken).catch(() => null) : null
+			]);
 			return { action: 'invite', invitation, appEnabled, seats, mobileApp };
 		} catch (error) {
 			return fail(400, { action: 'invite', message: describe(error) });
