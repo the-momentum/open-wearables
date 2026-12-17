@@ -7,7 +7,7 @@ dispatch, and the SSE replay/streaming generator.
 import json
 import threading
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import pytest
 import time_machine
+from pytest_mock import MockerFixture
 
 import app.services.sync_status_service as sync_status_service
 from app.constants.celery_tasks import CeleryTask
@@ -119,15 +120,14 @@ class _InlineThread:
 
 class TestTerminalSvixDispatch:
     @pytest.fixture
-    def mock_outgoing(self) -> Generator[dict[str, object], None, None]:
+    def mock_outgoing(self, mocker: MockerFixture) -> dict[str, object]:
         threading_shim = SimpleNamespace(Thread=_InlineThread, Event=threading.Event)
-        with (
-            patch("app.services.sync_status_service.threading", threading_shim),
-            patch("app.services.outgoing_webhooks.events.on_sync_started", autospec=True) as started,
-            patch("app.services.outgoing_webhooks.events.on_sync_completed", autospec=True) as completed,
-            patch("app.services.outgoing_webhooks.events.on_sync_failed", autospec=True) as failed,
-        ):
-            yield {"started": started, "completed": completed, "failed": failed}
+        mocker.patch("app.services.sync_status_service.threading", threading_shim)
+        return {
+            "started": mocker.patch("app.services.outgoing_webhooks.events.on_sync_started", autospec=True),
+            "completed": mocker.patch("app.services.outgoing_webhooks.events.on_sync_completed", autospec=True),
+            "failed": mocker.patch("app.services.outgoing_webhooks.events.on_sync_failed", autospec=True),
+        }
 
     def test_started_dispatches_outgoing_started(
         self,
@@ -149,16 +149,17 @@ class TestTerminalSvixDispatch:
         self,
         user_id: str,
         mock_outgoing: dict[str, object],
+        mocker: MockerFixture,
     ) -> None:
-        with patch("celery.current_app", autospec=True):
-            sync_status_service.emit_sync_completed(
-                user_id,
-                "oura",
-                SyncSource.PULL,
-                run_id="run_w",
-                window_start=datetime(2026, 12, 1, tzinfo=timezone.utc),
-                window_end=datetime(2026, 12, 8, tzinfo=timezone.utc),
-            )
+        mocker.patch("celery.current_app", autospec=True)
+        sync_status_service.emit_sync_completed(
+            user_id,
+            "oura",
+            SyncSource.PULL,
+            run_id="run_w",
+            window_start=datetime(2026, 12, 1, tzinfo=timezone.utc),
+            window_end=datetime(2026, 12, 8, tzinfo=timezone.utc),
+        )
 
         kwargs = mock_outgoing["completed"].call_args.kwargs
         assert kwargs["window_start"] == "2026-12-01T00:00:00+00:00"
