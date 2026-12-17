@@ -135,6 +135,17 @@ class SeriesRollupRepository:
             self._roll_up_sessions(db_session, source_id, lo, hi, frozen_before)
         return written
 
+    def roll_up_days(
+        self, db_session: DbSession, source_id: UUID, days: Iterable[date], frozen_before: date | None = None
+    ) -> int:
+        """Recompute only the source's day rows for ``days``; returns the day rows written."""
+        written = 0
+        for run in _runs(sorted(set(days))):
+            lo = utc_midnight(run[0]) - OFFSET_REACH
+            hi = utc_midnight(run[-1]) + timedelta(days=1) + OFFSET_REACH
+            written += self._roll_up_days(db_session, source_id, run, lo, hi, frozen_before)
+        return written
+
     def sources(self, db_session: DbSession, after: UUID, limit: int) -> list[UUID]:
         """Data sources in id order, ``limit`` at a time after ``after``."""
         return list(db_session.execute(_SOURCES, {"after": after, "limit": limit}).scalars())

@@ -19,6 +19,10 @@ Import complete Apple Health data exports via XML files using one of these metho
 2. **S3 presigned POST with SNS** - AWS-only workflow for deployments configured with `APPLE_XML_UPLOAD_COMPLETION_MODE=sns`.
 3. **Direct Upload** - For files up to 200 MiB or testing, uploads directly to the API. Needs no object storage.
 
+<Note>
+  **Timezone offsets & re-imports:** Each record's `zone_offset` is extracted from `startDate` during import so daily summaries bucket by the user's local day. Upgrading does not backfill previously imported rows with `NULL` offsets; re-import the original `export.xml` to update existing series samples in place and clear or rebuild stale UTC-bucketed daily aggregates (days already frozen by retention settings are preserved).
+</Note>
+
 ## Authentication
 
 All endpoints require a developer's Bearer token (the developer portal login below) or an API key. Both act for the whole deployment and can import data for any user, so call these endpoints from your backend, never from a user's device. See [Credentials](/developer-portal/settings/credentials#api-keys).

@@ -24,7 +24,7 @@ from app.schemas.providers.mobile_sdk import (
     SyncRequest,
     SyncRequestData,
 )
-from app.utils.dates import window_seconds
+from app.utils.dates import offset_of, window_seconds
 from app.utils.structured_logging import get_logger
 from app.utils.units import EnergyUnit, UnitConverter
 
@@ -169,6 +169,7 @@ class XMLService:
             stage=stage,
             startDate=start_date,
             endDate=end_date,
+            zoneOffset=offset_of(start_date),
             source=source_info,
         )
 
@@ -237,6 +238,7 @@ class XMLService:
             device_model=device_info.device_model,
             software_version=device_info.device_software_version,
             recorded_at=document["startDate"],
+            zone_offset=offset_of(document["startDate"]),
             window_seconds=window_seconds(document["startDate"], document.get("endDate")),
             value=value,
             series_type=series_type,
@@ -277,6 +279,7 @@ class XMLService:
             duration_seconds=duration_seconds,
             start_datetime=document["startDate"],
             end_datetime=document["endDate"],
+            zone_offset=offset_of(document["startDate"]),
             external_id=None,
             id=workout_id,
             source="apple_health_xml",
