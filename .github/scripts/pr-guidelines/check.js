@@ -21,19 +21,22 @@ const ISSUE_LINK_ONLY =
   /^(?:[-*+] )?(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|relate[sd] to|related issues?|part of|refs?|see) ?:? ?)?#\.?$/;
 const ISSUE_URL = /https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)/gi;
 const ANY_URL = /https?:\/\/\S+/gi;
+// [#12](url) and [owner/repo#12](url) -> their text. Other links stay: ![](url) is an answer.
+const ISSUE_LINK = /\[((?:[\w.-]+\/[\w.-]+)?#\d+)\]\([^()\n]*\)/g;
 const REPO_REF = /(?<![\w./-])([\w.-]+)\/([\w.-]+)#(\d+)\b/g;
 const BARE_REF = /(?<![\w&#/])#(\d+)\b/g;
 
 // The description as a reader sees it: LF line endings, no HTML comments (template hints) and
 // no release notes that CodeRabbit appends. Code blocks stay, indented past the three spaces a
-// heading may have, so a "## " line inside one doesn't start a section.
+// heading may have, so a "## " line inside one doesn't start a section, and without the
+// language tag, so an empty block isn't an answer.
 function normalizeBody(body) {
   return (body || '')
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
     .replace(CODERABBIT_BLOCK, '')
     .replace(COMMENT_OR_FENCE, (match, backticks, tildes) =>
-      backticks || tildes ? match.replace(/^/gm, '    ') : '',
+      backticks || tildes ? match.replace(/^( *[`~]+).*/, '$1').replace(/^/gm, '    ') : '',
     );
 }
 
@@ -71,13 +74,14 @@ function parseTemplate(template) {
   }));
 }
 
-// Lines compare case- and whitespace-insensitively, and without issue numbers: "Closes #12, #13"
-// and "Closes #" are the same placeholder line.
+// Lines compare case- and whitespace-insensitively, and without issue numbers: "Closes #12, #13",
+// "Closes [#12](…/issues/12)" and "Closes #" are the same placeholder line.
 function placeholderKey(line) {
   return line
     .trim()
     .replace(/\s+/g, ' ')
     .toLowerCase()
+    .replace(ISSUE_LINK, '$1')
     .replace(ISSUE_URL, '#')
     .replace(REPO_REF, '#')
     .replace(BARE_REF, '#')

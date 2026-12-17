@@ -179,14 +179,22 @@ describe('checkTemplate', () => {
     assert.deepEqual(check(body), { missing: ['AI usage'], empty: [] });
   });
 
-  it('does not count an empty code block as an answer', () => {
-    const body = FILLED.replace('Imported an export.xml and compared the totals.', '```\n```');
+  for (const block of ['```\n```', '```bash\n```']) {
+    it(`does not count an empty code block (${JSON.stringify(block)}) as an answer`, () => {
+      const body = FILLED.replace('Imported an export.xml and compared the totals.', block);
 
-    assert.deepEqual(check(body), { missing: [], empty: ['How did you test this?'] });
-  });
+      assert.deepEqual(check(body), { missing: [], empty: ['How did you test this?'] });
+    });
+  }
 
   it('reads ```npm test``` on one line as inline code, not the start of a block', () => {
     const body = FILLED.replace('Imported an export.xml and compared the totals.', '```npm test``` passes.');
+
+    assert.deepEqual(check(body), { missing: [], empty: [] });
+  });
+
+  it('counts an image without alt text as an answer', () => {
+    const body = FILLED.replace('Imported an export.xml and compared the totals.', '![](https://example.com/after.png)');
 
     assert.deepEqual(check(body), { missing: [], empty: [] });
   });
@@ -219,6 +227,7 @@ describe('checkTemplate', () => {
     '- Closes: #12.',
     'Related issue: #12',
     'Closes https://github.com/the-momentum/open-wearables/issues/12',
+    'Closes [#12](https://github.com/the-momentum/open-wearables/issues/12)',
     '---',
   ]) {
     it(`does not count "${line}" alone as an answer`, () => {
