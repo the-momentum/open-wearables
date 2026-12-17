@@ -231,7 +231,7 @@ A Garmin backfill sends no `sync.data_type.*` events. To learn that it is done, 
 
 ### Timeseries Events
 
-Fired per ingestion batch — one event per distinct `(user, provider, series_type)` combination in a sync run. Each event carries the full `samples` array, so consumers can store data directly from the webhook without issuing follow-up API calls.
+Fired per ingestion batch — one event per distinct `(user, provider, series_type)` combination in a sync run. A run that stores a series in several windows emits several batches for it: Oura heart rate history is fetched and saved 30 days at a time, so a long sync produces one `heart_rate.created` event per window. Each event carries the full `samples` array, so consumers can store data directly from the webhook without issuing follow-up API calls.
 
 | Event | Series types included |
 |-------|-----------------------|
@@ -684,7 +684,7 @@ Each entry in `samples` matches the schema returned by `GET /api/v1/users/{user_
 </Note>
 
 <Note>
-  **Large batches** (exceeding 2 500 samples) are automatically split into consecutive chunk events to stay within Svix's 1 MB payload limit.  Each chunk event includes `chunk_index` (0-based) and `total_chunks` so you can detect and reassemble split deliveries.  The `sample_count` field always reflects the total number of samples across all chunks.
+  **Large batches** (exceeding 2 500 samples) are automatically split into consecutive chunk events to stay within Svix's 1 MB payload limit.  Each chunk event includes `chunk_index` (0-based) and `total_chunks` so you can detect and reassemble split deliveries. `chunk_index` and `total_chunks` describe splits inside a single batch; a series saved across several windows arrives as several batches, each numbered from zero.  The `sample_count` field always reflects the total number of samples across all chunks.
 </Note>
 
 The pull API (`GET /api/v1/users/{user_id}/timeseries`) remains available for backfill, reconciliation, or recovery after missed deliveries.
