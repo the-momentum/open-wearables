@@ -4,6 +4,7 @@ import { resolve } from '$app/paths';
 import { attempt, describe, field } from './form';
 import { requireToken } from './guard';
 import { fetchAppEntitlement, fetchAppRegistration } from './app-registration';
+import { readFeatures } from './config';
 import { emailInvitationCode, generateInvitationCode } from './invitations';
 import { deleteUser, readUserInput, updateUser } from './users';
 
@@ -22,13 +23,18 @@ export const userActions: Actions = {
 		const accessToken = await requireToken(locals);
 
 		try {
-			const [invitation, registration] = await Promise.all([
+			const [invitation, features] = await Promise.all([
 				generateInvitationCode(params.id!, accessToken),
-				fetchAppRegistration(accessToken).catch(() => null)
+				readFeatures(accessToken)
 			]);
+			// MOBILE_APP_ENABLED off: the portal says nothing about the Connect app, and asks nothing about it.
+			const mobileApp = features.mobileApp;
+			const registration = mobileApp
+				? await fetchAppRegistration(accessToken).catch(() => null)
+				: null;
 			const appEnabled = registration?.status === 'active';
 			const seats = appEnabled ? await fetchAppEntitlement(accessToken).catch(() => null) : null;
-			return { action: 'invite', invitation, appEnabled, seats };
+			return { action: 'invite', invitation, appEnabled, seats, mobileApp };
 		} catch (error) {
 			return fail(400, { action: 'invite', message: describe(error) });
 		}

@@ -95,6 +95,22 @@ const late = (name: string, ms: number) =>
 let LIFECYCLE_ENABLED = true;
 let EMAIL_ENABLED = true;
 let WEBHOOKS_ENABLED = true;
+// Off by default, as MOBILE_APP_ENABLED is on the backend.
+let MOBILE_APP_ENABLED = false;
+let INSTANCE_SETTINGS = makeInstanceSettings();
+
+function makeInstanceSettings() {
+	return {
+		organization_name: 'Acme Health',
+		logo_url: null as string | null,
+		support_email: 'help@acmehealth.com' as string | null,
+		privacy_policy_url: null as string | null,
+		terms_url: null as string | null,
+		require_acceptance: false,
+		legal_documents_version: 1,
+		updated_at: null as string | null
+	};
+}
 /** Lets a test see what an instance with nothing rolled up yet looks like on the dashboard. */
 let EMPTY_AGGREGATES = false;
 /** What the default password earns at sign-in: a token with `required`/`recommended`, or a refusal. */
@@ -165,6 +181,8 @@ const server = Bun.serve({
 			LIFECYCLE_ENABLED = true;
 			EMAIL_ENABLED = true;
 			WEBHOOKS_ENABLED = true;
+			MOBILE_APP_ENABLED = false;
+			INSTANCE_SETTINGS = makeInstanceSettings();
 			EMPTY_AGGREGATES = false;
 			PASSWORD_CHANGE = 'required';
 			resetWorkouts();
@@ -229,12 +247,43 @@ const server = Bun.serve({
 			return new Response(null, { status: 204 });
 		}
 
+		if (pathname === '/__mobile-app-on') {
+			MOBILE_APP_ENABLED = true;
+			return new Response(null, { status: 204 });
+		}
+
 		if (pathname === '/api/v1/config') {
 			return json({
 				outgoing_webhooks_enabled: WEBHOOKS_ENABLED,
 				data_lifecycle_enabled: LIFECYCLE_ENABLED,
-				email_enabled: EMAIL_ENABLED
+				email_enabled: EMAIL_ENABLED,
+				mobile_app_enabled: MOBILE_APP_ENABLED
 			});
+		}
+
+		if (pathname === '/api/v1/app-registration' && request.method === 'GET') {
+			return json({
+				registered: false,
+				instance_id: null,
+				status: null,
+				admin_email: null,
+				marketing_consent: null,
+				terms_version: null,
+				email_verified_at: null,
+				registered_at: null
+			});
+		}
+
+		if (pathname === '/api/v1/instance/settings') {
+			if (request.method === 'PATCH') {
+				const { bump_legal_documents_version: bump, ...update } = await request.json();
+				INSTANCE_SETTINGS = {
+					...INSTANCE_SETTINGS,
+					...update,
+					legal_documents_version: INSTANCE_SETTINGS.legal_documents_version + (bump ? 1 : 0)
+				};
+			}
+			return json(INSTANCE_SETTINGS);
 		}
 
 		const slowMatch = pathname.match(/^\/__slow\/([a-z-]+)$/);

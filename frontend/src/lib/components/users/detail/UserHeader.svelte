@@ -32,6 +32,7 @@
 		invitation?: InvitationCode;
 		appEnabled?: boolean;
 		seats?: AppEntitlement | null;
+		mobileApp?: boolean;
 		sentTo?: string;
 	};
 	const form = $derived(page.form as InviteResult | null);
@@ -93,6 +94,7 @@
 	invitation={invite?.invitation ?? null}
 	appEnabled={invite?.appEnabled ?? false}
 	seats={invite?.seats ?? null}
+	mobileApp={invite?.mobileApp ?? false}
 	sentTo={form?.action === 'emailInvite' ? form.sentTo : undefined}
 	emailMessage={messageFor('emailInvite')}
 />
