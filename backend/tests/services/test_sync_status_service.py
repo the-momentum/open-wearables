@@ -149,9 +149,7 @@ class TestTerminalSvixDispatch:
         self,
         user_id: str,
         mock_outgoing: dict[str, object],
-        mocker: MockerFixture,
     ) -> None:
-        mocker.patch("celery.current_app", autospec=True)
         sync_status_service.emit_sync_completed(
             user_id,
             "oura",

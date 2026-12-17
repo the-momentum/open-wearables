@@ -478,13 +478,7 @@ def on_sync_completed(
     window_start: str | None = None,
     window_end: str | None = None,
 ) -> None:
-    """Announce that a run finished.
-
-    ``window`` is the time range the run covered, when the run knows it. A consumer
-    that keeps a derived copy of the data can re-read just that range instead of
-    guessing a lookback. Pull runs and imports pass it; runs that write outside any
-    range leave it None.
-    """
+    """Announce that a run finished, with the range it covered when it knows one."""
     _dispatch(
         WebhookEventType.SYNC_COMPLETED,
         {
