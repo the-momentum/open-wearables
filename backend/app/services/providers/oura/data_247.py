@@ -1,6 +1,6 @@
 """Oura Ring 247 Data implementation for sleep, readiness, heart rate, activity, and SpO2."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -53,6 +53,8 @@ from app.utils.dates import offset_of, offset_to_iso, parse_iso_datetime, to_rfc
 from app.utils.structured_logging import LogContext, get_logger
 
 logger = get_logger(__name__)
+
+_HEART_RATE_CHUNK_DAYS = 30
 
 
 class Oura247Data(Base247DataTemplate):
@@ -1079,19 +1081,48 @@ class Oura247Data(Base247DataTemplate):
 
         Oura limits the timerange to 30 days per request; chunk accordingly.
         """
-        _CHUNK_DAYS = 30  # noqa: N806
         results: list[dict[str, Any]] = []
+        for chunk in self.iter_heart_rate_chunks(db, user_id, start_time, end_time):
+            results.extend(chunk)
+        return results
+
+    def iter_heart_rate_chunks(
+        self,
+        db: DbSession,
+        user_id: UUID,
+        start_time: datetime,
+        end_time: datetime,
+    ) -> Iterator[list[dict[str, Any]]]:
+        """Yield heart rate data one 30-day chunk at a time.
+
+        Oura limits the timerange to 30 days per request, so a long history sync is
+        several requests. Handing each chunk back as it arrives lets the caller save
+        it before fetching the next one, which keeps a single chunk in memory instead
+        of the whole window.
+        """
         chunk_start = start_time.astimezone(timezone.utc)
         end_utc = end_time.astimezone(timezone.utc)
         while chunk_start < end_utc:
-            chunk_end = min(chunk_start + timedelta(days=_CHUNK_DAYS), end_utc)
+            chunk_end = min(chunk_start + timedelta(days=_HEART_RATE_CHUNK_DAYS), end_utc)
             params = {
                 "start_datetime": to_rfc3339(chunk_start),
                 "end_datetime": to_rfc3339(chunk_end),
             }
-            results.extend(self._paginate(db, user_id, "/v2/usercollection/heartrate", params))
+            yield self._paginate(db, user_id, "/v2/usercollection/heartrate", params)
             chunk_start = chunk_end
-        return results
+
+    def save_heart_rate_window(
+        self,
+        db: DbSession,
+        user_id: UUID,
+        start_time: datetime,
+        end_time: datetime,
+    ) -> WriteCounts:
+        """Fetch and save heart rate data chunk by chunk."""
+        counts = WriteCounts(0, 0)
+        for chunk in self.iter_heart_rate_chunks(db, user_id, start_time, end_time):
+            counts = counts + self.save_heart_rate_data(db, user_id, chunk)
+        return counts
 
     def save_heart_rate_data(
         self,
@@ -1334,9 +1365,7 @@ class Oura247Data(Base247DataTemplate):
                 ),
             ),
             "spo2": lambda: self.save_spo2_data(db, user_id, self.get_spo2_data(db, user_id, start_time, end_time)),
-            "heart_rate": lambda: self.save_heart_rate_data(
-                db, user_id, self.get_heart_rate_data(db, user_id, start_time, end_time)
-            ),
+            "heart_rate": lambda: self.save_heart_rate_window(db, user_id, start_time, end_time),
             "personal_info": lambda: self.save_personal_info(db, user_id, self.get_personal_info(db, user_id)),
             "vo2_max": lambda: self.save_vo2_data(db, user_id, self.get_vo2_data(db, user_id, start_time, end_time)),
         }
