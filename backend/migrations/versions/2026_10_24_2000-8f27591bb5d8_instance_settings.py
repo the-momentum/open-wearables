@@ -22,7 +22,7 @@ def upgrade() -> None:
         "instance_settings",
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("organization_name", sa.String(length=100), nullable=True),
-        sa.Column("logo_url", sa.String(), nullable=True),
+        sa.Column("logo_url", sa.Text(), nullable=True),
         sa.Column("support_email", sa.String(), nullable=True),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
