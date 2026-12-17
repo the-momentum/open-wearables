@@ -7,13 +7,15 @@ dispatch, and the SSE replay/streaming generator.
 import json
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 import time_machine
+from pytest_mock import MockerFixture
 
 import app.services.sync_status_service as sync_status_service
 from app.constants.celery_tasks import CeleryTask
@@ -92,15 +94,40 @@ class TestEmitAndPersist:
         assert summary.status == SyncStatus.SUCCESS.value
 
 
+class _InlineThread:
+    """Run the dispatched work on the calling thread.
+
+    ``emit_event`` hands the outgoing webhook to a daemon thread, so the mocks
+    are still pending when a test asserts on them. Running the target inline
+    keeps the dispatch observable as soon as ``emit_sync_completed`` returns.
+    """
+
+    def __init__(
+        self,
+        target: Callable[..., None],
+        args: tuple[object, ...] = (),
+        kwargs: dict[str, object] | None = None,
+        daemon: bool | None = None,
+        **_ignored: object,
+    ) -> None:
+        self._target = target
+        self._args = args
+        self._kwargs = kwargs or {}
+
+    def start(self) -> None:
+        self._target(*self._args, **self._kwargs)
+
+
 class TestTerminalSvixDispatch:
     @pytest.fixture
-    def mock_outgoing(self) -> Generator[dict[str, object], None, None]:
-        with (
-            patch("app.services.outgoing_webhooks.events.on_sync_started", autospec=True) as started,
-            patch("app.services.outgoing_webhooks.events.on_sync_completed", autospec=True) as completed,
-            patch("app.services.outgoing_webhooks.events.on_sync_failed", autospec=True) as failed,
-        ):
-            yield {"started": started, "completed": completed, "failed": failed}
+    def mock_outgoing(self, mocker: MockerFixture) -> dict[str, object]:
+        threading_shim = SimpleNamespace(Thread=_InlineThread, Event=threading.Event)
+        mocker.patch("app.services.sync_status_service.threading", threading_shim)
+        return {
+            "started": mocker.patch("app.services.outgoing_webhooks.events.on_sync_started", autospec=True),
+            "completed": mocker.patch("app.services.outgoing_webhooks.events.on_sync_completed", autospec=True),
+            "failed": mocker.patch("app.services.outgoing_webhooks.events.on_sync_failed", autospec=True),
+        }
 
     def test_started_dispatches_outgoing_started(
         self,
@@ -117,6 +144,24 @@ class TestTerminalSvixDispatch:
     ) -> None:
         sync_status_service.emit_sync_completed(user_id, "garmin", SyncSource.PULL, run_id="run_b")
         mock_outgoing["completed"].assert_called_once()
+
+    def test_completed_forwards_the_run_window(
+        self,
+        user_id: str,
+        mock_outgoing: dict[str, object],
+    ) -> None:
+        sync_status_service.emit_sync_completed(
+            user_id,
+            "oura",
+            SyncSource.PULL,
+            run_id="run_w",
+            window_start=datetime(2026, 12, 1, tzinfo=timezone.utc),
+            window_end=datetime(2026, 12, 8, tzinfo=timezone.utc),
+        )
+
+        kwargs = mock_outgoing["completed"].call_args.kwargs
+        assert kwargs["window_start"] == "2026-12-01T00:00:00+00:00"
+        assert kwargs["window_end"] == "2026-12-08T00:00:00+00:00"
 
     @pytest.mark.parametrize(("scope", "rolls_up"), [(SyncScope.HISTORICAL, True), (SyncScope.LIVE, False)])
     def test_a_finished_history_sync_rolls_up_right_away(
