@@ -1093,13 +1093,7 @@ class Oura247Data(Base247DataTemplate):
         start_time: datetime,
         end_time: datetime,
     ) -> Iterator[list[dict[str, Any]]]:
-        """Yield heart rate data one 30-day chunk at a time.
-
-        Oura limits the timerange to 30 days per request, so a long history sync is
-        several requests. Handing each chunk back as it arrives lets the caller save
-        it before fetching the next one, which keeps a single chunk in memory instead
-        of the whole window.
-        """
+        """Yield the window one 30-day request at a time, so the caller saves each chunk before the next."""
         chunk_start = start_time.astimezone(timezone.utc)
         end_utc = end_time.astimezone(timezone.utc)
         while chunk_start < end_utc:
@@ -1118,7 +1112,6 @@ class Oura247Data(Base247DataTemplate):
         start_time: datetime,
         end_time: datetime,
     ) -> WriteCounts:
-        """Fetch and save heart rate data chunk by chunk."""
         counts = WriteCounts(0, 0)
         for chunk in self.iter_heart_rate_chunks(db, user_id, start_time, end_time):
             counts = counts + self.save_heart_rate_data(db, user_id, chunk)
