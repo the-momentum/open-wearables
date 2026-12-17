@@ -284,7 +284,7 @@ class EventRecordService(
         """Give the record's external_id to the overlapping night of its provider stored without one."""
         self.crud.claim_sleep_stored_without_id(db_session, user_id, record)
 
-    def find_adjacent_sleep_record(
+    def find_adjacent_sleep_records(
         self,
         db_session: DbSession,
         user_id: UUID,
@@ -294,9 +294,9 @@ class EventRecordService(
         source: str | None = None,
         provider: str | None = None,
         source_app_id: str | None = None,
-    ) -> EventRecord | None:
-        """Find an existing sleep session adjacent to [start_time, end_time]."""
-        return self.crud.find_adjacent_sleep_record(
+    ) -> list[EventRecord]:
+        """Find all sleep sessions adjacent to [start_time, end_time]."""
+        return self.crud.find_adjacent_sleep_records(
             db_session,
             user_id,
             start_time,
@@ -306,6 +306,11 @@ class EventRecordService(
             provider=provider,
             source_app_id=source_app_id,
         )
+
+    def delete_merged_sleep_records(self, db_session: DbSession, records: list[EventRecord]) -> None:
+        """Keep the row locks until the replacement sleep session is written."""
+        for record in records:
+            self.crud.delete_flush(db_session, record)
 
     def upsert_meals(
         self,

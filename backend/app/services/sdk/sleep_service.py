@@ -516,9 +516,9 @@ def _calculate_final_metrics(stages: list[SleepStateStage]) -> tuple[dict, list[
 
     # Determine processing strategy based on what stage types are present:
     # - Only in_bed (no sleeping/light/deep/rem): treat in_bed as sleeping (legacy devices)
-    # - Detailed phases present (light/deep/rem): use only detailed + awake, drop sleeping wrapper
+    # - A generic sleeping interval can wrap detailed stages or belong to a separate part of the night.
     # - Only sleeping (no detailed): use sleeping + awake as-is
-    has_detailed = any(s.stage in ("light", "deep", "rem") for s in stages)
+    detailed = [s for s in stages if s.stage in ("light", "deep", "rem")]
     has_sleep_data = any(s.stage in ("sleeping", "light", "deep", "rem") for s in stages)
 
     if not has_sleep_data:
@@ -529,8 +529,17 @@ def _calculate_final_metrics(stages: list[SleepStateStage]) -> tuple[dict, list[
             for s in stages
             if s.stage != "unknown"
         ]
-    elif has_detailed:
-        processable = [s for s in stages if s.stage not in ("in_bed", "sleeping", "unknown")]
+    elif detailed:
+        # Keep disjoint generic sleep, including intervals that just touch a detailed stage.
+        processable = [
+            s
+            for s in stages
+            if s.stage not in ("in_bed", "unknown")
+            and not (
+                s.stage == "sleeping"
+                and any(s.start_time < phase.end_time and phase.start_time < s.end_time for phase in detailed)
+            )
+        ]
     else:
         processable = [s for s in stages if s.stage not in ("in_bed", "unknown")]
 
@@ -601,14 +610,8 @@ def _calculate_final_metrics(stages: list[SleepStateStage]) -> tuple[dict, list[
 def finish_sleep(db_session: DbSession, user_id: str, state: SleepState) -> None:
     """Finish a sleep session and save the record to the database.
 
-    Before creating a new record the function checks whether an existing adjacent
-    sleep session is already in the database (gap ≤ ``sleep_end_gap_minutes``).
-    When found, the two sessions are merged: the existing record is deleted and a
-    new record is created from the combined stages.  This handles the Apple SDK
-    pattern of sending one night's sleep as many consecutive small payloads — each
-    payload is finalized immediately (historical data is available right away) and
-    each merge step extends the accumulated DB record until the whole night is
-    represented as a single session.
+    A late upload can bridge multiple finalized parts of the same night.
+    Combine their stages in a single pass so overlapping samples count once.
     """
     if not state.has_sleep_stage:
         # Awake alone waits for the writer's next upload; once the writer goes quiet it is dropped.
@@ -622,9 +625,8 @@ def finish_sleep(db_session: DbSession, user_id: str, state: SleepState) -> None
     lookup_start = own_stages[0].start_time if own_stages else state.start_time
     lookup_end = own_stages[-1].end_time if own_stages else state.end_time
 
-    # --- Merge with an adjacent existing session if one exists ---
     source_for_lookup = state.source_name if state.source_name != "unknown" else None
-    adjacent = event_record_service.find_adjacent_sleep_record(
+    adjacent = event_record_service.find_adjacent_sleep_records(
         db_session,
         UUID(user_id),
         lookup_start,
@@ -635,21 +637,22 @@ def finish_sleep(db_session: DbSession, user_id: str, state: SleepState) -> None
         source_app_id=state.source_app_id,
     )
 
-    # Deserialise the stored stages back to SleepStateStage so we can feed them into
-    # _calculate_final_metrics together with the new stages. They go first, so a stored
-    # stage keeps winning a tie with a new one.
+    # Stored stages come first so they win ties with the new upload. Leave records
+    # without usable stages intact since their durations cannot be reconstructed.
+    merged: list[EventRecord] = []
     stages: list[SleepStateStage] = []
-    if adjacent is not None and adjacent.sleep_detail and adjacent.sleep_detail.sleep_stages:
-        for s in adjacent.sleep_detail.sleep_stages:
-            with contextlib.suppress(Exception):
-                stages.append(SleepStateStage.model_validate(s))
-    stages += state.stages
+    for record in adjacent:
+        if not record.sleep_detail or not record.sleep_detail.sleep_stages:
+            continue
+        try:
+            stored = [SleepStateStage.model_validate(stage) for stage in record.sleep_detail.sleep_stages]
+        except ValueError:
+            continue
+        stages.extend(stored)
+        merged.append(record)
 
-    # Stored stages have no in_bed, so don't re-trim the awake the record already counted.
-    stages = _drop_leading_awake(
-        stages,
-        protect_from=adjacent.start_datetime if adjacent is not None else None,
-    )
+    protect_from = min((record.start_datetime for record in merged), default=None)
+    stages = _drop_leading_awake(stages + state.stages, protect_from=protect_from)
 
     # Recalculate metrics from stages to handle overlaps/duplicates
     metrics, cleaned_stages = _calculate_final_metrics(stages)
@@ -661,15 +664,9 @@ def finish_sleep(db_session: DbSession, user_id: str, state: SleepState) -> None
         end_time = state.end_time
         start_time = state.start_time
 
-    if adjacent is not None:
-        # Expand the session window to cover both records.
-        start_time = min(adjacent.start_datetime, start_time)
-        end_time = max(adjacent.end_datetime, end_time)
-
-        # Remove the old record before creating the merged one (cascade deletes detail).
-        event_record_service.delete(db_session, adjacent.id)
-
-    # ---
+    for record in merged:
+        start_time = min(record.start_datetime, start_time)
+        end_time = max(record.end_datetime, end_time)
 
     total_duration = (end_time - start_time).total_seconds()
     total_sleep_seconds = (
@@ -715,11 +712,26 @@ def finish_sleep(db_session: DbSession, user_id: str, state: SleepState) -> None
     )
 
     try:
+        score_state = state
+        if merged:
+            # Deleting the old sessions cascades to their scores. A fresh SDK score takes precedence.
+            if state.sleep_score is None and state.provider in ProviderName:
+                stored_score = health_score_service.latest_sleep_score_for_sessions(
+                    db_session, UUID(user_id), ProviderName(state.provider), [record.id for record in merged]
+                )
+                if stored_score is not None and stored_score.value is not None:
+                    score_state = state.model_copy(
+                        update={
+                            "sleep_score": float(stored_score.value),
+                            "zone_offset": state.zone_offset or stored_score.zone_offset,
+                        }
+                    )
+            event_record_service.delete_merged_sleep_records(db_session, merged)
         created_or_existing_record = event_record_service.create(db_session, sleep_record)
         # Always use the returned record's ID (whether newly created or existing)
         detail_for_record = detail.model_copy(update={"record_id": created_or_existing_record.id})
         event_record_service.create_detail(db_session, detail_for_record, detail_type=EventCategory.SLEEP)
-        _save_provider_sleep_score(db_session, user_id, state, created_or_existing_record, start_time)
+        _save_provider_sleep_score(db_session, user_id, score_state, created_or_existing_record, start_time)
         # Delete from Redis only after a successful DB write so a transient error
         # keeps the session available for the next periodic finalization attempt.
         delete_sleep_state(user_id, state)
