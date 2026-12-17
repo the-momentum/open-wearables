@@ -1576,7 +1576,8 @@ class EventRecordRepository(
         - elevation_meters, distance_meters, energy_burned_kcal
         """
         local_workout_date = cast(
-            self.model.end_datetime + cast(func.coalesce(self.model.zone_offset, "+00:00"), Interval),
+            func.timezone("UTC", self.model.end_datetime)
+            + cast(func.coalesce(self.model.zone_offset, "+00:00"), Interval),
             Date,
         )
         # The bounds as UTC calendar days, the way daily_activity cuts them. A timestamptz
