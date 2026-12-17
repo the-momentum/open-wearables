@@ -165,6 +165,8 @@ describe('checkTemplate', () => {
     ['a ``` line followed by ~', '```\nlog\n```~\n## Result\n```'],
     ['an indented opening ```', '  ```text\nlog\n```'],
     ['an indented opening ~~~', '  ~~~text\nlog\n~~~'],
+    ['its opening fence on a numbered item', '1. ```bash\n   uv run pytest\n   ```'],
+    ['its opening fence on a bullet', '- ```\n  ## Result\n  ```'],
   ]) {
     it(`reads a code block with ${name} as an answer`, () => {
       const body = FILLED.replace('Imported an export.xml and compared the totals.', evidence);
@@ -193,11 +195,13 @@ describe('checkTemplate', () => {
     assert.deepEqual(check(body), { missing: [], empty: [] });
   });
 
-  it('counts an image without alt text as an answer', () => {
-    const body = FILLED.replace('Imported an export.xml and compared the totals.', '![](https://example.com/after.png)');
+  for (const image of ['![](https://example.com/after.png)', '![#12](https://example.com/after.png)']) {
+    it(`counts an image (${image}) as an answer`, () => {
+      const body = FILLED.replace('Imported an export.xml and compared the totals.', image);
 
-    assert.deepEqual(check(body), { missing: [], empty: [] });
-  });
+      assert.deepEqual(check(body), { missing: [], empty: [] });
+    });
+  }
 
   it('counts ### sub-sections as content', () => {
     const body = FILLED.replace('Imported an export.xml and compared the totals.', '### Before\n200 steps');
