@@ -7,8 +7,9 @@ dispatch, and the SSE replay/streaming generator.
 import json
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -92,10 +93,36 @@ class TestEmitAndPersist:
         assert summary.status == SyncStatus.SUCCESS.value
 
 
+class _InlineThread:
+    """Run the dispatched work on the calling thread.
+
+    ``emit_event`` hands the outgoing webhook to a daemon thread, so the mocks
+    are still pending when a test asserts on them. Running the target inline
+    keeps the dispatch observable as soon as ``emit_sync_completed`` returns.
+    """
+
+    def __init__(
+        self,
+        target: Callable[..., None],
+        args: tuple[object, ...] = (),
+        kwargs: dict[str, object] | None = None,
+        daemon: bool | None = None,
+        **_ignored: object,
+    ) -> None:
+        self._target = target
+        self._args = args
+        self._kwargs = kwargs or {}
+
+    def start(self) -> None:
+        self._target(*self._args, **self._kwargs)
+
+
 class TestTerminalSvixDispatch:
     @pytest.fixture
     def mock_outgoing(self) -> Generator[dict[str, object], None, None]:
+        threading_shim = SimpleNamespace(Thread=_InlineThread, Event=threading.Event)
         with (
+            patch("app.services.sync_status_service.threading", threading_shim),
             patch("app.services.outgoing_webhooks.events.on_sync_started", autospec=True) as started,
             patch("app.services.outgoing_webhooks.events.on_sync_completed", autospec=True) as completed,
             patch("app.services.outgoing_webhooks.events.on_sync_failed", autospec=True) as failed,
