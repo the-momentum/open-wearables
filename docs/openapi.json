@@ -16370,6 +16370,38 @@
         "title": "DataTypeKind",
         "description": "What sort of thing a data type entry describes.\n\nProviders report at different granularities. SDK uploads report per series type,\nwhile REST pulls report per fetch task, and one task can write several series types.\nThe kind records which of those a row represents so the two are not confused."
       },
+      "DeletionsNotFoundEvent": {
+        "properties": {
+          "eventType": {
+            "type": "string",
+            "const": "deletions_not_found",
+            "title": "Eventtype"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "dataType": {
+            "type": "string",
+            "title": "Datatype"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eventType",
+          "timestamp",
+          "dataType",
+          "count"
+        ],
+        "title": "DeletionsNotFoundEvent",
+        "description": "Deletions the SDK dropped because no day filter held their sample id, so the server keeps those samples."
+      },
       "DeveloperRead": {
         "properties": {
           "id": {
@@ -19838,11 +19870,15 @@
                 },
                 {
                   "$ref": "#/components/schemas/DeviceStateEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/DeletionsNotFoundEvent"
                 }
               ],
               "discriminator": {
                 "propertyName": "eventType",
                 "mapping": {
+                  "deletions_not_found": "#/components/schemas/DeletionsNotFoundEvent",
                   "device_state": "#/components/schemas/DeviceStateEvent",
                   "historical_data_sync_start": "#/components/schemas/HistoricalDataSyncStartEvent",
                   "historical_data_type_sync_end": "#/components/schemas/HistoricalDataTypeSyncEndEvent"

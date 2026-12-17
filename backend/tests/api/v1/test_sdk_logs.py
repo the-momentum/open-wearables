@@ -38,6 +38,13 @@ SYNC_END_EVENT = {
     "durationMs": 1200,
 }
 
+DELETIONS_NOT_FOUND_EVENT = {
+    "eventType": "deletions_not_found",
+    "timestamp": "2026-04-09T10:00:06Z",
+    "dataType": "HKQuantityTypeIdentifierHeartRate",
+    "count": 3,
+}
+
 DEVICE_STATE_EVENT = {
     "eventType": "device_state",
     "timestamp": "2026-04-09T10:00:00Z",
@@ -105,6 +112,22 @@ class TestSDKLogsHappyPath:
             json=_payload(DEVICE_STATE_EVENT),
         )
         assert response.status_code == 202
+
+    def test_deletions_not_found_logged(self, mocker: MockerFixture, client: TestClient, db: Session) -> None:
+        mocker.patch("app.api.routes.v1.sdk_logs.store_raw_payload", autospec=True)
+        mock_log = mocker.patch("app.api.routes.v1.sdk_logs.logger", autospec=True)
+        api_key = ApiKeyFactory()
+        response = client.post(
+            _url(),
+            headers={"X-Open-Wearables-API-Key": api_key.plain_key},
+            json=_payload(DELETIONS_NOT_FOUND_EVENT),
+        )
+        assert response.status_code == 202
+        assert mock_log.info.call_args.kwargs == IsPartialDict(
+            event_types=["deletions_not_found"],
+            deletions_not_found=3,
+            deletions_not_found_types=[SeriesType.heart_rate.value],
+        )
 
     def test_provider_omitted_defaults_to_unknown(self, mocker: MockerFixture, client: TestClient, db: Session) -> None:
         mock_store = mocker.patch("app.api.routes.v1.sdk_logs.store_raw_payload", autospec=True)
@@ -324,3 +347,11 @@ class TestSDKLogsValidation:
             json={"provider": "apple", "events": [DEVICE_STATE_EVENT]},
         )
         assert response.status_code == 422
+
+    def test_deletions_not_found_add_up_over_types(self) -> None:
+        steps = {**DELETIONS_NOT_FOUND_EVENT, "dataType": "HKQuantityTypeIdentifierStepCount", "count": 2}
+
+        fields = _event_fields(SDKLogRequest(**_payload(DELETIONS_NOT_FOUND_EVENT, steps)))
+
+        assert fields["deletions_not_found"] == 5
+        assert fields["deletions_not_found_types"] == sorted([SeriesType.heart_rate.value, SeriesType.steps.value])
