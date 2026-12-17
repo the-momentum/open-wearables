@@ -637,10 +637,12 @@ const server = Bun.serve({
 			return json(
 				{
 					id: 'invite-1',
-					code: 'ABCD-1234',
+					code: 'ABCD2345',
 					user_id: inviteMatch[1],
 					expires_at: '2026-09-09T12:00:00Z',
-					created_at: '2026-09-08T12:00:00Z'
+					created_at: '2026-09-08T12:00:00Z',
+					invite_url: 'https://connect.openwearables.io/i#v=1&h=localhost:8787&c=ABCD-2345',
+					qr_svg: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>'
 				},
 				201
 			);

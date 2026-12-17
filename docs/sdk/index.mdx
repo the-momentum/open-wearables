@@ -82,7 +82,7 @@ For any real integration, use the **backend token flow**: your backend mints a s
 
 With an invitation code, a single-use code is issued via [`POST /api/v1/users/{user_id}/invitation-code`](/api-reference/external:-mobile-sdk/generate-invitation-code) - from the dashboard or the API - and the app redeems it directly against the public [`POST /api/v1/invitation-code/redeem`](/api-reference/external:-mobile-sdk/redeem-invitation-code) to obtain SDK tokens. Two situations are possible: in the primary case the same person generates the code in their own dashboard and enters it in their own app, so it never leaves that person. A code can also be delegated - for example a coach or clinician issuing one for a client - and **only in that hand-off** does the code travel to someone else; when it does, use a **secure channel**, because the code is the sole credential (single-use blocks replay after redemption, but not first-use theft if the code is intercepted in transit).
 
-The generate response also returns `invite_url`, a link that opens the Open Wearables Connect app with the server and code filled in (they travel in the URL fragment, so they never reach a web server), and `qr_svg`, the same link as a QR code. Before redeeming, an app can call the public [`POST /api/v1/invitation-code/validate`](/api-reference/external:-mobile-sdk/validate-invitation-code) to check a code without using it up. Both endpoints accept the code as issued (`K7M4Q9XP`) or as displayed (`K7M4-Q9XP`), in any letter case, and share a limit of attempts per client IP (`INVITATION_CODE_RATE_LIMIT_PER_MINUTE`, default 10). Behind a reverse proxy, set `FORWARDED_ALLOW_IPS` so the limit sees the client's address rather than the proxy's.
+The generate response also returns `invite_url`, a link that opens the Open Wearables Connect app with the server and code filled in (they travel in the URL fragment, so they never reach a web server), and `qr_svg`, the same link as a QR code. [`POST /api/v1/users/{user_id}/invitation-code/email`](/api-reference/external:-mobile-sdk/email-invitation-code) emails that code to the user: a button that opens the app, the link as an attached QR code, and the server and code for typing in by hand (needs `SMTP_HOST` or `RESEND_API_KEY`). Before redeeming, an app can call the public [`POST /api/v1/invitation-code/validate`](/api-reference/external:-mobile-sdk/validate-invitation-code) to check a code without using it up. Both endpoints accept the code as issued (`K7M4Q9XP`) or as displayed (`K7M4-Q9XP`), in any letter case, and share a limit of attempts per client IP (`INVITATION_CODE_RATE_LIMIT_PER_MINUTE`, default 10). Behind a reverse proxy, set `FORWARDED_ALLOW_IPS` so the limit sees the client's address rather than the proxy's.
 
 When the instance is registered for the Open Wearables Connect app (Settings > Mobile app), validate also returns `seat_request`, a short-lived token the app exchanges at the Open Wearables license server for an app seat before redeeming, and [`POST /api/v1/sdk/users/{user_id}/seat-request`](/api-reference/external:-mobile-sdk/create-seat-request) issues a fresh one to a connected app. Registration is opt-in: until an administrator registers, the instance never contacts the license server and `seat_request` is `null`. The license server receives a random instance id, a public key, the admin email and the consents given at registration, and for each app user only a pseudonymous id (an HMAC it cannot reverse) when a seat is claimed or released - never the server address, user names or emails, or health data.
 
@@ -124,15 +124,18 @@ curl -X DELETE "https://api.openwearables.io/api/v1/users/$USER_ID/connections/a
 
 A `204` means the connection is revoked. The endpoint is idempotent, so a retry after a failed sign-out is safe, and a `404` means there was no connection to revoke.
 
-An SDK token is deliberately narrower here than a developer JWT or an API key:
+An SDK token only reaches its own user's connections: when the `user_id` in the path is another user, the response is `403`.
 
-| Rule | Response when violated |
-|------|------------------------|
-| The token's user must be the `user_id` in the path | `403` |
-| The provider must be one that can be fed by the SDK (Apple Health, Health Connect, Samsung Health) | `403` |
-| The connection must not hold OAuth tokens - cloud connections such as Google Health are out of the app's reach | `403` |
+### Cloud accounts
 
-No provider deregistration runs on this path: signing out of an app is not a reason to unregister the user from the provider's API. The resulting `connection.revoked` webhook carries `reason: "sdk_sign_out"`, which distinguishes it from a disconnect made in the dashboard.
+The same call disconnects a cloud account the user connected, such as Garmin or Oura, so an app can offer Disconnect without going through your backend. What happens depends on the provider:
+
+| Provider | Deregistered from the provider's API | `reason` in the `connection.revoked` webhook |
+|----------|--------------------------------------|----------------------------------------------|
+| Apple Health, Health Connect, Samsung Health | No | `sdk_sign_out` |
+| Cloud providers | Yes, where the provider supports it | `app_disconnect` |
+
+Disconnecting a cloud account clears its OAuth tokens, so the user has to authorize again to reconnect. Signing out of the app does not disconnect cloud accounts: call the endpoint for each one the user wants to disconnect.
 
 <Note>
   Revoking permissions in the iOS Settings app and deleting the app cannot be reported - the SDK never runs again to make the call. Treat a connection that stops uploading as a separate signal from one that was explicitly revoked.

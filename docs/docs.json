@@ -165,6 +165,7 @@
                   "developer-portal/settings/providers",
                   "developer-portal/settings/priorities",
                   "developer-portal/settings/data-lifecycle",
+                  "developer-portal/settings/mobile-app",
                   "developer-portal/settings/team",
                   "developer-portal/settings/seed-data-generator"
                 ]
@@ -350,8 +351,12 @@
               "POST /api/v1/sdk/users/{user_id}/logs",
               "POST /api/v1/users/{user_id}/token",
               "POST /api/v1/users/{user_id}/invitation-code",
+              "POST /api/v1/users/{user_id}/invitation-code/email",
               "POST /api/v1/invitation-code/validate",
               "POST /api/v1/sdk/users/{user_id}/seat-request",
+              "GET /api/v1/sdk/users/{user_id}/overview",
+              "GET /api/v1/sdk/users/{user_id}/connections",
+              "POST /api/v1/sdk/users/{user_id}/data-deletion-request",
               "POST /api/v1/invitation-code/redeem"
             ]
           },
