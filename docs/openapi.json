@@ -10318,6 +10318,37 @@
                         },
                         "title": "Workouts",
                         "type": "array"
+                      },
+                      "replaceRanges": {
+                        "description": "Ranges of one record type whose stored samples are deleted before this batch is written, so the batch replaces them. Sent with every sample of the range the device still holds. Ignored for food, water, series several record types share, and a type the batch lost a record of to validation.",
+                        "items": {
+                          "description": "A range of one type whose stored samples the batch replaces, sent for a day the device deleted from.",
+                          "properties": {
+                            "type": {
+                              "title": "Type",
+                              "type": "string"
+                            },
+                            "start": {
+                              "format": "date-time",
+                              "title": "Start",
+                              "type": "string"
+                            },
+                            "end": {
+                              "format": "date-time",
+                              "title": "End",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "start",
+                            "end"
+                          ],
+                          "title": "ReplaceRange",
+                          "type": "object"
+                        },
+                        "title": "Replaceranges",
+                        "type": "array"
                       }
                     },
                     "title": "SyncRequestData",
@@ -17655,6 +17686,38 @@
         "title": "DataTypeKind",
         "description": "What sort of thing a data type entry describes.\n\nProviders report at different granularities. SDK uploads report per series type,\nwhile REST pulls report per fetch task, and one task can write several series types.\nThe kind records which of those a row represents so the two are not confused."
       },
+      "DeletionsNotFoundEvent": {
+        "properties": {
+          "eventType": {
+            "type": "string",
+            "const": "deletions_not_found",
+            "title": "Eventtype"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "dataType": {
+            "type": "string",
+            "title": "Datatype"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eventType",
+          "timestamp",
+          "dataType",
+          "count"
+        ],
+        "title": "DeletionsNotFoundEvent",
+        "description": "Deletions the SDK dropped because no day filter held their sample id, so the server keeps those samples."
+      },
       "DeveloperRead": {
         "properties": {
           "id": {
@@ -21737,11 +21800,15 @@
                 },
                 {
                   "$ref": "#/components/schemas/DeviceStateEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/DeletionsNotFoundEvent"
                 }
               ],
               "discriminator": {
                 "propertyName": "eventType",
                 "mapping": {
+                  "deletions_not_found": "#/components/schemas/DeletionsNotFoundEvent",
                   "device_state": "#/components/schemas/DeviceStateEvent",
                   "historical_data_sync_start": "#/components/schemas/HistoricalDataSyncStartEvent",
                   "historical_data_type_sync_end": "#/components/schemas/HistoricalDataTypeSyncEndEvent"

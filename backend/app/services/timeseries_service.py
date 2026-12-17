@@ -13,7 +13,7 @@ from app.config import settings
 from app.database import DbSession
 from app.integrations import rollup_queue
 from app.models import DataSource, SeriesAggregate, SeriesSample
-from app.repositories import ArchivalSettingRepository, DataPointSeriesRepository
+from app.repositories import ArchivalSettingRepository, DataPointSeriesRepository, DataSourceRepository
 from app.repositories.data_point_series_repository import AggregatedSample, Coverage, StoredWindow, WriteCounts
 from app.repositories.repositories import SourceRanking
 from app.repositories.series_aggregate_repository import SampleDay, SeriesAggregateRepository, StaleDays
@@ -23,6 +23,7 @@ from app.schemas.enums import (
     PERIOD_RESOLUTIONS,
     ComputedBy,
     PeriodKind,
+    ProviderName,
     Resolution,
     SeriesType,
     SourceSelection,
@@ -305,6 +306,37 @@ class TimeSeriesService(
         return self.crud.has_samples_in_range(
             db_session, user_id, source, device_model, series_types, start_datetime, end_datetime
         )
+
+    @staticmethod
+    def lock_replacement(db_session: DbSession, user_id: UUID, provider: ProviderName) -> None:
+        """Serialize range replacement per user and provider until commit, so two batches replacing one day
+        can't each keep its own samples."""
+        DataSourceRepository.lock_users(db_session, provider, {user_id})
+
+    def delete_range(
+        self,
+        db_session: DbSession,
+        user_id: UUID,
+        provider: ProviderName,
+        series_type: SeriesType,
+        start: datetime,
+        end: datetime,
+    ) -> tuple[int, set[tuple[UUID, date]]]:
+        """Delete what the user's sources of ``provider`` hold of ``series_type`` in ``[start, end)``; returns how
+        many went and the (source, local day) pairs they were on."""
+        return self.crud.delete_range(db_session, user_id, provider, get_series_type_id(series_type), start, end)
+
+    def delete_emptied_day_aggregates(
+        self, db_session: DbSession, series_type: SeriesType, days: Iterable[tuple[UUID, date]]
+    ) -> None:
+        """Drop the computed day aggregates of the pairs that hold no sample of ``series_type`` any more; a day
+        retention deleted keeps its aggregate, as in the rollup."""
+        days = list(days)
+        # Source marks first: a finishing retention run moves the global cutoff before it clears them.
+        marks = {source_id: rollup_queue.source_deleted_before(source_id) for source_id in {s for s, _ in days}}
+        frozen_before = ArchivalSettingRepository().deleted_before(db_session) or date.min
+        fresh = [(source_id, day) for source_id, day in days if day >= max(frozen_before, marks[source_id] or date.min)]
+        self.crud.delete_emptied_day_aggregates(db_session, get_series_type_id(series_type), fresh)
 
     def stored_in_windows(
         self, db_session: DbSession, user_id: UUID, windows: Sequence[StoredWindow]

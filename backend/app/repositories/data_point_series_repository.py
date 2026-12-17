@@ -322,6 +322,28 @@ _WINDOWED_IN_WORKOUTS = text("""
         OFFSET 0
     ) series
 """)
+_DELETE_RANGE = text("""
+    DELETE FROM series_sample s
+    USING data_source d
+    WHERE d.id = s.data_source_id AND d.user_id = :user_id AND d.provider = :provider
+      AND s.series_type_definition_id = :type_id AND s.recorded_at >= :start AND s.recorded_at < :end
+    RETURNING s.data_source_id, s.recorded_at, s.zone_offset
+""")
+# A day the range emptied keeps no computed aggregate: the rollup only replaces the days it still finds samples in.
+_DELETE_EMPTIED_DAYS = text("""
+    DELETE FROM series_aggregate a
+    USING unnest(CAST(:source_ids AS uuid[]), CAST(:days AS date[])) AS g(source_id, day)
+    WHERE a.data_source_id = g.source_id AND a.series_type_definition_id = :type_id
+      AND a.computed_by = :computed_by AND a.period_kind = :period_kind
+      AND ((a.period_start AT TIME ZONE 'UTC') + a.zone_offset::interval)::date = g.day
+      AND NOT EXISTS (
+          SELECT 1 FROM series_sample s
+          WHERE s.data_source_id = g.source_id AND s.series_type_definition_id = :type_id
+            AND s.recorded_at >= g.day - CAST(:reach AS interval)
+            AND s.recorded_at < g.day + interval '1 day' + CAST(:reach AS interval)
+            AND ((s.recorded_at AT TIME ZONE 'UTC') + coalesce(s.zone_offset, '+00:00')::interval)::date = g.day
+      )
+""")
 _RESTORE_REPLACED = text("""
     UPDATE series_sample s SET value = k.value, window_seconds = NULL, external_id = NULL
     FROM unnest(CAST(:type_ids AS int[]), CAST(:times AS timestamptz[]), CAST(:values AS numeric[]))
@@ -501,6 +523,45 @@ class DataPointSeriesRepository(
                 _RESTORE_REPLACED,
                 {"source_id": source_id, "type_ids": list(type_ids), "times": list(times), "values": list(values)},
             )
+
+    def delete_range(
+        self,
+        db_session: DbSession,
+        user_id: UUID,
+        provider: ProviderName,
+        type_id: int,
+        start: datetime,
+        end: datetime,
+    ) -> tuple[int, set[tuple[UUID, date]]]:
+        """Delete the samples of one type every source of the user's provider holds in ``[start, end)`` and queue
+        their days for the rollup; returns how many went and the (source, local day) pairs they left. The caller
+        commits."""
+        rows = db_session.execute(
+            _DELETE_RANGE,
+            {"user_id": user_id, "provider": provider.value, "type_id": type_id, "start": start, "end": end},
+        ).all()
+        days = {(row.data_source_id, local_date(row.recorded_at, row.zone_offset)) for row in rows}
+        mark_dirty_days(db_session, days)
+        return len(rows), days
+
+    def delete_emptied_day_aggregates(
+        self, db_session: DbSession, type_id: int, days: Collection[tuple[UUID, date]]
+    ) -> None:
+        """Drop the computed day aggregates of these (source, local day) pairs that hold no sample of the type."""
+        if not days:
+            return
+        source_ids, local_days = zip(*sorted(days), strict=True)
+        db_session.execute(
+            _DELETE_EMPTIED_DAYS,
+            {
+                "source_ids": list(source_ids),
+                "days": list(local_days),
+                "type_id": type_id,
+                "computed_by": ComputedBy.OPEN_WEARABLES.value,
+                "period_kind": PeriodKind.DAY.value,
+                "reach": OFFSET_REACH,
+            },
+        )
 
     def delete_samples(self, db_session: DbSession, source_id: UUID, keys: Collection[tuple[int, datetime]]) -> None:
         if keys:
