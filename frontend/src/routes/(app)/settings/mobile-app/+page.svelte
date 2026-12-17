@@ -12,6 +12,7 @@
 	import CopyableId from '$lib/components/ui/CopyableId.svelte';
 	import TextField from '$lib/components/ui/TextField.svelte';
 	import { INLINE_LINK, MICRO } from '$lib/components/ui/typography';
+	import AppSyncSettings from '$lib/components/mobile-app/AppSyncSettings.svelte';
 	import OrganisationSettings from '$lib/components/mobile-app/OrganisationSettings.svelte';
 	import SeatUsage from '$lib/components/mobile-app/SeatUsage.svelte';
 	import { formatDateTime } from '$lib/utils/datetime';
@@ -37,6 +38,13 @@
 
 	const registerMessage = $derived(messageFrom(form, 'register'));
 	const unregisterMessage = $derived(messageFrom(form, 'unregister'));
+
+	// Keyed by content: the refresh while pending brings equal settings as new objects, and the
+	// cards below would drop unsaved edits for them.
+	const savedKey = $derived(
+		JSON.stringify({ settings: data.settings, healthTypes: data.healthTypes })
+	);
+	const saved = $derived(JSON.parse(savedKey) as Pick<PageData, 'settings' | 'healthTypes'>);
 
 	// The admin clicks the link in their email in another tab: keep asking until it lands.
 	$effect(() => {
@@ -164,7 +172,9 @@
 		{/if}
 	</Card>
 
-	<OrganisationSettings settings={data.settings} {form} />
+	<OrganisationSettings settings={saved.settings} {form} />
+
+	<AppSyncSettings settings={saved.settings} groups={saved.healthTypes} {form} />
 </div>
 
 <ConfirmDialog

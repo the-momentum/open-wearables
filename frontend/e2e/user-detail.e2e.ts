@@ -119,7 +119,10 @@ test('issues a mobile invitation code and shows what to type into the app', asyn
 	const dialog = page.getByRole('dialog', { name: 'Connect mobile app' });
 	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveValue('ABCD-2345');
 	// The address a phone dials, not the one the SvelteKit server uses.
-	await expect(dialog.getByRole('textbox', { name: 'Server' })).toHaveValue('localhost:8787');
+	// In full: apps other than Connect build request URLs from it as typed.
+	await expect(dialog.getByRole('textbox', { name: 'API URL' })).toHaveValue(
+		'http://localhost:8787'
+	);
 	// MOBILE_APP_ENABLED is off by default: the dialog does not name the Connect app.
 	await expect(dialog).not.toContainText('Connect app');
 	await expect(dialog.getByRole('link', { name: 'Register in Settings' })).toHaveCount(0);
@@ -140,6 +143,21 @@ test('points to Settings > Mobile app once the instance switches it on', async (
 	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveCount(0);
 	await expect(dialog.getByRole('textbox', { name: 'Server' })).toHaveCount(0);
 	await expect(dialog.getByText('Enter manually')).toHaveCount(0);
+});
+
+test('does not call the app disabled when its registration cannot be checked', async ({
+	page,
+	request
+}) => {
+	await request.post('http://localhost:8787/__mobile-app-on');
+	await request.post('http://localhost:8787/__fail/app-registration');
+	await page.goto(`/users/${CONNECTED}`);
+	await page.getByRole('button', { name: 'Mobile app' }).click();
+
+	const dialog = page.getByRole('dialog', { name: 'Connect mobile app' });
+	await expect(dialog.getByRole('alert')).toBeVisible();
+	await expect(dialog).not.toContainText('is not enabled');
+	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveCount(0);
 });
 
 test('keeps backfill history and live activity apart', async ({ page }) => {

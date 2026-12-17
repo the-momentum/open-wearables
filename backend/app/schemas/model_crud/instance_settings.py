@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl, ValidationInfo, field_validator
 
+from app.constants.app_health_types import APP_HEALTH_TYPES, MAX_APP_SYNC_DAYS_BACK
+
 
 class InstanceSettingsRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -14,6 +16,8 @@ class InstanceSettingsRead(BaseModel):
     terms_url: str | None = None
     require_acceptance: bool = False
     legal_documents_version: int = 1
+    app_health_types: list[str] | None = None
+    app_sync_days_back: int | None = None
     updated_at: datetime | None = None
 
 
@@ -35,6 +39,18 @@ class InstanceSettingsUpdate(BaseModel):
         description="Publish a new version of the documents without changing their URLs, "
         "so users who must accept them are asked again. A URL change bumps the version by itself.",
     )
+    app_health_types: list[str] | None = Field(
+        None,
+        min_length=1,
+        description="Health data types the Connect app asks for (names from GET /instance/app-health-types); "
+        "null asks for every type the app knows",
+    )
+    app_sync_days_back: int | None = Field(
+        None,
+        ge=1,
+        le=MAX_APP_SYNC_DAYS_BACK,
+        description="Days of history the Connect app's first sync reads; null reads all of it",
+    )
 
     @field_validator("organization_name", "logo_url", "support_email", "privacy_policy_url", "terms_url", mode="before")
     @classmethod
@@ -48,6 +64,16 @@ class InstanceSettingsUpdate(BaseModel):
         if value is not None and value.scheme != "https":
             raise ValueError(f"{info.field_name} must use https")
         return value
+
+    @field_validator("app_health_types")
+    @classmethod
+    def _known_health_types(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        if not set(value) <= set(APP_HEALTH_TYPES):
+            raise ValueError("Unknown health data type; GET /api/v1/instance/app-health-types lists the known ones")
+        # Catalog order without duplicates, so the same selection always reads back the same.
+        return [t for t in APP_HEALTH_TYPES if t in value]
 
 
 class InstanceInfo(BaseModel):
@@ -83,3 +109,16 @@ class InstanceInfo(BaseModel):
         1,
         description="Current version of the documents; an app asks again when the version it accepted differs",
     )
+    app_health_types: list[str] | None = Field(
+        None,
+        description="Health data types (mobile SDK HealthDataType names) the app asks the phone for; "
+        "null asks for every type the app knows. An app skips names it does not know.",
+    )
+    app_sync_days_back: int | None = Field(
+        None, description="Days of history the app's first sync reads; null reads all of it"
+    )
+
+
+class AppHealthTypeGroup(BaseModel):
+    name: str
+    types: list[str]

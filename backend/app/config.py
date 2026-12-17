@@ -303,8 +303,9 @@ class Settings(BaseSettings):
     # SDK INVITATION CODE SETTINGS
     user_invitation_code_expire_days: int = 7
     # An 8-character code carries 40 bits, so validate and redeem are limited per client IP.
-    # Behind a reverse proxy, set FORWARDED_ALLOW_IPS so the client IP is not the proxy's.
-    invitation_code_rate_limit_per_minute: int = 10
+    # Behind a reverse proxy, set FORWARDED_ALLOW_IPS so the client IP is not the proxy's; without it
+    # the whole instance shares one limit, so the default leaves room for onboarding a group at once.
+    invitation_code_rate_limit_per_minute: int = 60
     # Page that opens the Open Wearables Connect app; the server and code ride in the URL fragment.
     connect_app_link_base: str = "https://connect.openwearables.io/i"
     # License server of the Open Wearables Connect app. Contacted only after an administrator

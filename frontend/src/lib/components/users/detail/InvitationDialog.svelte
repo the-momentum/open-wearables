@@ -19,6 +19,7 @@
 	let {
 		open = $bindable(false),
 		user,
+		message,
 		invitation,
 		appEnabled,
 		seats,
@@ -28,10 +29,12 @@
 	}: {
 		open?: boolean;
 		user: User;
+		/** Why no invitation could be issued, when the attempt failed. */
+		message?: string;
 		invitation: InvitationCode | null;
 		appEnabled: boolean;
 		seats: AppEntitlement | null;
-		/** MOBILE_APP_ENABLED: off, the dialog shows the code and server only and never names the Connect app. */
+		/** MOBILE_APP_ENABLED: off, the dialog shows the code and API URL only and never names the Connect app. */
 		mobileApp?: boolean;
 		sentTo?: string;
 		emailMessage?: string;
@@ -79,7 +82,12 @@
 
 {#snippet manual(code: InvitationCode)}
 	{#if apiUrl}
-		<CopyField label="Server" value={server} />
+		{#if mobileApp}
+			<CopyField label="Server" value={server} />
+		{:else}
+			<!-- Other apps build request URLs from this as typed, so it keeps its scheme and path. -->
+			<CopyField label="API URL" value={apiUrl} />
+		{/if}
 	{:else}
 		<Alert>No VITE_API_URL is configured, so the address a device should dial is unknown.</Alert>
 	{/if}
@@ -91,7 +99,9 @@
 
 <Sheet bind:open title="Connect mobile app">
 	<div class="flex flex-col gap-5 px-4 pb-2">
-		{#if !mobileApp}
+		{#if message}
+			<Alert>{message}</Alert>
+		{:else if !mobileApp}
 			<p class="text-sm text-muted-foreground">
 				Enter these in the Open Wearables app. The code is single use and issuing it expires any
 				earlier one.

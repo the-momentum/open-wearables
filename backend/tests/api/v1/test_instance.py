@@ -25,6 +25,8 @@ class TestGetInstanceInfo:
             "terms_url": None,
             "require_acceptance": False,
             "legal_documents_version": 1,
+            "app_health_types": None,
+            "app_sync_days_back": None,
         }
 
     def test_reflects_saved_settings(
@@ -54,6 +56,8 @@ class TestGetInstanceInfo:
             "terms_url": None,
             "require_acceptance": False,
             "legal_documents_version": 1,
+            "app_health_types": None,
+            "app_sync_days_back": None,
         }
 
 

@@ -9,8 +9,15 @@ export type InstanceSettings = {
 	terms_url: string | null;
 	require_acceptance: boolean;
 	legal_documents_version: number;
+	/** SDK health data types the Connect app asks for; null asks for every type it knows. */
+	app_health_types: string[] | null;
+	/** Days of history the app's first sync reads; null reads all of it. */
+	app_sync_days_back: number | null;
 	updated_at: string | null;
 };
+
+/** Mirrors backend `AppHealthTypeGroup`. */
+export type AppHealthTypeGroup = { name: string; types: string[] };
 
 export type InstanceSettingsUpdate = Partial<
 	Pick<
@@ -21,6 +28,8 @@ export type InstanceSettingsUpdate = Partial<
 		| 'privacy_policy_url'
 		| 'terms_url'
 		| 'require_acceptance'
+		| 'app_health_types'
+		| 'app_sync_days_back'
 	> & {
 		/** Publishes a new version of documents whose URLs stay the same. */
 		bump_legal_documents_version: boolean;
@@ -28,6 +37,9 @@ export type InstanceSettingsUpdate = Partial<
 >;
 
 const SETTINGS = '/api/v1/instance/settings';
+
+export const fetchAppHealthTypes = (accessToken: string) =>
+	apiGet<AppHealthTypeGroup[]>('/api/v1/instance/app-health-types', accessToken);
 
 export const fetchInstanceSettings = (accessToken: string) =>
 	apiGet<InstanceSettings>(SETTINGS, accessToken);

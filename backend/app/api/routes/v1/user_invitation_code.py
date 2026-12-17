@@ -111,7 +111,7 @@ def validate_invitation_code(
 
     The code is accepted as issued (`K7M4Q9XP`) or as displayed (`K7M4-Q9XP`), in
     any letter case. Validate and redeem share a limit of attempts per client IP
-    (`INVITATION_CODE_RATE_LIMIT_PER_MINUTE`, default 10); over it they return 429.
+    (`INVITATION_CODE_RATE_LIMIT_PER_MINUTE`, default 60); over it they return 429.
     """
     return user_invitation_code_service.validate(db, payload.code)
 

@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { attempt, field } from '$lib/server/form';
+import { attempt, field, jsonField } from '$lib/server/form';
 import { requireToken } from '$lib/server/guard';
 import {
 	fetchAppEntitlement,
@@ -9,7 +9,11 @@ import {
 	type AppEntitlement
 } from '$lib/server/app-registration';
 import { readFeatures } from '$lib/server/config';
-import { fetchInstanceSettings, saveInstanceSettings } from '$lib/server/instance';
+import {
+	fetchAppHealthTypes,
+	fetchInstanceSettings,
+	saveInstanceSettings
+} from '$lib/server/instance';
 import type { Actions, PageServerLoad } from './$types';
 
 /** The tab is opt-in (MOBILE_APP_ENABLED): switched off, it is not there at all. */
@@ -23,16 +27,24 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 	const { developer, features } = await parent();
 	if (!features.mobileApp) error(404, 'Not found');
 	const accessToken = await requireToken(locals);
-	const [registration, settings] = await Promise.all([
+	const [registration, settings, healthTypes] = await Promise.all([
 		fetchAppRegistration(accessToken),
-		fetchInstanceSettings(accessToken)
+		fetchInstanceSettings(accessToken),
+		// Without the catalog only the Synced data card has nothing to offer.
+		fetchAppHealthTypes(accessToken).catch(() => null)
 	]);
 	let entitlement: AppEntitlement | null = null;
 	if (registration.status === 'active') {
 		// The license server being down must not take the tab with it.
 		entitlement = await fetchAppEntitlement(accessToken).catch(() => null);
 	}
-	return { registration, entitlement, settings, developerEmail: developer?.email ?? '' };
+	return {
+		registration,
+		entitlement,
+		settings,
+		healthTypes,
+		developerEmail: developer?.email ?? ''
+	};
 };
 
 export const actions: Actions = {
@@ -78,6 +90,23 @@ export const actions: Actions = {
 		};
 		return attempt(
 			'saveLegal',
+			update,
+			() => saveInstanceSettings(update, accessToken),
+			() => ({ saved: true })
+		);
+	},
+
+	saveSync: async ({ request, locals }) => {
+		const accessToken = await requireMobileApp(locals);
+		const form = await request.formData();
+		const days = field(form, 'app_sync_days_back');
+		// Null means "everything", so anything unreadable becomes a value the backend refuses instead.
+		const update = {
+			app_health_types: jsonField<string[] | null>(form, 'app_health_types', []),
+			app_sync_days_back: days === '' ? null : Number(days) || 0
+		};
+		return attempt(
+			'saveSync',
 			update,
 			() => saveInstanceSettings(update, accessToken),
 			() => ({ saved: true })
