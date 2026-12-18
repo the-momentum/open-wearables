@@ -1,5 +1,5 @@
 import type { Component } from 'svelte';
-import type { FieldGroup } from '$lib/components/ui/FieldGroups.svelte';
+import type { FieldGroup } from '#lib/components/ui/FieldGroups.svelte';
 
 /**
  * Format a reading, or keep the null that says the provider sent none - which

@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from './api';
-import type { Delivery, EventType, Subscription, WebhookPage } from '$lib/webhooks/types';
+import type { Delivery, EventType, Subscription, WebhookPage } from '#lib/webhooks/types.ts';
 
 const ENDPOINTS = '/api/v1/webhooks/endpoints';
 

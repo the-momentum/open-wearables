@@ -7,6 +7,6 @@ import { resolve } from '$app/paths';
  */
 export async function requireToken(locals: App.Locals): Promise<string> {
 	const accessToken = await locals.auth.accessToken();
-	if (!accessToken) redirect(303, resolve('/login'));
+	if (!accessToken) redirect(303, resolve('login'));
 	return accessToken;
 }

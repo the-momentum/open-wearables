@@ -1,6 +1,6 @@
 <script lang="ts">
-	import SeedForm from '$lib/components/seed/SeedForm.svelte';
-	import { messageFrom } from '$lib/utils/forms.svelte';
+	import SeedForm from '#lib/components/seed/SeedForm.svelte';
+	import { messageFrom } from '#lib/utils/forms.svelte.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();

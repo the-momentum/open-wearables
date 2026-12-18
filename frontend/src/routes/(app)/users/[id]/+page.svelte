@@ -1,10 +1,10 @@
 <script lang="ts">
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
-	import ConnectionsCard from '$lib/components/users/connections/ConnectionsCard.svelte';
-	import RecentSyncsCard from '$lib/components/syncs/RecentSyncsCard.svelte';
-	import type { Connection } from '$lib/connections/types';
-	import { providerLabel } from '$lib/providers/labels';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
+	import ConnectionsCard from '#lib/components/users/connections/ConnectionsCard.svelte';
+	import RecentSyncsCard from '#lib/components/syncs/RecentSyncsCard.svelte';
+	import type { Connection } from '#lib/connections/types.ts';
+	import { providerLabel } from '#lib/providers/labels.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();

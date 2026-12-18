@@ -1,19 +1,19 @@
 import { error } from '@sveltejs/kit';
-import { attempt, field, jsonField } from '$lib/server/form';
-import { requireToken } from '$lib/server/guard';
+import { attempt, field, jsonField } from '#lib/server/form.ts';
+import { requireToken } from '#lib/server/guard.ts';
 import {
 	fetchAppEntitlement,
 	fetchAppRegistration,
 	registerApp,
 	unregisterApp,
 	type AppEntitlement
-} from '$lib/server/app-registration';
-import { readFeatures } from '$lib/server/config';
+} from '#lib/server/app-registration.ts';
+import { readFeatures } from '#lib/server/config.ts';
 import {
 	fetchAppHealthTypes,
 	fetchInstanceSettings,
 	saveInstanceSettings
-} from '$lib/server/instance';
+} from '#lib/server/instance.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** The tab is opt-in (MOBILE_APP_ENABLED): switched off, it is not there at all. */

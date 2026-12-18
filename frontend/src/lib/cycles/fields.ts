@@ -2,9 +2,9 @@ import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import Droplet from '@lucide/svelte/icons/droplet';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 import UserPen from '@lucide/svelte/icons/user-pen';
-import { maybe, toFieldGroups, type GroupSpec } from '$lib/events/fields';
-import type { FieldGroup } from '$lib/components/ui/FieldGroups.svelte';
-import { formatDays, formatLocalDay } from '$lib/utils/format';
+import { maybe, toFieldGroups, type GroupSpec } from '#lib/events/fields.ts';
+import type { FieldGroup } from '#lib/components/ui/FieldGroups.svelte';
+import { formatDays, formatLocalDay } from '#lib/utils/format.ts';
 import { fertileWindow, phaseLabel } from './phases';
 import type { Cycle } from './types';
 

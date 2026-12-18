@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCompact, formatPercent, formatShare } from '$lib/utils/format';
+import { formatCompact, formatPercent, formatShare } from '#lib/utils/format.ts';
 import { coverageOf, providerUse, statTiles } from './stats';
 import type { SystemInfo } from './types';
 

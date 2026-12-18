@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import TabStrip from '$lib/components/ui/TabStrip.svelte';
-	import PageHeader from '$lib/components/layout/PageHeader.svelte';
-	import PendingOutlet from '$lib/components/layout/PendingOutlet.svelte';
+	import TabStrip from '#lib/components/ui/TabStrip.svelte';
+	import PageHeader from '#lib/components/layout/PageHeader.svelte';
+	import PendingOutlet from '#lib/components/layout/PendingOutlet.svelte';
 	import { resolve } from '$app/paths';
-	import { activeSettingsTab, settingsTabs } from '$lib/settings/tabs';
+	import { activeSettingsTab, settingsTabs } from '#lib/settings/tabs.ts';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
 
@@ -22,4 +22,4 @@
 
 <TabStrip label="Settings sections" {tabs} {active} spaced />
 
-<PendingOutlet within={resolve('/settings')}>{@render children()}</PendingOutlet>
+<PendingOutlet within={resolve('settings')}>{@render children()}</PendingOutlet>

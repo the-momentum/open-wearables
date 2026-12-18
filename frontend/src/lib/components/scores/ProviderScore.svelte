@@ -1,9 +1,9 @@
 <script lang="ts">
-	import ProviderMark from '$lib/components/providers/ProviderMark.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import type { ProviderReading } from '$lib/scores/group';
-	import { showDecimal } from '$lib/utils/format';
+	import ProviderMark from '#lib/components/providers/ProviderMark.svelte';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import type { ProviderReading } from '#lib/scores/group.ts';
+	import { showDecimal } from '#lib/utils/format.ts';
 
 	let { reading, labelFor }: { reading: ProviderReading; labelFor: (provider: string) => string } =
 		$props();

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
-	import Hint from '$lib/components/ui/Hint.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { CAPTION } from '$lib/components/ui/typography';
+	import Hint from '#lib/components/ui/Hint.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { CAPTION } from '#lib/components/ui/typography.ts';
 
 	let {
 		icon: Icon,

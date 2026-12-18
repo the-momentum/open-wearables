@@ -1,6 +1,6 @@
 import type { DataTimeline, TimelineSeries } from './types';
-import { weekStart } from '$lib/filters/period';
-import { isoDay } from '$lib/utils/datetime';
+import { weekStart } from '#lib/filters/period.ts';
+import { isoDay } from '#lib/utils/datetime.ts';
 
 export type Cell = { date: string; count: number };
 export type Row = { key: string; cells: Cell[]; total: number };

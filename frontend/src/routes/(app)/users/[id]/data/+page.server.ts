@@ -1,10 +1,10 @@
-import { fetchConnections } from '$lib/server/connections';
-import { requireToken } from '$lib/server/guard';
-import { fetchProviders } from '$lib/server/providers';
-import { fetchDataSummary, fetchDataTimeline } from '$lib/server/summary';
-import { lastDays, parsePeriod } from '$lib/filters/period';
-import type { TimelineGroupBy } from '$lib/summary/types';
-import { userActions } from '$lib/server/user-actions';
+import { fetchConnections } from '#lib/server/connections.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
+import { fetchDataSummary, fetchDataTimeline } from '#lib/server/summary.ts';
+import { lastDays, parsePeriod } from '#lib/filters/period.ts';
+import type { TimelineGroupBy } from '#lib/summary/types.ts';
+import { userActions } from '#lib/server/user-actions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**

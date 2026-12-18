@@ -1,14 +1,14 @@
 <script lang="ts">
 	import Users from '@lucide/svelte/icons/users';
-	import DonutChart from '$lib/components/charts/DonutChart.svelte';
-	import ShareBar from '$lib/components/charts/ShareBar.svelte';
-	import NewestUsers from '$lib/components/dashboard/NewestUsers.svelte';
-	import StatTile from '$lib/components/dashboard/StatTile.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import { providerUse, reachParts, statTiles } from '$lib/dashboard/stats';
-	import { providerLabel } from '$lib/providers/labels';
-	import { formatNumber } from '$lib/utils/format';
+	import DonutChart from '#lib/components/charts/DonutChart.svelte';
+	import ShareBar from '#lib/components/charts/ShareBar.svelte';
+	import NewestUsers from '#lib/components/dashboard/NewestUsers.svelte';
+	import StatTile from '#lib/components/dashboard/StatTile.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import { providerUse, reachParts, statTiles } from '#lib/dashboard/stats.ts';
+	import { providerLabel } from '#lib/providers/labels.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

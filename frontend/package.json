@@ -21,8 +21,8 @@
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.65.2",
-		"@sveltejs/adapter-node": "^5.5.8",
-		"@sveltejs/kit": "^2.70.4",
+		"@sveltejs/adapter-node": "^6.0.7",
+		"@sveltejs/kit": "^3.5.2",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/node": "^26.6.12",
@@ -50,5 +50,8 @@
 		"bits-ui": "^2.24.0",
 		"clsx": "^2.1.1",
 		"tailwind-merge": "^3.7.3"
+	},
+	"imports": {
+		"#lib/*": "./src/lib/*"
 	}
 }

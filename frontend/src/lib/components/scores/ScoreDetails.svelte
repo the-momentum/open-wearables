@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { NOTE } from '$lib/components/ui/typography';
-	import { detailSections, hasDetail } from '$lib/scores/details';
-	import type { DayScores } from '$lib/scores/group';
+	import { NOTE } from '#lib/components/ui/typography.ts';
+	import { detailSections, hasDetail } from '#lib/scores/details.ts';
+	import type { DayScores } from '#lib/scores/group.ts';
 	import ScoreSection from './ScoreSection.svelte';
 
 	let {

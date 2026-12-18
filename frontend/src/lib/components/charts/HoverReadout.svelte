@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { TOOLTIP } from '$lib/components/ui/typography';
-	import { cn } from '$lib/utils/cn';
+	import { TOOLTIP } from '#lib/components/ui/typography.ts';
+	import { cn } from '#lib/utils/cn.ts';
 
 	let {
 		heading,

@@ -1,13 +1,13 @@
 <script lang="ts">
 	import Flame from '@lucide/svelte/icons/flame';
-	import ShareBar from '$lib/components/charts/ShareBar.svelte';
-	import EventDetails from '$lib/components/events/EventDetails.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import FieldGroups from '$lib/components/ui/FieldGroups.svelte';
-	import { NOTE } from '$lib/components/ui/typography';
-	import { macroEnergy, nutrientGroups } from '$lib/meals/nutrients';
-	import type { Meal } from '$lib/meals/types';
-	import { formatNumber } from '$lib/utils/format';
+	import ShareBar from '#lib/components/charts/ShareBar.svelte';
+	import EventDetails from '#lib/components/events/EventDetails.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import FieldGroups from '#lib/components/ui/FieldGroups.svelte';
+	import { NOTE } from '#lib/components/ui/typography.ts';
+	import { macroEnergy, nutrientGroups } from '#lib/meals/nutrients.ts';
+	import type { Meal } from '#lib/meals/types.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
 
 	let { meal, ondelete }: { meal: Meal; ondelete: () => void } = $props();
 

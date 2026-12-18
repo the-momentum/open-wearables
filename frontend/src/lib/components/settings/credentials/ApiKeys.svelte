@@ -4,17 +4,17 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import Button from '$lib/components/ui/Button.svelte';
-	import IconButton from '$lib/components/ui/IconButton.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { ID_CHIP } from '$lib/components/ui/typography';
+	import Button from '#lib/components/ui/Button.svelte';
+	import IconButton from '#lib/components/ui/IconButton.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { ID_CHIP } from '#lib/components/ui/typography.ts';
 	import NameDialog from '../NameDialog.svelte';
 	import CredentialRow from './CredentialRow.svelte';
 	import SecretReveal from './SecretReveal.svelte';
-	import type { ApiKey } from '$lib/settings/types';
+	import type { ApiKey } from '#lib/settings/types.ts';
 
 	let {
 		keys,

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { openapiEnum } from '$lib/testing/openapi';
-import type { Coverage } from '$lib/coverage/types';
-import { humanise } from '$lib/utils/text';
+import { openapiEnum } from '#lib/testing/openapi.ts';
+import type { Coverage } from '#lib/coverage/types.ts';
+import { humanise } from '#lib/utils/text.ts';
 import { countsOf } from './summary';
 import { SEED_PROVIDERS, WORKOUT_BOUND, WORKOUT_TYPE_GROUPS, seriesGroups } from './catalogue';
 import {

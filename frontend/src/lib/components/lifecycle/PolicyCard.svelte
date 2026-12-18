@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import Switch from '$lib/components/ui/Switch.svelte';
-	import { FIELD } from '$lib/components/ui/field';
+	import Card from '#lib/components/ui/Card.svelte';
+	import Switch from '#lib/components/ui/Switch.svelte';
+	import { FIELD } from '#lib/components/ui/field.ts';
 
 	let {
 		icon,

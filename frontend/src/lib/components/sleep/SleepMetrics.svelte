@@ -3,11 +3,11 @@
 	import Gauge from '@lucide/svelte/icons/gauge';
 	import Layers from '@lucide/svelte/icons/layers';
 	import Moon from '@lucide/svelte/icons/moon';
-	import MetricCell from '$lib/components/events/MetricCell.svelte';
-	import MetricRow from '$lib/components/events/MetricRow.svelte';
-	import { stageRows } from '$lib/sleep/stages';
-	import type { SleepSession } from '$lib/sleep/types';
-	import { DASH, formatDuration, formatNumber } from '$lib/utils/format';
+	import MetricCell from '#lib/components/events/MetricCell.svelte';
+	import MetricRow from '#lib/components/events/MetricRow.svelte';
+	import { stageRows } from '#lib/sleep/stages.ts';
+	import type { SleepSession } from '#lib/sleep/types.ts';
+	import { DASH, formatDuration, formatNumber } from '#lib/utils/format.ts';
 
 	let { session }: { session: SleepSession } = $props();
 

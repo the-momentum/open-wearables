@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '$lib/utils/cn';
+	import { cn } from '#lib/utils/cn.ts';
 	import { TONE, type Tone } from './tone';
 
 	let { code, tone }: { code: number | null; tone: Tone } = $props();

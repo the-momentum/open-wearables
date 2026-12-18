@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import FilterGroup from '$lib/components/filters/FilterGroup.svelte';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import { STATUS_OPTIONS } from '$lib/webhooks/status';
-	import type { EventType } from '$lib/webhooks/types';
+	import FilterGroup from '#lib/components/filters/FilterGroup.svelte';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import { STATUS_OPTIONS } from '#lib/webhooks/status.ts';
+	import type { EventType } from '#lib/webhooks/types.ts';
 
 	let {
 		status,
@@ -34,7 +34,7 @@
 			options={statuses}
 			onselect={(next) =>
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-				goto(hrefFor({ status: next || null }), { noScroll: true })}
+				goto(hrefFor({ status: next || null }), { reset: false })}
 		/>
 	</FilterGroup>
 
@@ -46,7 +46,7 @@
 			options={events}
 			onselect={(next) =>
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-				goto(hrefFor({ type: next || null }), { noScroll: true })}
+				goto(hrefFor({ type: next || null }), { reset: false })}
 		/>
 	</FilterGroup>
 </div>

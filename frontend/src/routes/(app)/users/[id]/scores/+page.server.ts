@@ -1,13 +1,13 @@
 import { redirect } from '@sveltejs/kit';
-import { requireToken } from '$lib/server/guard';
-import { fetchProviders } from '$lib/server/providers';
-import { fetchScoreDays, scoreDays } from '$lib/server/scores';
-import { userActions } from '$lib/server/user-actions';
-import { parsePeriod } from '$lib/filters/period';
-import { isPageSize } from '$lib/lists/pagination';
-import { knownCategory } from '$lib/scores/categories';
-import { dayCount, dayPages, dayWindow } from '$lib/scores/paging';
-import { withParams } from '$lib/utils/url';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
+import { fetchScoreDays, scoreDays } from '#lib/server/scores.ts';
+import { userActions } from '#lib/server/user-actions.ts';
+import { parsePeriod } from '#lib/filters/period.ts';
+import { isPageSize } from '#lib/lists/pagination.ts';
+import { knownCategory } from '#lib/scores/categories.ts';
+import { dayCount, dayPages, dayWindow } from '#lib/scores/paging.ts';
+import { withParams } from '#lib/utils/url.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals }) => {

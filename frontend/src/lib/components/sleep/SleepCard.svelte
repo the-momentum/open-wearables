@@ -1,11 +1,11 @@
 <script lang="ts">
 	import BedDouble from '@lucide/svelte/icons/bed-double';
 	import Sunrise from '@lucide/svelte/icons/sunrise';
-	import EventCard from '$lib/components/events/EventCard.svelte';
-	import TimeRange from '$lib/components/ui/TimeRange.svelte';
-	import { HEADING } from '$lib/components/ui/typography';
-	import { sleepIcon, sleepKind } from '$lib/sleep/session';
-	import type { SleepSession } from '$lib/sleep/types';
+	import EventCard from '#lib/components/events/EventCard.svelte';
+	import TimeRange from '#lib/components/ui/TimeRange.svelte';
+	import { HEADING } from '#lib/components/ui/typography.ts';
+	import { sleepIcon, sleepKind } from '#lib/sleep/session.ts';
+	import type { SleepSession } from '#lib/sleep/types.ts';
 	import SleepDetails from './SleepDetails.svelte';
 	import SleepMetrics from './SleepMetrics.svelte';
 

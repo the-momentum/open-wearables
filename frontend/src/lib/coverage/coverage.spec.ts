@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { capabilities, filterCapabilities, providerTotals } from './rows';
-import { grouped } from '$lib/utils/collect';
+import { grouped } from '#lib/utils/collect.ts';
 import type { Coverage } from './types';
 
 const coverage: Coverage = {

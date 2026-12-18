@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openapiEnum } from '$lib/testing/openapi';
+import { openapiEnum } from '#lib/testing/openapi.ts';
 import { formatDuration, formatWindow, itemsLabel, savedCounts, statusTone } from './format';
 import { overview, pageOf, runFilters, SYNC_STATUSES } from './runs';
 import { SYNC_SOURCES, sourceLabel } from './source';

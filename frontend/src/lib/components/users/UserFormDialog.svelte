@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import DialogActions from '$lib/components/ui/DialogActions.svelte';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
-	import TextField from '$lib/components/ui/TextField.svelte';
-	import type { User } from '$lib/users/types';
-	import { createDialogSubmit } from '$lib/utils/forms.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import DialogActions from '#lib/components/ui/DialogActions.svelte';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import TextField from '#lib/components/ui/TextField.svelte';
+	import type { User } from '#lib/users/types.ts';
+	import { createDialogSubmit } from '#lib/utils/forms.svelte.ts';
 
 	let {
 		open = $bindable(false),

@@ -1,6 +1,6 @@
-import { requireToken } from '$lib/server/guard';
-import { fetchNewestUsers, fetchSystemInfo } from '$lib/server/dashboard';
-import { fetchProviders } from '$lib/server/providers';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchNewestUsers, fetchSystemInfo } from '#lib/server/dashboard.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
 import type { PageServerLoad } from './$types';
 
 /**

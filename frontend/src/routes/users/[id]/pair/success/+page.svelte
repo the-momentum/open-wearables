@@ -2,9 +2,9 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
-	import { ICON } from '$lib/components/ui/icon';
-	import LinkButton from '$lib/components/ui/LinkButton.svelte';
-	import PairingShell from '$lib/components/pairing/PairingShell.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import LinkButton from '#lib/components/ui/LinkButton.svelte';
+	import PairingShell from '#lib/components/pairing/PairingShell.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
