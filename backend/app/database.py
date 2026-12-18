@@ -52,7 +52,10 @@ class BaseDbModel(DeclarativeBase, metaclass=AutoRelMeta):
 
     @property
     def id_str(self) -> str:
-        return f"{inspect(self).identity[0]}"
+        identity = inspect(self).identity
+        if identity is None:
+            raise ValueError(f"{type(self).__name__} has no identity before it is flushed")
+        return f"{identity[0]}"
 
     def __repr__(self) -> str:
         mapper = inspect(self.__class__)

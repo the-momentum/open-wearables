@@ -1,10 +1,10 @@
 <script lang="ts">
 	import Utensils from '@lucide/svelte/icons/utensils';
-	import EventCard from '$lib/components/events/EventCard.svelte';
-	import { HEADING, MICRO } from '$lib/components/ui/typography';
-	import { mealTitle, mealTypeLabel } from '$lib/meals/meal';
-	import type { Meal } from '$lib/meals/types';
-	import { formatLocalDay, formatLocalTime } from '$lib/utils/format';
+	import EventCard from '#lib/components/events/EventCard.svelte';
+	import { HEADING, MICRO } from '#lib/components/ui/typography.ts';
+	import { mealTitle, mealTypeLabel } from '#lib/meals/meal.ts';
+	import type { Meal } from '#lib/meals/types.ts';
+	import { formatLocalDay, formatLocalTime } from '#lib/utils/format.ts';
 	import MealDetails from './MealDetails.svelte';
 	import MealMetrics from './MealMetrics.svelte';
 
@@ -24,9 +24,13 @@
 	{/snippet}
 
 	{#snippet when()}
-		<span class={MICRO}>
-			{formatLocalDay(meal.timestamp, null)} · {formatLocalTime(meal.timestamp, null)}
-			{#if type}· {type}{/if}
+		<!-- As in TimeRange: the date muted, the clock time not. -->
+		<span class="flex flex-wrap items-center gap-x-2 {MICRO}">
+			<span>{formatLocalDay(meal.timestamp, null)}</span>
+			<span class="text-secondary-foreground tabular-nums">
+				{formatLocalTime(meal.timestamp, null)}
+			</span>
+			{#if type}<span>· {type}</span>{/if}
 		</span>
 	{/snippet}
 

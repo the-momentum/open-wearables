@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { windowOf } from '$lib/charts/geometry';
-	import Skeleton from '$lib/components/ui/Skeleton.svelte';
-	import { MICRO, NOTE } from '$lib/components/ui/typography';
-	import { knownCategory } from '$lib/scores/categories';
-	import type { CategoryTrend } from '$lib/scores/trends';
-	import { formatLocalDay } from '$lib/utils/format';
+	import { windowOf } from '#lib/charts/geometry.ts';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
+	import { MICRO, NOTE } from '#lib/components/ui/typography.ts';
+	import { knownCategory } from '#lib/scores/categories.ts';
+	import type { CategoryTrend } from '#lib/scores/trends.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { formatLocalDay } from '#lib/utils/format.ts';
 	import CategoryChart from './CategoryChart.svelte';
 	import ScoreTrend from './ScoreTrend.svelte';
 
@@ -44,7 +45,7 @@
 		{/each}
 	</div>
 {:else if trends.length === 0}
-	<p class={NOTE}>No score was recorded in this period.</p>
+	<p class={cn(NOTE, 'py-3')}>No score was recorded in this period.</p>
 {:else if chosen}
 	<CategoryChart trend={chosen} from={window.from} to={window.to} {colourFor} />
 {:else}

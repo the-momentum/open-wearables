@@ -370,7 +370,7 @@ class Garmin247Data(Base247DataTemplate):
             start_datetime=self._from_epoch_seconds(start_ts),
             end_datetime=self._from_epoch_seconds(start_ts + duration),
             zone_offset=offset_to_iso(nap.get("napOffsetInSeconds")),
-            external_id=parent_summary_id,
+            external_id=f"{parent_summary_id}-nap-{start_ts}" if parent_summary_id else None,
             source=self.provider_name,
             user_id=user_id,
         )
@@ -595,7 +595,6 @@ class Garmin247Data(Base247DataTemplate):
             if value is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,
@@ -644,7 +643,6 @@ class Garmin247Data(Base247DataTemplate):
                 recorded_at = base_dt + timedelta(seconds=offset_seconds)
 
                 sample = TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -830,7 +828,6 @@ class Garmin247Data(Base247DataTemplate):
                 try:
                     recorded_at = datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
                     sample_create = TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,
@@ -872,7 +869,6 @@ class Garmin247Data(Base247DataTemplate):
         if weight_grams:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -888,7 +884,6 @@ class Garmin247Data(Base247DataTemplate):
         if body_fat:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -904,7 +899,6 @@ class Garmin247Data(Base247DataTemplate):
         if bmi:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -920,7 +914,6 @@ class Garmin247Data(Base247DataTemplate):
         if muscle_mass_grams:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -936,7 +929,6 @@ class Garmin247Data(Base247DataTemplate):
         if bone_mass_grams:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -952,7 +944,6 @@ class Garmin247Data(Base247DataTemplate):
         if body_water:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -997,7 +988,6 @@ class Garmin247Data(Base247DataTemplate):
             night_of = self._from_calendar_date(calendar_date) if calendar_date else None
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1023,7 +1013,6 @@ class Garmin247Data(Base247DataTemplate):
                     offset_seconds = int(offset_str)
                     recorded_at = self._from_epoch_seconds(start_ts + offset_seconds)
                     sample = TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,
@@ -1090,7 +1079,7 @@ class Garmin247Data(Base247DataTemplate):
         calories = raw_activity.get("activeKilocalories")
         avg_hr = raw_activity.get("averageHeartRateInBeatsPerMinute")
         max_hr = raw_activity.get("maxHeartRateInBeatsPerMinute")
-        elevation_gain = raw_activity.get("elevationGainInMeters")
+        elevation_gain = raw_activity.get("totalElevationGainInMeters")
         avg_speed = raw_activity.get("averageSpeedInMetersPerSecond")
         avg_cadence = (
             raw_activity.get("averageRunCadenceInStepsPerMinute")
@@ -1141,7 +1130,6 @@ class Garmin247Data(Base247DataTemplate):
                     continue
                 result.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,
@@ -1227,7 +1215,6 @@ class Garmin247Data(Base247DataTemplate):
                     recorded_at = self._from_epoch_seconds(start_ts + offset_seconds)
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=recorded_at,
@@ -1250,7 +1237,6 @@ class Garmin247Data(Base247DataTemplate):
                     recorded_at = self._from_epoch_seconds(start_ts + offset_seconds)
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=recorded_at,
@@ -1289,7 +1275,6 @@ class Garmin247Data(Base247DataTemplate):
             recorded_at = self._from_epoch_seconds(start_ts)
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1310,7 +1295,6 @@ class Garmin247Data(Base247DataTemplate):
                     recorded_at = self._from_epoch_seconds(start_ts + offset_seconds)
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=recorded_at,
@@ -1349,7 +1333,6 @@ class Garmin247Data(Base247DataTemplate):
             recorded_at = self._from_epoch_seconds(start_ts)
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1371,7 +1354,6 @@ class Garmin247Data(Base247DataTemplate):
                     recorded_at = self._from_epoch_seconds(start_ts + offset_seconds)
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=recorded_at,
@@ -1420,7 +1402,6 @@ class Garmin247Data(Base247DataTemplate):
         if systolic:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1436,7 +1417,6 @@ class Garmin247Data(Base247DataTemplate):
         if diastolic:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1475,7 +1455,6 @@ class Garmin247Data(Base247DataTemplate):
         if vo2_max:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1491,7 +1470,6 @@ class Garmin247Data(Base247DataTemplate):
         if fitness_age:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1531,7 +1509,6 @@ class Garmin247Data(Base247DataTemplate):
         if deviation is not None:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1570,7 +1547,6 @@ class Garmin247Data(Base247DataTemplate):
         if heart_rate := summaries.get("heart_rate", {}).get("avgValue"):
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1585,7 +1561,6 @@ class Garmin247Data(Base247DataTemplate):
         if rmssd := summaries.get("rmssd_hrv", {}).get("avgValue"):
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1600,7 +1575,6 @@ class Garmin247Data(Base247DataTemplate):
         if sdrr := summaries.get("sdrr_hrv", {}).get("avgValue"):
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1617,7 +1591,6 @@ class Garmin247Data(Base247DataTemplate):
         if stress is not None and stress >= 0:
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1632,7 +1605,6 @@ class Garmin247Data(Base247DataTemplate):
         if spo2 := summaries.get("pulse_ox", {}).get("avgValue"):
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1647,7 +1619,6 @@ class Garmin247Data(Base247DataTemplate):
         if respiration := summaries.get("respiration", {}).get("avgValue"):
             samples.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     source=self.provider_name,
                     recorded_at=recorded_at,
@@ -1822,6 +1793,8 @@ class Garmin247Data(Base247DataTemplate):
         all_sleep_details: list[EventRecordDetailCreate] = []
         all_mct_details: list[MenstrualCycleDetailCreate] = []
         all_health_scores: list[HealthScoreCreate] = []
+        sleep_scores: dict[str | UUID, tuple[UUID | None, HealthScoreCreate | None]] = {}
+        stored: dict[UUID, UUID] = {}
         body_battery_peaks: list[HealthScoreCreate] = []
         epoch_items: list[dict[str, Any]] = []
 
@@ -1861,12 +1834,14 @@ class Garmin247Data(Base247DataTemplate):
                     case "sleeps":
                         normalized, health_score = self.normalize_sleep(item, user_id)
                         result = self._build_sleep_record(user_id, normalized)
+                        record_id = None
                         if result:
                             record, detail = result
+                            record_id = record.id
                             all_records.append(record)
                             all_sleep_details.append(detail)
-                        if health_score:
-                            all_health_scores.append(health_score)
+                        # Several deliveries of one night in a batch: the last one stands, with its score or without
+                        sleep_scores[normalized.get("garmin_summary_id") or uuid4()] = (record_id, health_score)
                         for raw_nap in normalized.get("naps", []):
                             nap_result = self._build_nap_record(
                                 raw_nap, user_id, normalized.get("garmin_summary_id"), normalized.get("validation")
@@ -2030,10 +2005,16 @@ class Garmin247Data(Base247DataTemplate):
 
             inserted_set = {record_id for record_id, stored_id in stored.items() if record_id == stored_id}
 
-            # Bulk create sleep details for actually inserted records
-            sleep_details = [d for d in all_sleep_details if d.record_id in inserted_set]
+            # Sleep details also refresh the stored nights matched on external_id
+            sleep_details = [
+                d.model_copy(update={"record_id": stored[d.record_id]})
+                for d in all_sleep_details
+                if d.record_id in stored
+            ]
             if sleep_details:
-                event_record_service.bulk_create_details(db, sleep_details, detail_type=EventCategory.SLEEP)
+                event_record_service.bulk_create_details(
+                    db, sleep_details, detail_type=EventCategory.SLEEP, created=inserted_set
+                )
 
             # Workout details also refresh the stored workouts matched on external_id
             workout_details = [
@@ -2053,6 +2034,12 @@ class Garmin247Data(Base247DataTemplate):
 
             count += WriteCounts(len(inserted_set), 0)
 
+        # A night's score is not written for a delivery that was not stored
+        all_health_scores.extend(
+            score
+            for record_id, score in sleep_scores.values()
+            if score is not None and (record_id is None or record_id in stored)
+        )
         if all_health_scores:
             count += health_score_service.bulk_create(db, all_health_scores)
             db.commit()

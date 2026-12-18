@@ -14,7 +14,7 @@ from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 from functools import partial
 from typing import Any, NoReturn
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from app.config import settings
 from app.constants.google_health_endpoints import (
@@ -134,7 +134,8 @@ class GoogleHealth247Data(Base247DataTemplate):
             build = partial(self._daily_rollup_samples, db, user_id, daily, start_time, end_time)
             self._store_samples(run, daily.name, build)
 
-        with run.step("sleep", savepoint=True, commit=True, rollback_on_error=True, capture=True) as step:
+        # No savepoint: create_or_merge_sleep commits per session, which a begin_nested() would not survive.
+        with run.step("sleep", commit=True, capture=True) as step:
             step.record(self.sleep.load_and_save(db, user_id, start_time, end_time))
 
         with run.step("nutrition-log", savepoint=True, commit=True, rollback_on_error=True, capture=True) as step:
@@ -542,7 +543,6 @@ class GoogleHealth247Data(Base247DataTemplate):
         window: int | None = None,
     ) -> TimeSeriesSampleCreate:
         return TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user_id,
             source=GOOGLE_HEALTH_API_SOURCE,
             provider=self.provider_name,

@@ -34,6 +34,7 @@ class ActivityJSON(BaseModel):
     averageRunCadenceInStepsPerMinute: float | None = None
     averageBikingCadenceInRevPerMinute: float | None = None
     averageSwimCadenceInStrokesPerMinute: float | None = None
+    totalElevationGainInMeters: float | int | None = None
     isWebUpload: bool | None = None
     manual: bool | None = None
 

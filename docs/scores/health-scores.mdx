@@ -1,88 +1,91 @@
 ---
 title: Health Scores
-description: OW platform provides two custom health scores backed by science. The scores are designed to help users understand their habits and should not be treated as a clinical tool.
+description: Scores from connected providers come with the open-source core. Sleep, recovery and activity scores computed from the unified data are available as a commercial add-on.
 ---
 
-<Warning>
-**Open Wearables native scores (Sleep Score and Resilience Score) are deprecated and will be removed from this repository on November 6, 2026.** They will be distributed as a separate package, available as an extension under a different license.
+Open Wearables serves health scores from one endpoint, [`GET /api/v1/users/{user_id}/health-scores`](/api-reference/external:-health-scores/list-health-scores). They come from two places:
 
-The `GET /api/v1/users/{user_id}/health-scores` endpoint is not going away. Starting November 6, Open Wearables stops computing new OW scores. Scores computed before that date stay in the database and are still returned. See [Deprecation of OW native scores](#deprecation-of-ow-native-scores).
-</Warning>
-
-<CardGroup cols={2}>
-  <Card title="Sleep Score" icon="moon" href="/scores/sleep-score">
-    A nightly 0-100 score measuring sleep quality across four pillars: duration, stages, consistency, and interruptions.
-  </Card>
-  <Card title="Resilience Score" icon="heart-pulse" href="/scores/resilience-score">
-    A weekly 0-100 score measuring autonomic nervous system stability through Heart Rate Variability Coefficient of Variation.
-  </Card>
-</CardGroup>
-
-The scores have been developed by a team of scientists and ML engineers and interpret physiological data into actionable score metric.
+- **Provider scores**, part of the MIT-licensed core: the scores a user's device or service reports, such as a sleep score from Garmin, Oura readiness or Whoop recovery, stored with the rest of the synced data.
+- **[Open Wearables Health Scores](#open-wearables-health-scores)**, a commercial add-on: sleep, recovery and activity scores computed by Open Wearables from the unified data, the same way for every device.
 
 ---
 
-## Interpreting the Scores
+## Provider scores
 
-Both scores use a 0-100 scale. A higher score indicates a better outcome.
-
-| Score            | Scale  | Higher score means        |
-|------------------|--------|---------------------------|
-| Sleep Score      | 0-100  | Better sleep quality      |
-| Resilience Score | 0-100  | Better HRV consistency    |
-
-Neither score is a diagnostic tool. They are intended to surface trends and patterns over time.
-
----
-
-## Provider Scores vs. OW Native Scores
-
-In addition to the OW native scores described above, users may also see scores fetched directly from their connected device providers - for example, a sleep score from Garmin or a readiness score from Oura. These provider scores are always clearly labelled with their source and are kept separate from the OW computed scores. They do not influence each other.
-
-This means you can surface both in your application - the OW scores for a consistent cross-device baseline, and the provider scores for users who want to compare against what their device reports.
+Every score a provider sends is stored as it is, with the provider's name in `provider` (for example `"provider": "oura"`) and a `category` such as `sleep`, `readiness`, `recovery`, `activity`, `stress`, `body_battery` or `strain`. The [data types](/architecture/data-types) page lists the categories, and the [coverage](/providers/coverage) page shows which provider sends which score.
 
 A provider's nightly sleep score is recorded at the end of the night it scores, the user's wake-up, with that night's `zone_offset`, so it belongs to the day the user wakes up. Polar's circadian bedtime score, also in the sleep category, is recorded at the start of its period.
 
-An activity score of the previous day can only be computed once that day is over, so it is recorded on the day after it, in a category of its own, `previous_day_activity`: a client never shows it as the same `activity` as a provider's score, which is dated by the day it scores.
-
-### Which OW score the API returns
-
-OW can compute a score from each of a user's data sources. `GET /api/v1/users/{user_id}/health-scores` returns one OW score per category and day: the one from the source ranked highest in the [provider and device type priorities](/developer-portal/settings/priorities), the same ranking the summaries use. If one source has more than one sleep score on a day, for example an unflagged nap, the longest sleep is returned. Each score's `source` tells which source it came from. The pick is made over the whole day, so with a `start_date` or `end_date` inside a day, that day's score is returned only if it falls within the range. Provider scores are always returned as they are.
+Provider scores are always returned as they are, one record per score the provider sent.
 
 ---
 
-## Disabling OW Native Scores
+## Open Wearables Health Scores
 
-Before November 6, 2026, self-hosted deployments compute both OW scores by default. To turn them off, set `OW_SCORES_ENABLED=false` in the backend `.env`.
+Open Wearables Health Scores is a module that computes its own scores from the data in your Open Wearables deployment. It is distributed under a commercial license: an add-on to Core and part of Enterprise. It is not part of this repository.
 
-Provider scores are still stored and shown. Scores computed before the switch stay in the database. Re-enabling backfills the last `SCORE_BACKFILL_DAYS` (30 by default).
+<Card title="Open Wearables Health Scores" icon="chart-line" href="https://openwearables.io/platform/health-scores?utm_source=docs&utm_medium=health-scores&utm_campaign=open-wearables" horizontal>
+  See what the scores measure, book a demo and compare the plans on openwearables.io.
+</Card>
+
+### Scores
+
+Each score runs from 0 to 100 and comes with a qualifier (`optimal`, `good`, `moderate` or `poor`) and its components, so your app can show what moved it.
+
+| Score | `category` | What it measures |
+|---|---|---|
+| Sleep | `sleep` | How well the user slept last night, in one number. |
+| Recovery | `recovery` | How recovered the user is this morning, in one number. |
+| Activity | `previous_day_activity` | How active the user was the previous day, in one number. |
+
+The scores are designed and validated by our science team, and computed the same way whatever device the data comes from, so a user's numbers read the same across devices and over time.
+
+<Note>
+The scores are meant to help users understand their habits and surface trends over time. They are not a diagnostic or clinical tool.
+</Note>
+
+### How it works
+
+- **In your deployment.** The module runs inside your Open Wearables backend as an extension. Data never leaves your infrastructure to be scored.
+- **The same endpoint.** Its scores are served by `GET /api/v1/users/{user_id}/health-scores` next to the provider scores, with `"provider": "internal"`. No new pipeline to build.
+- **Scored after each sync.** A user's nights and days are scored shortly after a sync, and on a schedule for what no sync brings. A night that grows after it was scored, for example as a ring syncs it in parts, is scored again.
+- **Trends from day one.** The module scores the history already in your database, the last 30 days by default (`SCORE_BACKFILL_DAYS`), so the feature launches with weeks of trend instead of an empty chart.
+
+### What the module adds
+
+Besides the scores, the module adds its own endpoints under `/api/v1/ext/health_scores`:
+
+- **Score status:** per date and score, whether a score is available and, if not, why: still waiting for data (and until when), about to be computed, or lacking the data it needs (and which). Your app can tell the user to wait or what to sync instead of showing an empty card.
+- **Sleep rating** (optional): users rate their night from 0 to 5 in your app, and the rating counts in that night's sleep score.
+
+### Which score the API returns
+
+The module can compute a score from each of a user's data sources, for example from both an Apple Watch and an Oura ring. The endpoint returns one `internal` score per category and day: the one from the source ranked highest in the [provider and device type priorities](/developer-portal/settings/priorities), the same ranking the summaries use. Each score's `source` tells which source it came from. The pick is made over the whole day, so with a `start_date` or `end_date` inside a day, that day's score is returned only if it falls within the range.
+
+An activity score of a day can only be computed once that day is over, so it is recorded on the day after it, in a category of its own, `previous_day_activity`. A client never shows it as the same `activity` as a provider's score, which is dated by the day it scores.
 
 ---
 
-## Deprecation of OW native scores
+## Scores computed by earlier versions
 
-On November 6, 2026 the Sleep Score and Resilience Score computed by Open Wearables are removed from this repository. They will be distributed as a separate package, available as an extension under a different license.
+Up to version 0.11, Open Wearables computed two scores of its own in the open-source core: a Sleep Score and a Resilience Score (the stability of overnight HRV). Both were removed from this repository. [Open Wearables Health Scores](#open-wearables-health-scores) has a new sleep score; it has no resilience score.
 
-What stays the same:
+- Scores computed before the removal stay in the database, and the endpoint keeps returning them.
+- Without the module, Open Wearables computes no new `internal` scores. Provider scores are not affected.
+- `OW_SCORES_ENABLED`, `SLEEP_SCORE_INTERVAL_SECONDS` and `RESILIENCE_SCORE_INTERVAL_SECONDS` no longer do anything and can be removed from your `.env`.
 
-- The [`GET /api/v1/users/{user_id}/health-scores`](/api-reference/external:-health-scores/list-health-scores) endpoint, its parameters and response format.
-- Scores fetched from connected providers (Garmin, Oura, Whoop, Polar, and others).
-- OW scores computed before November 6. They stay in the database and the endpoint keeps returning them.
+These records were written by the core:
 
-What changes: Open Wearables no longer computes new Sleep Score and Resilience Score records.
+| Score | `provider` | `category` |
+|---|---|---|
+| Sleep Score | `internal` | `sleep` |
+| Resilience Score | `internal` | `resilience` |
 
-To check whether your integration uses OW native scores, look for records with `"provider": "internal"` in the response. You can also filter for them directly:
+To see whether your integration reads them, look for `"provider": "internal"` in the response, or filter for them:
 
 ```bash
 curl -X GET "http://localhost:8000/api/v1/users/{user_id}/health-scores?provider=internal" \
   -H "X-Open-Wearables-API-Key: YOUR_API_KEY"
 ```
 
-These are the records that are no longer created starting November 6:
-
-| Score            | `provider` | `category`   |
-|------------------|------------|--------------|
-| Sleep Score      | `internal` | `sleep`      |
-| Resilience Score | `internal` | `resilience` |
-
-Sleep scores from providers use the same `sleep` category but carry the provider name (for example `"provider": "oura"`), so they are not affected.
+A Resilience Score record keeps the HRV coefficient of variation in `value` and the 0-100 score in its `resilience_score` component.

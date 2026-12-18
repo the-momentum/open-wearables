@@ -22,14 +22,14 @@ This feature is in early access and is not yet ready for production use.
 Self-hosting: set `DATA_LIFECYCLE_ENABLED=false` in the backend `.env` to turn retention off. The tab disappears from Settings, the `/api/v1/settings/archival` endpoints return `503`, and the nightly deletion job stops running. The 15-minute rollup keeps running, because summaries and day reads are served from its rows. Existing data is left untouched.
 </Note>
 
-## Storage Overview
+## Storage
 
-The top of the page shows the current database footprint:
+The top of the page shows the current database footprint, with a bar of how it splits:
 
-- **Samples** - size and row count of the time-series table, including indexes.
+- **Live series** - size and row count of the time-series sample table, including indexes.
 - **Aggregates** - size and row count of the day and session rows, including the legacy archive until it is dropped.
-- **Other Tables** - everything else.
-- **Total Database** - the sum.
+- **Other tables** - everything else.
+- **Whole database** - the sum.
 
 ## Growth Projection
 
@@ -37,9 +37,9 @@ A chart estimates database size over the next 18 months based on the current ing
 
 | Badge | Meaning |
 |---|---|
-| **Linear** | Deletion is off. Every sample is kept forever. |
-| **Bounded** | Deletion is on and rollup is off. Samples past the window are deleted, so the sample table stops growing; the provider's day and session rows and the other tables still grow, far more slowly. |
-| **Linear (efficient)** | Deletion is on with rollup on. Samples are capped at the window; the rolled-up rows they leave behind keep accumulating, at roughly 1/500 of the raw rate. |
+| **O(n) · linear** | Deletion is off. Every sample is kept forever. |
+| **O(1) · bounded** | Deletion is on and rollup is off. Samples past the window are deleted, so the sample table stops growing; the provider's day and session rows and the other tables still grow, far more slowly. |
+| **O(n) · efficient** | Deletion is on with rollup on. Samples are capped at the window; the rolled-up rows they leave behind keep accumulating, at roughly 1/500 of the raw rate. |
 
 The projection updates as you edit the policies, before you save.
 
@@ -47,7 +47,15 @@ The projection updates as you edit the policies, before you save.
 
 Every 15 minutes, the days whose samples changed are rolled up into one row a day per series and one row per sleep or workout, for the sources that do not send such values themselves. Summaries, day, week and month reads of `/timeseries`, and the sleep and workout statistics a provider did not send are served from these rows, so rollup is on by default.
 
-Turning it off drops what is queued at the next run, and every day that changes after it. Turned back on, rollup covers only the days that change from then on; the days in between keep the rows they had. Keep it on unless every connected provider sends its own day and session values.
+Turning it off drops what is queued at the next run, and every day that changes after it. Turned back on, rollup covers only the days that change from then on; the days in between keep the rows they had. A [history rollup](#history-rollup) that has not reached **Done** yet covers them; once it is done it does not run again, so those days stay as they are. Keep it on unless every connected provider sends its own day and session values.
+
+Changes to the policies on this page take effect when you click **Save changes** in the bar at the bottom of the page.
+
+### History rollup
+
+The **History rollup** card rolls up the days from before rollup was switched on, once, in the background. Until it is done, summaries read those days from the samples, which is slower on large instances. Switch on **Roll up the history** and save; it needs rollup on, and switching rollup off switches it off as well.
+
+It goes through every data source twice: first the last 30 days, then the full history. The card shows the pass and how many data sources it has finished, as of when the page loaded, and **Done** once every day is rolled up. On a large instance it takes many hours and keeps the database busy while it runs. It can be switched off again and resumes where it stopped.
 
 ### Reconciled days
 
@@ -127,4 +135,4 @@ Deletion is irreversible.
 
 ## Manual Trigger
 
-**Run Now** rolls up the days still queued and, with deletion on, deletes the samples past the window, with the currently saved policies. It runs in the background in batches, and the space it frees is reused by new rows rather than handed back, so the sizes above may not drop at once.
+**Run now** rolls up the days still queued and, with deletion on, deletes the samples past the window, with the currently saved policies. Save your changes first: the button runs what is saved, and it is unavailable while rollup and deletion are both off. It runs in the background in batches, and the space it frees is reused by new rows rather than handed back, so the sizes above may not drop at once.

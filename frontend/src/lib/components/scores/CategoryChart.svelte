@@ -1,9 +1,9 @@
 <script lang="ts">
-	import LineChart from '$lib/components/charts/LineChart.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { categoryLabel } from '$lib/scores/categories';
-	import type { CategoryTrend } from '$lib/scores/trends';
-	import { formatDays, formatLocalDay, showDecimal } from '$lib/utils/format';
+	import LineChart from '#lib/components/charts/LineChart.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { categoryLabel } from '#lib/scores/categories.ts';
+	import type { CategoryTrend } from '#lib/scores/trends.ts';
+	import { formatDays, formatLocalDay, showDecimal } from '#lib/utils/format.ts';
 
 	let {
 		trend,
@@ -22,7 +22,7 @@
 
 <!-- Framed like a tile, because it stands where the tiles were: one category at
      full size, with the exact value under the pointer. -->
-<div class="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4">
+<div class="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
 	<LineChart
 		series={trend.lines}
 		zones={null}

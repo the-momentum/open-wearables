@@ -1,7 +1,7 @@
 <script lang="ts">
-	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
-	import { fullName } from '$lib/users/avatar';
-	import type { User } from '$lib/users/types';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
+	import { fullName } from '#lib/users/avatar.ts';
+	import type { User } from '#lib/users/types.ts';
 
 	let {
 		open = $bindable(false),

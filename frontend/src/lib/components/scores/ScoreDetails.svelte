@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { NOTE } from '$lib/components/ui/typography';
-	import { detailSections, hasDetail } from '$lib/scores/details';
-	import type { DayScores } from '$lib/scores/group';
+	import { NOTE } from '#lib/components/ui/typography.ts';
+	import { detailSections, hasDetail } from '#lib/scores/details.ts';
+	import type { DayScores } from '#lib/scores/group.ts';
 	import ScoreSection from './ScoreSection.svelte';
 
 	let {
@@ -18,7 +18,7 @@
 	const sections = $derived(detailSections(day.categories, labelFor).filter(hasDetail));
 </script>
 
-<div class="flex flex-col gap-5 border-t border-border pt-4">
+<div class="flex flex-col gap-5">
 	{#each sections as section (section.category)}
 		<ScoreSection {section} zoneOffset={day.zoneOffset} {colourFor} />
 	{/each}

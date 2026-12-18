@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { openapi } from '$lib/testing/openapi';
+import { openapi } from '#lib/testing/openapi.ts';
 
 /**
  * Every API path the server layer calls, as written in the source. The mock in

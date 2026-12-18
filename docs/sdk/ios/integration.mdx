@@ -120,7 +120,7 @@ After getting credentials from your backend, sign in with the SDK. The SDK suppo
 ```swift
 func connectHealth() {
     // 1. Get tokens from YOUR backend (e.g. https://api.yourapp.com)
-    yourAPI.post("/api/health/connect") { result in
+    yourAPI.post("/api/health/token") { result in
         switch result {
         case .success(let credentials):
             // 2. Sign in with the SDK
@@ -236,15 +236,19 @@ OpenWearablesHealthSDK.shared.startBackgroundSync(syncDaysBack: 30) { started in
     print("Sync started: \(started)")
 }
 
-// Full sync — all available history (default)
-OpenWearablesHealthSDK.shared.startBackgroundSync { started in
+// Full sync - all available history
+OpenWearablesHealthSDK.shared.startBackgroundSync(syncDaysBack: 0) { started in
     print("Sync started: \(started)")
 }
 ```
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `syncDaysBack` | `Int?` | `nil` | Number of days of historical data to sync. Syncs from the start of the day that many days ago. When `nil`, syncs all available history. The value is persisted and used for subsequent background syncs until changed. |
+| `syncDaysBack` | `Int?` | `nil` | Number of days of historical data to sync. Syncs from the start of the day that many days ago. `0` means all available history. The value is kept until sign-out, and `nil` uses the kept value, or all history if it was never set. |
+
+<Warning>
+  Widening the window after a sync has already run, for example from 30 days to `0`, doesn't upload the older data by itself. Call `stopBackgroundSync()` and `resetAnchors()` first.
+</Warning>
 
 ### Background Sync Behavior
 
@@ -339,7 +343,7 @@ class HealthSyncService {
         self.authToken = authToken
 
         // 1. Get tokens from YOUR backend (e.g. https://api.yourapp.com)
-        var request = URLRequest(url: URL(string: "\(backendURL)/api/health/connect")!)
+        var request = URLRequest(url: URL(string: "\(backendURL)/api/health/token")!)
         request.httpMethod = "POST"
         request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -399,11 +403,12 @@ class HealthSyncService {
         sdk.signOut()
     }
 
-    /// Force a full re-sync of all data
-    func resyncAllData() {
+    /// Force a full re-sync of all data.
+    /// Calls `completion` with `false` if sync didn't start, for example when the user isn't signed in.
+    func resyncAllData(completion: @escaping (Bool) -> Void) {
         sdk.stopBackgroundSync()
         sdk.resetAnchors()
-        sdk.startBackgroundSync { _ in }
+        sdk.startBackgroundSync(syncDaysBack: 0, completion: completion)
     }
 }
 

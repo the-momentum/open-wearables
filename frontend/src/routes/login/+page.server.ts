@@ -1,11 +1,18 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { API, ApiError, apiGet, login, type Developer, type TokenResponse } from '$lib/server/api';
-import { createSession } from '$lib/server/session';
+import {
+	API,
+	ApiError,
+	apiGet,
+	login,
+	type Developer,
+	type TokenResponse
+} from '#lib/server/api.ts';
+import { createSession } from '#lib/server/session.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	if (locals.auth.session()) redirect(303, resolve('/dashboard'));
+	if (locals.auth.session()) redirect(303, resolve('dashboard'));
 };
 
 export const actions: Actions = {
@@ -39,6 +46,6 @@ export const actions: Actions = {
 		}
 
 		// Outside the try: redirect() throws, and would be caught above.
-		redirect(303, resolve(tokens.password_change ? '/change-password' : '/dashboard'));
+		redirect(303, resolve(tokens.password_change ? 'change-password' : 'dashboard'));
 	}
 };

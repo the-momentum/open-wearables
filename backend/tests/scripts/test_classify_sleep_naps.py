@@ -1,7 +1,7 @@
 """Tests for flagging the naps already stored for providers that don't report them: the task and its script."""
 
 import importlib.util
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import MagicMock, patch
@@ -15,11 +15,11 @@ from app.integrations.celery.tasks.classify_sleep_naps_task import (
     classify_sources,
 )
 from app.integrations.redis_client import get_redis_client
-from app.models import DataSource, HealthScore, SleepDetails
+from app.models import DataSource, SleepDetails
 from app.repositories.data_migration_repository import DataMigrationRepository
-from app.schemas.enums import HealthScoreCategory, ProviderName
+from app.schemas.enums import ProviderName
 from app.services.event_record_service import event_record_service
-from tests.factories import DataSourceFactory, EventRecordFactory, HealthScoreFactory, SleepDetailsFactory
+from tests.factories import DataSourceFactory, EventRecordFactory, SleepDetailsFactory
 
 _SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "data_migrations" / "classify_sleep_naps.py"
 
@@ -85,23 +85,6 @@ class TestClassifySleepNaps:
         _classify(db)
         assert _is_nap(db, garmin_nap) is False
 
-    def test_removes_the_internal_sleep_score_of_a_nap(self, db: Session) -> None:
-        source, _, nap = _night_and_nap(ProviderName.APPLE)
-        # Scored as main sleep before the migration, as fill_missing_sleep_scores did
-        HealthScoreFactory(
-            user_id=source.user_id,
-            data_source_id=source.id,
-            provider=ProviderName.INTERNAL,
-            category=HealthScoreCategory.SLEEP,
-            recorded_at=datetime(2025, 3, 23, 14, 30, tzinfo=timezone.utc),
-            event_record_id=nap.record_id,
-        )
-
-        _classify(db)
-
-        db.expire_all()
-        assert db.query(HealthScore).filter(HealthScore.event_record_id == nap.record_id).count() == 0
-
     def test_a_second_run_changes_nothing(self, db: Session) -> None:
         _night_and_nap(ProviderName.APPLE)
 
@@ -132,39 +115,6 @@ class TestClassifySleepNaps:
 
         assert _is_nap(db, other_nap) is True
         assert _is_nap(db, failing_nap) is False
-
-    def test_keeps_the_scores_of_nap_days_months_apart(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.APPLE, source="apple")
-        first_night = datetime(2025, 1, 1, 23, tzinfo=timezone.utc)
-        nights = [
-            _stored(source, first_night + timedelta(days=i), first_night + timedelta(days=i, hours=8), 450)
-            for i in range(150)
-        ]
-        _stored(
-            source, datetime(2025, 1, 2, 13, tzinfo=timezone.utc), datetime(2025, 1, 2, 14, 30, tzinfo=timezone.utc), 80
-        )
-        _stored(
-            source,
-            datetime(2025, 5, 28, 13, tzinfo=timezone.utc),
-            datetime(2025, 5, 28, 14, 30, tzinfo=timezone.utc),
-            80,
-        )
-        late_night = nights[(date(2025, 5, 27) - date(2025, 1, 1)).days]  # ends on 2025-05-28
-        # Scored before the migration, as fill_missing_sleep_scores did
-        HealthScoreFactory(
-            user_id=source.user_id,
-            data_source_id=source.id,
-            provider=ProviderName.INTERNAL,
-            category=HealthScoreCategory.SLEEP,
-            recorded_at=datetime(2025, 5, 28, 7, tzinfo=timezone.utc),
-            event_record_id=late_night.record_id,
-        )
-        db.flush()
-
-        _classify(db)
-
-        db.expire_all()
-        assert db.query(HealthScore).filter(HealthScore.event_record_id == late_night.record_id).count() == 1
 
     def test_a_spent_budget_stops_after_the_source_and_resumes_from_it(self, db: Session) -> None:
         first, _, first_nap = _night_and_nap(ProviderName.APPLE)

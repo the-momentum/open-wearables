@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openapiEnum } from '$lib/testing/openapi';
+import { openapiEnum } from '#lib/testing/openapi.ts';
 import { mealTitle } from './meal';
 import { macroEnergy, NUTRIENT_GROUPS, nutrientGroups, nutrientLabel } from './nutrients';
 import { sumMeals } from './totals';

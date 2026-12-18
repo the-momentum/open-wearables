@@ -135,9 +135,14 @@ keywords: ["ios healthkit troubleshooting", "healthkit permissions fix", "ios he
 
     4. **Reset anchors for full sync:**
        ```swift
+       let sdk = OpenWearablesHealthSDK.shared
+
        sdk.stopBackgroundSync()
        sdk.resetAnchors()
-       sdk.startBackgroundSync { _ in }
+       sdk.startBackgroundSync(syncDaysBack: 0) { started in
+           // Expected: true. false means sync didn't start, for example because the user isn't signed in
+           print("Full sync started: \(started)")
+       }
        ```
 
     5. **Check permissions:**
@@ -285,7 +290,7 @@ The SDK includes built-in network monitoring via `NWPathMonitor`. When the devic
 If you're still experiencing issues:
 
 <CardGroup cols={2}>
-  <Card title="GitHub Issues" icon="github" href="https://github.com/the-momentum/OpenWearablesHealthSDK/issues">
+  <Card title="GitHub Issues" icon="github" href="https://github.com/the-momentum/open_wearables_ios_sdk/issues">
     Report bugs or request features on the SDK repository.
   </Card>
   <Card title="Discussions" icon="comments" href="https://github.com/the-momentum/open-wearables/discussions">

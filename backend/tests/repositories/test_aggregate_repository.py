@@ -2,7 +2,7 @@ import importlib
 from contextlib import nullcontext
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import call, patch
 from uuid import uuid4
 
 import pytest
@@ -36,12 +36,24 @@ from app.models import (
     WorkoutDetails,
 )
 from app.models.archival_setting import ArchivalSetting
-from app.repositories import AggregateRepository, DataPointSeriesRepository, EventRecordDetailRepository
+from app.repositories import (
+    AggregateRepository,
+    DataPointSeriesRepository,
+    DataSourceRepository,
+    EventRecordDetailRepository,
+)
 from app.repositories.data_migration_repository import DataMigrationRepository
 from app.repositories.event_record_repository import EventRecordRepository
 from app.repositories.series_aggregate_repository import daily_activity
 from app.repositories.series_rollup_repository import SeriesRollupRepository, _runs
-from app.schemas.enums import AggregationMethod, ComputedBy, PeriodKind, SeriesType, get_series_type_id
+from app.schemas.enums import (
+    AggregationMethod,
+    ComputedBy,
+    PeriodKind,
+    ProviderName,
+    SeriesType,
+    get_series_type_id,
+)
 from app.schemas.model_crud.activities import (
     CalendarPeriod,
     EventRecordCreate,
@@ -209,7 +221,6 @@ class TestDayValuesMirroredFromSamples:
         self, user_id: object, series_type: SeriesType, period: CalendarPeriod | None
     ) -> TimeSeriesSampleCreate:
         return TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user_id,
             source="garmin",
             recorded_at=datetime(2099, 1, 1, 12, tzinfo=timezone.utc),
@@ -246,7 +257,6 @@ class TestDayValuesMirroredFromSamples:
     def test_a_duplicate_single_create_still_mirrors_its_period(self, db: Session) -> None:
         source = DataSourceFactory()
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=source.user_id,
             source=source.source,
             recorded_at=datetime(2099, 1, 1, tzinfo=timezone.utc),
@@ -278,7 +288,6 @@ class TestSessionValuesMirrored:
         source = DataSourceFactory()
         sleep = EventRecordFactory(category="sleep", data_source=source)
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=source.user_id,
             source="suunto",
             recorded_at=datetime(2099, 1, 1, 7, tzinfo=timezone.utc),
@@ -361,7 +370,6 @@ class TestSessionValuesMirrored:
         value: with no record to sit on, it is stored as the sample it was before the aggregate tables."""
         source = DataSourceFactory()
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=source.user_id,
             source="oura",
             recorded_at=datetime(2099, 1, 1, 7, tzinfo=timezone.utc),
@@ -400,7 +408,6 @@ class TestRollupQueue:
     def test_a_write_queues_the_local_day_of_each_sample_once_committed(self, db: Session) -> None:
         user = UserFactory()
         late_evening = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="garmin",
             recorded_at=datetime(2099, 1, 1, 23, 30, tzinfo=timezone.utc),
@@ -458,7 +465,6 @@ class TestQueuedDaysOfASource:
     def test_a_committed_write_names_its_day_for_its_source(self, db: Session) -> None:
         user = UserFactory()
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="garmin",
             recorded_at=datetime(2099, 1, 1, 12, tzinfo=timezone.utc),
@@ -553,14 +559,6 @@ class TestSeriesRollup:
         self._sample(source, heart_rate, datetime(2099, 1, 1, 22, 30, tzinfo=timezone.utc), "60", zone_offset="+02:00")
         self._sample(source, steps, datetime(2099, 1, 1, 10, tzinfo=timezone.utc), "300", zone_offset="+02:00")
         self._sample(source, steps, datetime(2099, 1, 1, 11, tzinfo=timezone.utc), "500", zone_offset="+02:00")
-        self._sample(
-            source,
-            steps,
-            datetime(2099, 1, 1, 0, tzinfo=timezone.utc),
-            "9000",
-            zone_offset="+02:00",
-            is_daily_total=True,
-        )
 
         SeriesRollupRepository().roll_up(db, source.id, [DAY])
 
@@ -569,7 +567,6 @@ class TestSeriesRollup:
         # 23:30 UTC on Dec 31 is 01:30 on Jan 1 at +02:00; 22:30 UTC on Jan 1 is already Jan 2.
         assert (hr.min, hr.max, hr.last, hr.count, hr.sum) == (Decimal("50"), Decimal("90"), Decimal("90"), 2, None)
         assert (hr.period_start, hr.zone_offset) == (CalendarPeriod.of_date(DAY, "+02:00").start, "+02:00")
-        # The provider's daily total is not one of the samples.
         assert (step.sum, step.count) == (Decimal("800"), 2)
 
     def test_a_day_rolled_up_again_recomputes_the_series_with_samples_and_keeps_the_rest(self, db: Session) -> None:
@@ -757,6 +754,21 @@ class TestDailyLifecycleJob:
         assert summary["rolled_up_days"] == 1
         assert db.query(SeriesAggregate).filter(SeriesAggregate.computed_by == ComputedBy.OPEN_WEARABLES).count() == 1
         assert pop_dirty_days(10) == []
+
+    @pytest.mark.parametrize(("provider", "locked"), [(ProviderName.APPLE, True), (ProviderName.GARMIN, False)])
+    def test_an_sdk_sources_days_roll_up_under_the_replacement_lock(
+        self, db: Session, provider: ProviderName, locked: bool
+    ) -> None:
+        """An SDK batch replacing a day meanwhile would otherwise get the summary of its deleted samples back."""
+        self._settings(db, rollup_enabled=True, delete_after_days=None)
+        source = DataSourceFactory(provider=provider)
+        DataPointSeriesFactory(mapping=source, recorded_at=datetime(2099, 1, 1, 12, tzinfo=timezone.utc))
+        requeue_dirty_days([(source.id, DAY)])
+
+        with patch.object(DataSourceRepository, "lock_users", autospec=True) as lock:
+            archival_service.roll_up_queued_days(db)
+
+        assert lock.call_args_list == ([call(db, provider, {source.user_id})] if locked else [])
 
     def test_a_finished_run_leaves_nothing_in_progress(self, db: Session) -> None:
         self._settings(db, rollup_enabled=True, delete_after_days=None)

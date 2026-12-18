@@ -4,14 +4,14 @@ import {
 	revokeConnection,
 	syncHistory,
 	syncNow
-} from '$lib/server/connections';
-import { attempt } from '$lib/server/form';
-import { requireToken } from '$lib/server/guard';
-import { fetchAllProviders } from '$lib/server/providers';
-import { fetchRecentRuns, fetchSyncHistory } from '$lib/server/syncs';
-import { userActions } from '$lib/server/user-actions';
-import { RECENT_WINDOW } from '$lib/syncs/recent';
-import { optional } from '$lib/server/optional';
+} from '#lib/server/connections.ts';
+import { attempt } from '#lib/server/form.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchAllProviders } from '#lib/server/providers.ts';
+import { fetchRecentRuns, fetchSyncHistory } from '#lib/server/syncs.ts';
+import { userActions } from '#lib/server/user-actions.ts';
+import { RECENT_WINDOW } from '#lib/syncs/recent.ts';
+import { optional } from '#lib/server/optional.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {

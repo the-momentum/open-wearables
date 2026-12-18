@@ -1,7 +1,7 @@
 import { apiDelete, apiGet } from './api';
 import { eventWindow } from './events';
-import { ALL_TIME } from '$lib/filters/period';
-import type { CyclePage } from '$lib/cycles/types';
+import { ALL_TIME } from '#lib/filters/period.ts';
+import type { CyclePage } from '#lib/cycles/types.ts';
 
 /**
  * Always the whole history: this endpoint drops the upper bound of the window

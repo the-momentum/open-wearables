@@ -125,8 +125,8 @@ def drop_condensed_series[SampleT: TimeSeriesSampleCreate](
         checked=len(candidates),
         by_type=dict(Counter(sample.series_type.value for sample in dropped)),
     )
-    dropped_ids = {sample.id for sample in dropped}
-    return [sample for sample in samples if sample.id not in dropped_ids]
+    dropped_refs = {id(sample) for sample in dropped}
+    return [sample for sample in samples if id(sample) not in dropped_refs]
 
 
 def _count(sample: TimeSeriesSampleCreate, counts: Mapping[str, int]) -> int | None:
@@ -156,8 +156,8 @@ def repair_source(
     window of the 2+ samples it covers, so the span is at most one window early.
     """
     by_type: Counter[tuple[str, Repair]] = Counter()
-    restored: list[tuple[UUID, Decimal]] = []
-    deleted: list[UUID] = []
+    restored: list[tuple[int, datetime, Decimal]] = []
+    deleted: list[tuple[int, datetime]] = []
     days: set[date] = set()
     type_ids = {get_series_type_id(series_type) for series_type in CONDENSED_TYPES}
     rows = _series.windowed_in_apple_workouts(db_session, source_id, user_id, type_ids, before)
@@ -183,13 +183,14 @@ def repair_source(
             by_type[(series_type.value, repair)] += 1
             if repair == "kept":
                 continue
+            key = (row.series_type_definition_id, row.recorded_at)
             if value is not None:
-                restored.append((row.id, value))
+                restored.append((*key, value))
             else:
-                deleted.append(row.id)
+                deleted.append(key)
             days.add(local_date(row.recorded_at, row.zone_offset))
     if days and not dry_run:
-        _series.restore_replaced(db_session, restored)
-        _series.delete_ids(db_session, deleted)
+        _series.restore_replaced(db_session, source_id, restored)
+        _series.delete_samples(db_session, source_id, deleted)
         mark_dirty_days(db_session, [(source_id, day) for day in days])
     return by_type

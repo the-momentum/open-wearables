@@ -3,9 +3,9 @@
 	import HeartPulse from '@lucide/svelte/icons/heart-pulse';
 	import Route from '@lucide/svelte/icons/route';
 	import Timer from '@lucide/svelte/icons/timer';
-	import MetricRow from '$lib/components/events/MetricRow.svelte';
-	import { formatDistance, formatDuration, formatNumber } from '$lib/utils/format';
-	import type { Workout } from '$lib/workouts/types';
+	import MetricRow from '#lib/components/events/MetricRow.svelte';
+	import { formatDistance, formatDuration, formatNumber } from '#lib/utils/format.ts';
+	import type { Workout } from '#lib/workouts/types.ts';
 
 	let { workout }: { workout: Workout } = $props();
 

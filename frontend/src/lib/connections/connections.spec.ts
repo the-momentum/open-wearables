@@ -8,7 +8,7 @@ import {
 	liveDelivery
 } from './delivery';
 import { parseScopes, scopeLabel } from './scopes';
-import { viaSdk } from '$lib/providers/labels';
+import { viaSdk } from '#lib/providers/labels.ts';
 import type { Connection } from './types';
 
 const connection = (overrides: Partial<Connection>): Connection =>

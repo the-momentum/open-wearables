@@ -1,17 +1,17 @@
 <script lang="ts">
 	import Heart from '@lucide/svelte/icons/heart';
 	import { page } from '$app/state';
-	import CycleCard from '$lib/components/cycles/CycleCard.svelte';
-	import CycleSummary from '$lib/components/cycles/CycleSummary.svelte';
-	import PhaseLegend from '$lib/components/cycles/PhaseLegend.svelte';
-	import CursorBar from '$lib/components/events/CursorBar.svelte';
-	import DeleteEventDialog from '$lib/components/events/DeleteEventDialog.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import { cycleDays } from '$lib/cycles/phases';
-	import type { Cycle } from '$lib/cycles/types';
-	import { cursorHrefs } from '$lib/lists/cursor';
-	import { providerLabel } from '$lib/providers/labels';
+	import CycleCard from '#lib/components/cycles/CycleCard.svelte';
+	import CycleSummary from '#lib/components/cycles/CycleSummary.svelte';
+	import PhaseLegend from '#lib/components/cycles/PhaseLegend.svelte';
+	import CursorBar from '#lib/components/events/CursorBar.svelte';
+	import DeleteEventDialog from '#lib/components/events/DeleteEventDialog.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import { cycleDays } from '#lib/cycles/phases.ts';
+	import type { Cycle } from '#lib/cycles/types.ts';
+	import { cursorHrefs } from '#lib/lists/cursor.ts';
+	import { providerLabel } from '#lib/providers/labels.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -29,7 +29,8 @@
 	let removeOpen = $state(false);
 </script>
 
-<div class="flex flex-col gap-5">
+<!-- No filter bar above, so no rule either. -->
+<div class="flex flex-col gap-4 pt-6">
 	<CycleSummary userId={page.params.id ?? ''} />
 
 	{#if cycles.length === 0}
@@ -41,25 +42,23 @@
 			/>
 		</Card>
 	{:else}
-		<div class="flex flex-col gap-3 border-t border-border pt-5">
-			<PhaseLegend />
+		<PhaseLegend />
 
-			<div class="flex flex-col gap-3">
-				{#each cycles as cycle (cycle.id)}
-					<CycleCard
-						{cycle}
-						{days}
-						providerLabel={providerLabel(data.providers, cycle.source.provider)}
-						ondelete={() => {
-							removing = cycle;
-							removeOpen = true;
-						}}
-					/>
-				{/each}
-			</div>
-
-			<CursorBar {nav} pagination={data.cycles.pagination} size={data.pageSize} />
+		<div class="flex flex-col gap-3">
+			{#each cycles as cycle (cycle.id)}
+				<CycleCard
+					{cycle}
+					{days}
+					providerLabel={providerLabel(data.providers, cycle.source.provider)}
+					ondelete={() => {
+						removing = cycle;
+						removeOpen = true;
+					}}
+				/>
+			{/each}
 		</div>
+
+		<CursorBar {nav} pagination={data.cycles.pagination} size={data.pageSize} />
 	{/if}
 </div>
 

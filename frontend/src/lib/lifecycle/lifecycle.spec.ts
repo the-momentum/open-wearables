@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes } from '$lib/utils/format';
+import { formatBytes } from '#lib/utils/format.ts';
 import {
 	DAYS_PER_MONTH,
 	dailyIngest,

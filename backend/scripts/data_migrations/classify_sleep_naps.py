@@ -3,8 +3,8 @@
 
 Their sleep was all stored with is_nap false, so a daytime nap counted as the day's main sleep. Writes now flag
 naps with the rule in app.services.sleep_naps; the classify_sleep_naps Celery task applies it to the sleep stored
-before and rebuilds the internal sleep scores of the days whose flags change, a few minutes at a time, so startup
-does not wait for it. Queued at every startup until the task records it as done (data_migration).
+before, a few minutes at a time, so startup does not wait for it. Queued at every startup until the task records
+it as done (data_migration).
 
 --dry-run counts the flags that would change, here and without writing.
 

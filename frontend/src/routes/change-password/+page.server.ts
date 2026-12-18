@@ -1,10 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { describe } from '$lib/server/form';
-import { requireToken } from '$lib/server/guard';
-import { clearPasswordChange } from '$lib/server/session';
-import { changePassword } from '$lib/server/settings';
-import { newPasswordProblem } from '$lib/settings/password';
+import { describe } from '#lib/server/form.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { clearPasswordChange } from '#lib/server/session.ts';
+import { changePassword } from '#lib/server/settings.ts';
+import { newPasswordProblem } from '#lib/settings/password.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 // Reached only from sign-in with the public default password, which the
@@ -13,7 +13,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals }) => {
 	await requireToken(locals);
 	const session = locals.auth.session();
-	if (!session?.passwordChange) redirect(303, resolve('/dashboard'));
+	if (!session?.passwordChange) redirect(303, resolve('dashboard'));
 
 	return {
 		email: session.developer.email,
@@ -42,7 +42,7 @@ export const actions: Actions = {
 		}
 
 		clearPasswordChange(cookies);
-		redirect(303, resolve('/dashboard'));
+		redirect(303, resolve('dashboard'));
 	},
 
 	/** Outside production only: a local stack can keep the default. */
@@ -51,6 +51,6 @@ export const actions: Actions = {
 			return fail(403, { message: 'Change the password to continue.' });
 		}
 		clearPasswordChange(cookies);
-		redirect(303, resolve('/dashboard'));
+		redirect(303, resolve('dashboard'));
 	}
 };

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { ProviderBrand } from '$lib/providers/labels';
+	import type { ProviderBrand } from '#lib/providers/labels.ts';
 	import UsersIcon from '@lucide/svelte/icons/users';
-	import Card from '$lib/components/ui/Card.svelte';
-	import NumberField from '$lib/components/ui/NumberField.svelte';
-	import { LIMITS, type Draft } from '$lib/seed/draft';
+	import Card from '#lib/components/ui/Card.svelte';
+	import NumberField from '#lib/components/ui/NumberField.svelte';
+	import { LIMITS, type Draft } from '#lib/seed/draft.ts';
 	import ProviderPicker from './ProviderPicker.svelte';
 	import WindowPicker from './WindowPicker.svelte';
 
@@ -21,14 +21,15 @@
 		<div class="flex flex-col gap-4">
 			<NumberField
 				label="Users"
+				wide
 				bind:value={draft.users}
 				min={LIMITS.users[0]}
 				max={LIMITS.users[1]}
-				unit="users"
 			/>
 			<WindowPicker bind:value={draft.window} />
 			<NumberField
 				label="Seed"
+				wide
 				placeholder="Random"
 				min={0}
 				hint="The same seed with the same settings makes the same users again."

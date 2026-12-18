@@ -349,7 +349,6 @@ class Oura247Data(Base247DataTemplate):
                 try:
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=item["recorded_at"],
@@ -439,7 +438,6 @@ class Oura247Data(Base247DataTemplate):
             try:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,
@@ -587,7 +585,6 @@ class Oura247Data(Base247DataTemplate):
                     try:
                         samples.append(
                             TimeSeriesSampleCreate(
-                                id=uuid4(),
                                 user_id=user_id,
                                 source=self.provider_name,
                                 recorded_at=timestamp,
@@ -845,7 +842,6 @@ class Oura247Data(Base247DataTemplate):
                     )
                     samples = [
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=start + timedelta(seconds=interval_data.interval * i),
@@ -880,7 +876,6 @@ class Oura247Data(Base247DataTemplate):
                             db,
                             [
                                 TimeSeriesSampleCreate(
-                                    id=uuid4(),
                                     user_id=user_id,
                                     source=self.provider_name,
                                     recorded_at=start_dt,
@@ -1022,7 +1017,6 @@ class Oura247Data(Base247DataTemplate):
                 try:
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=recorded_at,
@@ -1046,7 +1040,6 @@ class Oura247Data(Base247DataTemplate):
                 try:
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=recorded_at,
@@ -1118,7 +1111,6 @@ class Oura247Data(Base247DataTemplate):
                 recorded_at = datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,
@@ -1200,7 +1192,6 @@ class Oura247Data(Base247DataTemplate):
             if latest_weight is None or abs(Decimal(str(latest_weight[0])) - new_weight) > Decimal("0.01"):
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=now,
@@ -1215,7 +1206,6 @@ class Oura247Data(Base247DataTemplate):
             if latest_height is None or abs(Decimal(str(latest_height[0])) - new_height) > Decimal("0.01"):
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=now,
@@ -1268,7 +1258,6 @@ class Oura247Data(Base247DataTemplate):
                 recorded_at = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,

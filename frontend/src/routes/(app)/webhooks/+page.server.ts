@@ -1,6 +1,6 @@
-import { readFeatures } from '$lib/server/config';
-import { attempt } from '$lib/server/form';
-import { requireToken } from '$lib/server/guard';
+import { readFeatures } from '#lib/server/config.ts';
+import { attempt } from '#lib/server/form.ts';
+import { requireToken } from '#lib/server/guard.ts';
 import {
 	createSubscription,
 	deleteSubscription,
@@ -9,7 +9,7 @@ import {
 	sendTestEvent,
 	updateSubscription,
 	type SubscriptionInput
-} from '$lib/server/webhooks';
+} from '#lib/server/webhooks.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {

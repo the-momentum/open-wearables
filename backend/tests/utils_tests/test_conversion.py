@@ -282,7 +282,7 @@ class TestBaseToDictSeriesSample:
 
         # Assert
         assert isinstance(result, dict)
-        assert result["id"] == data_point.id
+        assert "id" not in result
         assert result["data_source_id"] == mapping.id
         # SeriesSample doesn't have category field, it has series_type_definition_id
         assert "series_type_definition_id" in result

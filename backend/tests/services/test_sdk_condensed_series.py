@@ -25,7 +25,6 @@ def _sample(
     external_id: str | None = "SERIES",
 ) -> TimeSeriesSampleCreate:
     return TimeSeriesSampleCreate(
-        id=uuid4(),
         external_id=external_id,
         user_id=uuid4(),
         source_app_id=app_id,

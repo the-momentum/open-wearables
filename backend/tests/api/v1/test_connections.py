@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.models import DataSource, EventRecord, HealthScore, SeriesSample, User, UserConnection, WorkoutDetails
 from app.schemas.auth import ConnectionStatus
-from app.services.sdk_token_service import create_sdk_user_token
+from app.utils.security import create_access_token
 from tests.factories import (
     ApiKeyFactory,
     DataPointSeriesFactory,
@@ -489,12 +489,13 @@ class TestDisconnectEndpoint:
 
 def sdk_token_headers(user_id: UUID, app_id: str = "app_123") -> dict[str, str]:
     """Bearer headers for an SDK user token scoped to user_id."""
-    return {"Authorization": f"Bearer {create_sdk_user_token(app_id, str(user_id))}"}
+    token = create_access_token(subject=str(user_id), scope="sdk", app_id=app_id)
+    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.mark.usefixtures("mock_deregistration")
 class TestDisconnectWithSDKToken:
-    """SDK sign-out: DELETE /users/{user_id}/connections/{provider} with an SDK user token."""
+    """DELETE /users/{user_id}/connections/{provider} with an SDK user token."""
 
     def test_sdk_token_disconnects_own_sdk_connection(self, client: TestClient, db: Session) -> None:
         """An SDK token revokes its own user's SDK-fed connection."""
@@ -537,37 +538,55 @@ class TestDisconnectWithSDKToken:
         conn = db.query(UserConnection).filter_by(user_id=user2.id, provider="apple").one()
         assert conn.status == ConnectionStatus.ACTIVE
 
-    def test_sdk_token_cannot_disconnect_oauth_only_provider(self, client: TestClient, db: Session) -> None:
-        """An SDK token cannot revoke a provider that never arrives over the SDK."""
-        # Arrange - tokens are already cleared, so only the capability check can catch this
+    def test_sdk_token_disconnects_own_cloud_connection(
+        self, respx_mock: respx.MockRouter, client: TestClient, db: Session
+    ) -> None:
+        """The user disconnects their own cloud account: tokens cleared, provider deregistered."""
+        # Arrange
+        deregistration = respx_mock.delete(GARMIN_REGISTRATION_URL).respond(204)
         user = UserFactory()
-        UserConnectionFactory(
-            user=user,
-            provider="garmin",
-            status=ConnectionStatus.ACTIVE,
-            access_token=None,
-            refresh_token=None,
-        )
+        UserConnectionFactory(user=user, provider="garmin", status=ConnectionStatus.ACTIVE)
 
         # Act
         response = client.delete(f"/api/v1/users/{user.id}/connections/garmin", headers=sdk_token_headers(user.id))
 
         # Assert
-        assert response.status_code == 403
+        assert response.status_code == 204
+        assert deregistration.call_count == 1
         conn = db.query(UserConnection).filter_by(user_id=user.id, provider="garmin").one()
-        assert conn.status == ConnectionStatus.ACTIVE
+        assert conn.status == ConnectionStatus.REVOKED
+        assert conn.access_token is None
+        assert conn.refresh_token is None
 
-    def test_sdk_token_cannot_disconnect_cloud_connection(self, client: TestClient, db: Session) -> None:
-        """Google Health is cloud-only: its OAuth-fed row stays out of the SDK's reach."""
+    def test_sdk_token_cannot_disconnect_another_users_cloud_connection(
+        self, respx_mock: respx.MockRouter, client: TestClient, db: Session
+    ) -> None:
+        """An SDK token scoped to user1 neither revokes nor deregisters user2's cloud account."""
+        # Arrange
+        deregistration = respx_mock.delete(GARMIN_REGISTRATION_URL).respond(204)
+        user1 = UserFactory()
+        user2 = UserFactory()
+        UserConnectionFactory(user=user1, provider="garmin", status=ConnectionStatus.ACTIVE)
+        UserConnectionFactory(user=user2, provider="garmin", status=ConnectionStatus.ACTIVE)
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user2.id}/connections/garmin", headers=sdk_token_headers(user1.id))
+
+        # Assert
+        assert response.status_code == 403
+        assert deregistration.call_count == 0
+        connections = db.query(UserConnection).filter_by(provider="garmin").all()
+        assert [conn.status for conn in connections] == [ConnectionStatus.ACTIVE, ConnectionStatus.ACTIVE]
+        assert all(conn.access_token for conn in connections)
+
+    def test_sdk_token_cloud_disconnect_reason(self, mocker: MockerFixture, client: TestClient, db: Session) -> None:
+        """Google Health is cloud-only: its disconnect is the user's choice, not an SDK sign-out."""
+        mock_disconnect = mocker.patch(
+            "app.api.routes.v1.connections.user_connection_service.disconnect", autospec=True
+        )
         # Arrange
         user = UserFactory()
-        UserConnectionFactory(
-            user=user,
-            provider="google_health",
-            status=ConnectionStatus.ACTIVE,
-            access_token="secret_access",
-            refresh_token="secret_refresh",
-        )
+        UserConnectionFactory(user=user, provider="google_health", status=ConnectionStatus.ACTIVE)
 
         # Act
         response = client.delete(
@@ -575,10 +594,9 @@ class TestDisconnectWithSDKToken:
         )
 
         # Assert
-        assert response.status_code == 403
-        conn = db.query(UserConnection).filter_by(user_id=user.id, provider="google_health").one()
-        assert conn.status == ConnectionStatus.ACTIVE
-        assert conn.access_token == "secret_access"
+        assert response.status_code == 204
+        assert mock_disconnect.call_args.kwargs["oauth"] is not None
+        assert mock_disconnect.call_args.kwargs["reason"] == "app_disconnect"
 
     def test_sdk_token_disconnects_sdk_fed_connection(self, client: TestClient, db: Session) -> None:
         """Health Connect is SDK-fed and may be revoked."""
@@ -601,6 +619,93 @@ class TestDisconnectWithSDKToken:
         assert response.status_code == 204
         conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
         assert conn.status == ConnectionStatus.REVOKED
+
+    def test_sdk_token_disconnects_health_connect_via_legacy_google_alias(
+        self, client: TestClient, db: Session
+    ) -> None:
+        """Deployed Android SDKs send 'google' for Health Connect; revoke only health_connect."""
+        # Arrange
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="health_connect",
+            status=ConnectionStatus.ACTIVE,
+            access_token=None,
+            refresh_token=None,
+        )
+        UserConnectionFactory(
+            user=user,
+            provider="google_health",
+            status=ConnectionStatus.ACTIVE,
+            access_token="secret_access",
+            refresh_token="secret_refresh",
+        )
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user.id}/connections/google", headers=sdk_token_headers(user.id))
+
+        # Assert
+        assert response.status_code == 204
+        hc_conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
+        gh_conn = db.query(UserConnection).filter_by(user_id=user.id, provider="google_health").one()
+        assert hc_conn.status == ConnectionStatus.REVOKED
+        assert gh_conn.status == ConnectionStatus.ACTIVE
+        assert gh_conn.access_token == "secret_access"
+
+    def test_sdk_token_disconnects_legacy_google_alias_case_insensitive(self, client: TestClient, db: Session) -> None:
+        """SDK legacy alias matching is case-insensitive like normalize_sdk_provider."""
+        # Arrange
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="health_connect",
+            status=ConnectionStatus.ACTIVE,
+            access_token=None,
+            refresh_token=None,
+        )
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user.id}/connections/GOOGLE", headers=sdk_token_headers(user.id))
+
+        # Assert
+        assert response.status_code == 204
+        conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
+        assert conn.status == ConnectionStatus.REVOKED
+
+    def test_sdk_token_invalid_provider_returns_422(self, client: TestClient, db: Session) -> None:
+        """An unknown provider slug still returns a 422 validation error for SDK tokens."""
+        # Arrange
+        user = UserFactory()
+
+        # Act
+        response = client.delete(
+            f"/api/v1/users/{user.id}/connections/not_a_provider", headers=sdk_token_headers(user.id)
+        )
+
+        # Assert
+        assert response.status_code == 422
+
+    def test_api_key_rejects_legacy_google_alias(self, client: TestClient, db: Session) -> None:
+        """Non-SDK callers do not get the 'google' -> 'health_connect' alias."""
+        # Arrange
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="health_connect",
+            status=ConnectionStatus.ACTIVE,
+            access_token=None,
+            refresh_token=None,
+        )
+        api_key = ApiKeyFactory()
+        headers = api_key_headers(api_key.plain_key)
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user.id}/connections/google", headers=headers)
+
+        # Assert
+        assert response.status_code == 422
+        conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
+        assert conn.status == ConnectionStatus.ACTIVE
 
     def test_sdk_token_on_nonexistent_connection_returns_404(self, client: TestClient, db: Session) -> None:
         """Nothing to revoke is still a 404, not a 403."""

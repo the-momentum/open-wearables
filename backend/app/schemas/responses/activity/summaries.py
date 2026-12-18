@@ -2,8 +2,8 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
-from app.algorithms.config_algorithms import sleep_config
 from app.schemas.utils import SourceMetadata
+from app.utils.sleep_stages import SIGNIFICANT_WAKE_THRESHOLD_MINS
 
 
 class IntensityMinutes(BaseModel):
@@ -110,7 +110,7 @@ class SleepSummary(BaseModel):
     interruptions_count: int | None = Field(
         None,
         description=(
-            f"Awakenings longer than {sleep_config.significant_wake_threshold_mins:g} minutes within the main sleep"
+            f"Awakenings longer than {SIGNIFICANT_WAKE_THRESHOLD_MINS:g} minutes within the main sleep"
             " (naps excluded), counted from the sleep stage timeline. Null when the day has no main sleep or the"
             " timeline of one of its main sleep sessions has no sleep stage (sleeping, light, deep or rem)"
         ),

@@ -11,14 +11,11 @@ from .events import (
     Measurement,
     MenstrualCycleRecord,
     NutrientValue,
+    ReproductiveHealthRecord,
     SleepSession,
     SleepTotals,
     Workout,
     WorkoutTotals,
-)
-from .resilience import (
-    DailyHrvScore,
-    HrvCvScoreResult,
 )
 from .summaries import (
     ActivitySummary,
@@ -37,9 +34,6 @@ from .summaries import (
 )
 
 __all__ = [
-    # Resilience scores
-    "DailyHrvScore",
-    "HrvCvScoreResult",
     # Data point responses
     "SeriesStats",
     "TimeSeriesSample",
@@ -54,6 +48,7 @@ __all__ = [
     "NutrientValue",
     "Measurement",
     "MenstrualCycleRecord",
+    "ReproductiveHealthRecord",
     "SleepSession",
     "SleepTotals",
     # Summaries

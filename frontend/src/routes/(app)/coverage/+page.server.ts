@@ -1,7 +1,7 @@
-import { requireToken } from '$lib/server/guard';
-import { fetchCoverage } from '$lib/server/coverage';
-import { fetchProviders } from '$lib/server/providers';
-import { LAYERS, type Layer } from '$lib/coverage/rows';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchCoverage } from '#lib/server/coverage.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
+import { LAYERS, type Layer } from '#lib/coverage/rows.ts';
 import type { PageServerLoad } from './$types';
 
 /**

@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPost } from './api';
-import type { Connection } from '$lib/connections/types';
+import type { Connection } from '#lib/connections/types.ts';
 
 export const fetchConnections = (userId: string, accessToken: string) =>
 	apiGet<Connection[]>(`/api/v1/users/${userId}/connections`, accessToken);

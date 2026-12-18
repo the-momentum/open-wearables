@@ -1,13 +1,14 @@
 <script lang="ts">
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import CopyableId from '$lib/components/ui/CopyableId.svelte';
-	import IconButton from '$lib/components/ui/IconButton.svelte';
-	import { formatDate } from '$lib/utils/datetime';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import CopyableId from '#lib/components/ui/CopyableId.svelte';
+	import IconButton from '#lib/components/ui/IconButton.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { formatDate } from '#lib/utils/datetime.ts';
 	import SettingRow from '../SettingRow.svelte';
-	import type { Developer } from '$lib/settings/types';
+	import type { Developer } from '#lib/settings/types.ts';
 
 	let {
 		developer,
@@ -26,7 +27,7 @@
 	const name = $derived([developer.first_name, developer.last_name].filter(Boolean).join(' '));
 </script>
 
-<SettingRow>
+<SettingRow below={you}>
 	{#snippet title()}
 		<span class="truncate text-sm font-medium text-foreground">{developer.email}</span>
 		{#if you}<Badge tone="primary">You</Badge>{/if}
@@ -41,7 +42,7 @@
 	{#snippet actions()}
 		{#if you}
 			<Button variant="outline" size="sm" onclick={onpassword}>
-				<KeyRound size={13} aria-hidden="true" />
+				<KeyRound size={ICON.xs} aria-hidden="true" />
 				Change password
 			</Button>
 		{:else}

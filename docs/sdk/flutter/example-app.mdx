@@ -159,21 +159,24 @@ await OpenWearablesHealthSdk.signIn(
 **Provider Selection (Android):**
 
 ```dart
+import 'dart:io';
+import 'package:flutter/services.dart';
+
 if (Platform.isAndroid) {
-  final providers = await OpenWearablesHealthSdk.getAvailableProviders();
-  if (providers.isEmpty) {
-    throw Exception('No Android health provider is available');
+  try {
+    await OpenWearablesHealthSdk.setProvider(AndroidHealthProvider.healthConnect);
+  } on PlatformException catch (e) {
+    if (e.code != 'provider_unavailable') rethrow;
+    await OpenWearablesHealthSdk.setProvider(AndroidHealthProvider.samsungHealth);
   }
-  final selectedProvider = providers.contains(AndroidHealthProvider.healthConnect)
-      ? AndroidHealthProvider.healthConnect
-      : providers.first;
-  await OpenWearablesHealthSdk.setProvider(selectedProvider);
 }
 ```
 
 **Request Permissions:**
 
 ```dart
+import 'package:open_wearables_health_sdk/health_data_type.dart';
+
 await OpenWearablesHealthSdk.requestAuthorization(
   types: [
     HealthDataType.steps,

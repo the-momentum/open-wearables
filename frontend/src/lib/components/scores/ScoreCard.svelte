@@ -1,9 +1,9 @@
 <script lang="ts">
-	import AccordionCard from '$lib/components/events/AccordionCard.svelte';
-	import ProviderMark from '$lib/components/providers/ProviderMark.svelte';
-	import { HEADING } from '$lib/components/ui/typography';
-	import type { DayScores } from '$lib/scores/group';
-	import { formatLocalDay } from '$lib/utils/format';
+	import AccordionCard from '#lib/components/events/AccordionCard.svelte';
+	import ProviderMark from '#lib/components/providers/ProviderMark.svelte';
+	import { HEADING } from '#lib/components/ui/typography.ts';
+	import type { DayScores } from '#lib/scores/group.ts';
+	import { formatLocalDay } from '#lib/utils/format.ts';
 	import ScoreDetails from './ScoreDetails.svelte';
 	import ScoreRow from './ScoreRow.svelte';
 

@@ -172,6 +172,8 @@ GET /api/v1/users/{user_id}/timeseries?cursor=abc123&limit=50
 
 Use the `next_cursor` from the response to fetch the next page.
 
+Cursors are opaque and can change format between versions. After an upgrade, a cursor issued by the previous version may be rejected as invalid; start again from the first page.
+
 Health scores page by `limit` and `offset` instead, with the same defaults and maximum.
 
 <Note>

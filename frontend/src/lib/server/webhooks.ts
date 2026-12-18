@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from './api';
-import type { Delivery, EventType, Subscription, WebhookPage } from '$lib/webhooks/types';
+import type { Delivery, EventType, Subscription, WebhookPage } from '#lib/webhooks/types.ts';
 
 const ENDPOINTS = '/api/v1/webhooks/endpoints';
 
@@ -47,3 +47,9 @@ export function listDeliveries(
 
 	return apiGet<WebhookPage<Delivery>>(`${ENDPOINTS}/${id}/attempts?${params}`, accessToken);
 }
+
+/** Mirrors backend `EndpointSecretResponse`: the `whsec_...` key Svix signs deliveries with. */
+export type SigningSecret = { key: string };
+
+export const getSigningSecret = (id: string, accessToken: string) =>
+	apiGet<SigningSecret>(`${ENDPOINTS}/${id}/secret`, accessToken);

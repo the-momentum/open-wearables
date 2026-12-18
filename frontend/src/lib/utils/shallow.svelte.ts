@@ -1,9 +1,9 @@
-import { pushState } from '$app/navigation';
+import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { withParams } from './url';
 
 /**
- * URL-visible state that must not re-run a load. `pushState` leaves `page.url`
+ * URL-visible state that must not re-run a load. A shallow `goto` leaves `page.url`
  * on the loaded page, so the value lives in `page.state`, which back and
  * forward restore; the query string is read only on arrival.
  */
@@ -15,9 +15,9 @@ export function shallowParam(key: string, stateKey: keyof App.PageState) {
 		},
 		set(value: string) {
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- built from page.url
-			pushState(withParams(page.url, { [key]: value || null }), {
-				...page.state,
-				[stateKey]: value
+			goto(withParams(page.url, { [key]: value || null }), {
+				shallow: true,
+				state: { ...page.state, [stateKey]: value }
 			});
 		}
 	};

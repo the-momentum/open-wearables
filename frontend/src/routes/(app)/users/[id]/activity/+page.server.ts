@@ -1,9 +1,9 @@
-import { fetchActivity } from '$lib/server/activity';
-import { fetchProviders } from '$lib/server/providers';
-import { requireToken } from '$lib/server/guard';
-import { parsePeriod } from '$lib/filters/period';
-import { isPageSize } from '$lib/lists/pagination';
-import { userActions } from '$lib/server/user-actions';
+import { fetchActivity } from '#lib/server/activity.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { parsePeriod } from '#lib/filters/period.ts';
+import { isPageSize } from '#lib/lists/pagination.ts';
+import { userActions } from '#lib/server/user-actions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**

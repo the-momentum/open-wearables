@@ -2,7 +2,7 @@ import json
 import time
 from collections import Counter
 from collections.abc import Generator
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Iterable, TypedDict
 from uuid import UUID, uuid4
@@ -21,19 +21,21 @@ from app.constants.series_types.sdk import (
     get_series_type_from_metric_type,
     get_series_type_from_workout_statistic_type,
 )
+from app.constants.series_types.sdk.metric_types import METRIC_TYPE_TO_SERIES_TYPE
 from app.constants.series_types.sdk.workout_samples import WORKOUT_ROUTE_FIELD_TO_SERIES_TYPE, WORKOUT_SAMPLE_TYPES
 from app.constants.series_types.sdk.workout_statistics import WORKOUT_ENERGY_SERIES, WORKOUT_STATISTIC_STAT
 from app.constants.series_types.workout_detail_stats import UNDECIDED_WORKOUT_SERIES
 from app.constants.workout_types import get_unified_sdk_workout_type
 from app.database import DbSession
 from app.repositories.user_connection_repository import UserConnectionRepository
-from app.schemas.enums import DeviceType, EventCategory, SeriesType, daily_total_flag
+from app.schemas.enums import DeviceType, EventCategory, ProviderName, SeriesType, daily_total_flag
 from app.schemas.model_crud.activities import (
     EventRecordCreate,
     EventRecordDetailCreate,
     EventRecordMetrics,
     HeartRateSampleCreate,
     MealDetailCreate,
+    ReproductiveHealthDetailCreate,
     SessionValue,
     StepSampleCreate,
     TimeSeriesSampleCreate,
@@ -46,6 +48,7 @@ from app.schemas.providers.mobile_sdk import (
 )
 from app.schemas.providers.mobile_sdk.sync_request import (
     MetricRecord,
+    ReplaceRange,
     SleepRecord,
     SyncRequestData,
     Workout,
@@ -59,6 +62,7 @@ from app.utils.units import BloodGlucoseUnit, EnergyUnit, UnitConverter, VolumeU
 
 from .condensed_series import drop_condensed_series
 from .device_resolution import extract_device_ids, extract_device_info, extract_device_type
+from .reproductive_health import reproductive_health_detail, reproductive_health_type
 from .sleep_service import save_sleep
 from .workout_segments import build_workout_segments
 
@@ -66,6 +70,20 @@ logger = get_logger(__name__)
 
 # Energy series stored in kcal.
 _KCAL_SERIES = frozenset({SeriesType.dietary_energy_consumed, SeriesType.dietary_energy_from_fat})
+
+# Series that more than one device type of a family (HealthKit or Health Connect) lands in, e.g. Apple exercise and
+# move time; stored rows keep no device type, so a range of one type can't be told from the others.
+SHARED_SERIES_TYPES = frozenset(
+    series_type
+    for series_type in set(METRIC_TYPE_TO_SERIES_TYPE.values())
+    for healthkit in (True, False)
+    if sum(
+        1
+        for metric_type, mapped in METRIC_TYPE_TO_SERIES_TYPE.items()
+        if mapped == series_type and str(metric_type).startswith("HK") == healthkit
+    )
+    > 1
+)
 
 MEAL_CORRELATION_TYPES = frozenset({"HKCorrelationTypeIdentifierFood", "FOOD"})
 
@@ -87,7 +105,44 @@ _FRACTION_PERCENT_SERIES = frozenset(
     }
 )
 
-_SDK_ITEM_MODELS = (("records", MetricRecord), ("sleep", SleepRecord), ("workouts", Workout))
+_SDK_ITEM_MODELS = (
+    ("records", MetricRecord),
+    ("sleep", SleepRecord),
+    ("workouts", Workout),
+    ("replaceRanges", ReplaceRange),
+)
+
+
+def _event_record(
+    record: MetricRecord,
+    record_id: UUID,
+    category: EventCategory,
+    record_type: str | None,
+    provider: str,
+    user_id: UUID,
+) -> EventRecordCreate:
+    """The event record of one `records[]` item (a meal, a reproductive health entry), keyed by its id."""
+    device_model, software_version, source_name = extract_device_info(record.source, provider)
+    device_id, source_app_id, device_manufacturer = extract_device_ids(record.source)
+    return EventRecordCreate(
+        category=category,
+        type=record_type,
+        source_name=source_name or "unknown",
+        device_model=device_model,
+        start_datetime=record.startDate,
+        end_datetime=record.endDate,
+        zone_offset=record.zoneOffset,
+        id=record_id,
+        external_id=record.id,
+        source=source_name,
+        software_version=software_version,
+        device_type=extract_device_type(record.source, provider),
+        device_id=device_id,
+        source_app_id=source_app_id,
+        device_manufacturer=device_manufacturer,
+        provider=provider,
+        user_id=user_id,
+    )
 
 
 def _sends_fraction_percentages(provider: str | None, sdk_version: str | None) -> bool:
@@ -119,11 +174,14 @@ class InvalidRecord(TypedDict):
 class LoadDataResult(TypedDict):
     workouts_saved: int
     meals_saved: int  # meal correlations inserted
+    reproductive_health_saved: int  # reproductive health entries inserted
     records_saved: int  # samples submitted
     records_inserted: int  # rows that did not exist
     records_updated: int  # rows refreshed in place
+    records_replaced: int  # stored samples deleted by replaceRanges before the batch was written
     types: list[str]  # series types written
-    spans: dict[str, tuple[datetime, datetime]]  # per type the device exports itself: record series, workouts, sleep
+    # Per type the device exports itself: record series, workouts, sleep, each reproductive health type.
+    spans: dict[str, tuple[datetime, datetime]]
     sleep_saved: int
     dropped: list[InvalidRecord]
     unsupported_types: dict[str, int]  # record types with no series mapping, skipped
@@ -171,9 +229,27 @@ def _parse_sync_request(raw: dict) -> tuple[SDKSyncRequest, list[InvalidRecord]]
     # Reconstruct via model_validate so Pydantic still rejects a bad envelope; `data` now
     # carries only the kept records.
     request = SDKSyncRequest.model_validate(
-        {**raw, "data": SyncRequestData(records=kept["records"], sleep=kept["sleep"], workouts=kept["workouts"])}
+        {
+            **raw,
+            "data": SyncRequestData(
+                records=kept["records"],
+                sleep=kept["sleep"],
+                workouts=kept["workouts"],
+                replaceRanges=kept["replaceRanges"],
+            ),
+        }
     )
     return request, dropped
+
+
+def _dropped_series(raw: dict, dropped: list[InvalidRecord]) -> set[SeriesType | None]:
+    """Series of the records validation dropped, whose ranges can't be refilled in full."""
+    records = (raw.get("data") or {}).get("records") or []
+    return {
+        get_series_type_from_metric_type(str(item.get("type")))
+        for d in dropped
+        if d["collection"] == "records" and d["index"] < len(records) and isinstance(item := records[d["index"]], dict)
+    }
 
 
 class ImportService:
@@ -297,7 +373,6 @@ class ImportService:
         def add(recorded_at: datetime, series_type: SeriesType, value: float) -> None:
             result.append(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     **source_fields,
                     recorded_at=recorded_at,
                     value=Decimal(str(value)),
@@ -354,28 +429,7 @@ class ImportService:
 
             meal_id = uuid4()
             metadata = rjson.metadata if isinstance(rjson.metadata, dict) else {}
-            device_model, software_version, original_source_name = extract_device_info(rjson.source, provider)
-            device_id, source_app_id, device_manufacturer = extract_device_ids(rjson.source)
-
-            record = EventRecordCreate(
-                category=EventCategory.MEAL,
-                type=rjson.type,
-                source_name=original_source_name or "unknown",
-                device_model=device_model,
-                start_datetime=rjson.startDate,
-                end_datetime=rjson.endDate,
-                zone_offset=rjson.zoneOffset,
-                id=meal_id,
-                external_id=rjson.id,
-                source=original_source_name,
-                software_version=software_version,
-                device_type=extract_device_type(rjson.source, provider),
-                device_id=device_id,
-                source_app_id=source_app_id,
-                device_manufacturer=device_manufacturer,
-                provider=provider,
-                user_id=user_uuid,
-            )
+            record = _event_record(rjson, meal_id, EventCategory.MEAL, rjson.type, provider, user_uuid)
             nutrients: dict[SeriesType, float] = {}
             for sample in self._build_statistic_bundles(nutrient_records.get(rjson.id, []), provider, user_id):
                 nutrients[sample.series_type] = nutrients.get(sample.series_type, 0.0) + float(sample.value)
@@ -387,6 +441,24 @@ class ImportService:
             )
 
             yield record, detail
+
+    def _build_reproductive_health_bundles(
+        self,
+        records: list[MetricRecord],
+        provider: str,
+        user_id: str,
+    ) -> Generator[tuple[EventRecordCreate, ReproductiveHealthDetailCreate]]:
+        """One reproductive health event per record, keyed by its id so a resync updates it in place."""
+        user_uuid = UUID(user_id)
+
+        for rjson in records:
+            entry_type = reproductive_health_type(rjson.type)
+            if not rjson.id or entry_type is None:
+                continue
+
+            record_id = uuid4()
+            record = _event_record(rjson, record_id, EventCategory.REPRODUCTIVE_HEALTH, entry_type, provider, user_uuid)
+            yield record, reproductive_health_detail(rjson, record_id)
 
     def _normalize_unit(
         self,
@@ -447,7 +519,6 @@ class ImportService:
             device_id, source_app_id, device_manufacturer = extract_device_ids(rjson.source)
 
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 external_id=rjson.id,
                 user_id=user_uuid,
                 source=original_source_name,
@@ -521,7 +592,6 @@ class ImportService:
             if series_type:
                 time_series_samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         external_id=None,
                         user_id=user_uuid,
                         source=source_name,
@@ -575,6 +645,40 @@ class ImportService:
             metrics["energy_series"] = energy_series
         return metrics, time_series_samples, duration
 
+    def _replace_ranges(
+        self, db_session: DbSession, request: SDKSyncRequest, user_id: UUID, dropped: set[SeriesType | None]
+    ) -> tuple[int, dict[SeriesType, set[tuple[UUID, date]]]]:
+        """Delete the stored samples of each range the batch replaces; returns how many went and, per series type,
+        the (source, local day) pairs they were on.
+
+        Skipped: food and water (removed by id), types this backend can't map, series several device types share
+        (a range of one would delete the others), and types the batch lost a record of to validation."""
+        touched: dict[SeriesType, set[tuple[UUID, date]]] = {}
+        if not request.data.replaceRanges:
+            return 0, touched
+        try:
+            provider = ProviderName(request.provider)
+        except ValueError:
+            return 0, touched
+        self.timeseries_service.lock_replacement(db_session, user_id, provider)
+        replaced = 0
+        for replace in request.data.replaceRanges:
+            series_type = get_series_type_from_metric_type(replace.type)
+            if (
+                series_type is None
+                or series_type in MEAL_NUTRIENT_SERIES_TYPES
+                or series_type in SHARED_SERIES_TYPES
+                or series_type in dropped
+            ):
+                logger.info("SDK replace range skipped", user_id=str(user_id), record_type=replace.type)
+                continue
+            count, days = self.timeseries_service.delete_range(
+                db_session, user_id, provider, series_type, replace.start, replace.end
+            )
+            replaced += count
+            touched.setdefault(series_type, set()).update(days)
+        return replaced, touched
+
     def load_data(
         self,
         db_session: DbSession,
@@ -594,6 +698,7 @@ class ImportService:
         validation_ms = round((time.perf_counter() - started) * 1000, 1)
         workouts_saved = 0
         meals_saved = 0
+        reproductive_health_saved = 0
         records_saved = 0
         records_inserted = 0
         records_updated = 0
@@ -609,9 +714,13 @@ class ImportService:
         correlation_records = [r for r in request.data.records if (r.type or "") in MEAL_CORRELATION_TYPES]
         meal_external_ids = {r.id for r in correlation_records if r.id}
         nutrient_records: dict[str, list[MetricRecord]] = {}
+        reproductive_records: list[MetricRecord] = []
         records: list[MetricRecord] = []
         for rjson in request.data.records:
             if (rjson.type or "") in MEAL_CORRELATION_TYPES:
+                continue
+            if reproductive_health_type(rjson.type):
+                reproductive_records.append(rjson)
                 continue
             if (
                 rjson.parentId is not None
@@ -632,6 +741,23 @@ class ImportService:
         meal_bundles = list(self._build_meal_bundles(correlation_records, nutrient_records, request.provider, user_id))
         if meal_bundles:
             meals_saved = self.event_record_service.upsert_meals(db_session, meal_bundles)
+
+        reproductive_bundles = list(
+            self._build_reproductive_health_bundles(reproductive_records, request.provider, user_id)
+        )
+        if reproductive_bundles:
+            reproductive_health_saved = self.event_record_service.upsert_reproductive_health(
+                db_session, reproductive_bundles
+            )
+            # Under the device's own type: the export reports each of them on its own.
+            for rjson in reproductive_records:
+                if rjson.type and rjson.id:
+                    widen(rjson.type, rjson.startDate, rjson.endDate)
+
+        # Before any sample is written, in their transaction, so the batch refills each range with what the device holds
+        records_replaced, replaced_days = self._replace_ranges(
+            db_session, request, UUID(user_id), _dropped_series(raw, dropped)
+        )
 
         # Process workouts in batch
         workout_bundles = list(self._build_workout_bundles(request, user_id))
@@ -690,6 +816,10 @@ class ImportService:
             for sample in samples:
                 widen(sample.series_type.value, sample.recorded_at, sample.recorded_at)
 
+        # After the refill: only a day the batch left empty loses its summary, the rollup redoes the others
+        for series_type, days in replaced_days.items():
+            self.timeseries_service.delete_emptied_day_aggregates(db_session, series_type, days)
+
         # Commit all workout and timeseries changes in one transaction
         db_session.commit()
 
@@ -703,9 +833,11 @@ class ImportService:
         return {
             "workouts_saved": workouts_saved,
             "meals_saved": meals_saved,
+            "reproductive_health_saved": reproductive_health_saved,
             "records_saved": records_saved,
             "records_inserted": records_inserted,
             "records_updated": records_updated,
+            "records_replaced": records_replaced,
             "types": sorted(types),
             "spans": spans,
             "sleep_saved": sleep_saved,
@@ -772,7 +904,10 @@ class ImportService:
                 records_saved=saved_counts["records_saved"],
                 records_inserted=saved_counts["records_inserted"],
                 records_updated=saved_counts["records_updated"],
+                records_replaced=saved_counts["records_replaced"],
                 workouts_saved=saved_counts["workouts_saved"],
+                meals_saved=saved_counts["meals_saved"],
+                reproductive_health_saved=saved_counts["reproductive_health_saved"],
                 sleep_saved=saved_counts["sleep_saved"],
                 unsupported_types=saved_counts["unsupported_types"],
                 validation_ms=saved_counts["validation_ms"],
@@ -826,6 +961,7 @@ class ImportService:
                 spans=saved_counts["spans"],
                 workouts_saved=saved_counts["workouts_saved"],
                 meals_saved=saved_counts["meals_saved"],
+                reproductive_health_saved=saved_counts["reproductive_health_saved"],
                 sleep_saved=saved_counts["sleep_saved"],
             )
 

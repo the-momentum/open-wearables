@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { calendarTicks } from '$lib/charts/ticks';
+	import { calendarTicks } from '#lib/charts/ticks.ts';
 
 	let {
 		from,

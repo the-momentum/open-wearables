@@ -1,4 +1,4 @@
-import type { SourceMetadata } from '$lib/events/types';
+import type { SourceMetadata } from '#lib/events/types.ts';
 
 /** Mirrors backend `IntensityMinutes` - minutes in each heart-rate band. */
 export type IntensityMinutes = {

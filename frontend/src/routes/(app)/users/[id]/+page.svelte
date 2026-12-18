@@ -1,10 +1,10 @@
 <script lang="ts">
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
-	import ConnectionsCard from '$lib/components/users/connections/ConnectionsCard.svelte';
-	import RecentSyncsCard from '$lib/components/syncs/RecentSyncsCard.svelte';
-	import type { Connection } from '$lib/connections/types';
-	import { providerLabel } from '$lib/providers/labels';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
+	import ConnectionsCard from '#lib/components/users/connections/ConnectionsCard.svelte';
+	import RecentSyncsCard from '#lib/components/syncs/RecentSyncsCard.svelte';
+	import type { Connection } from '#lib/connections/types.ts';
+	import { providerLabel } from '#lib/providers/labels.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -26,31 +26,29 @@
 		connection ? providerLabel(data.providers, connection.provider) : '';
 </script>
 
-<div class="flex flex-col gap-4">
-	{#if failure}
-		<Alert>{failure}</Alert>
-	{/if}
+{#if failure}
+	<Alert>{failure}</Alert>
+{/if}
 
-	<ConnectionsCard
-		connections={data.connections}
-		providers={data.providers}
-		backfills={data.backfills}
-		onrevoke={(connection) => {
-			revoking = connection;
-			revokeOpen = true;
-		}}
-		onpurge={(connection) => {
-			purging = connection;
-			purgeOpen = true;
-		}}
-	/>
+<ConnectionsCard
+	connections={data.connections}
+	providers={data.providers}
+	backfills={data.backfills}
+	onrevoke={(connection) => {
+		revoking = connection;
+		revokeOpen = true;
+	}}
+	onpurge={(connection) => {
+		purging = connection;
+		purgeOpen = true;
+	}}
+/>
 
-	<RecentSyncsCard
-		runs={data.recentRuns}
-		providers={data.connections.map((connection) => connection.provider)}
-		labelFor={(provider) => providerLabel(data.providers, provider)}
-	/>
-</div>
+<RecentSyncsCard
+	runs={data.recentRuns}
+	providers={data.connections.map((connection) => connection.provider)}
+	labelFor={(provider) => providerLabel(data.providers, provider)}
+/>
 
 {#if revoking}
 	<ConfirmDialog

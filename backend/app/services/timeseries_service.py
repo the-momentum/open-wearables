@@ -13,7 +13,7 @@ from app.config import settings
 from app.database import DbSession
 from app.integrations import rollup_queue
 from app.models import DataSource, SeriesAggregate, SeriesSample
-from app.repositories import ArchivalSettingRepository, DataPointSeriesRepository
+from app.repositories import ArchivalSettingRepository, DataPointSeriesRepository, DataSourceRepository
 from app.repositories.data_point_series_repository import AggregatedSample, Coverage, StoredWindow, WriteCounts
 from app.repositories.repositories import SourceRanking
 from app.repositories.series_aggregate_repository import SampleDay, SeriesAggregateRepository, StaleDays
@@ -23,6 +23,7 @@ from app.schemas.enums import (
     PERIOD_RESOLUTIONS,
     ComputedBy,
     PeriodKind,
+    ProviderName,
     Resolution,
     SeriesType,
     SourceSelection,
@@ -53,7 +54,7 @@ from app.services.priority_service import priority_service
 from app.services.services import AppService
 from app.utils.context import current_sync_payload
 from app.utils.exceptions import ReconcileWindowTooLargeError
-from app.utils.pagination import decode_date_cursor, encode_bucket_cursor, encode_cursor, encode_date_cursor
+from app.utils.pagination import decode_date_cursor, encode_bucket_cursor, encode_date_cursor, encode_sample_cursor
 from app.utils.structured_logging import get_logger
 
 logger = get_logger(__name__)
@@ -172,6 +173,10 @@ def _to_sample(
 _NO_START, _NO_END = date(1900, 1, 1), date(9000, 1, 1)
 # Day rows one page of periods may load, as the bucket path caps its rows.
 _PERIOD_ROWS_PER_PAGE = 5000
+
+
+def _sample_cursor(sample: SeriesSample, direction: str) -> str:
+    return encode_sample_cursor(sample.recorded_at, sample.data_source_id, sample.series_type_definition_id, direction)
 
 
 def _clamp(at: datetime | None, first: date, last: date) -> datetime | None:
@@ -301,6 +306,37 @@ class TimeSeriesService(
         return self.crud.has_samples_in_range(
             db_session, user_id, source, device_model, series_types, start_datetime, end_datetime
         )
+
+    @staticmethod
+    def lock_replacement(db_session: DbSession, user_id: UUID, provider: ProviderName) -> None:
+        """Serialize range replacement per user and provider until commit, so two batches replacing one day
+        can't each keep its own samples."""
+        DataSourceRepository.lock_users(db_session, provider, {user_id})
+
+    def delete_range(
+        self,
+        db_session: DbSession,
+        user_id: UUID,
+        provider: ProviderName,
+        series_type: SeriesType,
+        start: datetime,
+        end: datetime,
+    ) -> tuple[int, set[tuple[UUID, date]]]:
+        """Delete what the user's sources of ``provider`` hold of ``series_type`` in ``[start, end)``; returns how
+        many went and the (source, local day) pairs they were on."""
+        return self.crud.delete_range(db_session, user_id, provider, get_series_type_id(series_type), start, end)
+
+    def delete_emptied_day_aggregates(
+        self, db_session: DbSession, series_type: SeriesType, days: Iterable[tuple[UUID, date]]
+    ) -> None:
+        """Drop the computed day aggregates of the pairs that hold no sample of ``series_type`` any more; a day
+        retention deleted keeps its aggregate, as in the rollup."""
+        days = list(days)
+        # Source marks first: a finishing retention run moves the global cutoff before it clears them.
+        marks = {source_id: rollup_queue.source_deleted_before(source_id) for source_id in {s for s, _ in days}}
+        frozen_before = ArchivalSettingRepository().deleted_before(db_session) or date.min
+        fresh = [(source_id, day) for source_id, day in days if day >= max(frozen_before, marks[source_id] or date.min)]
+        self.crud.delete_emptied_day_aggregates(db_session, get_series_type_id(series_type), fresh)
 
     def stored_in_windows(
         self, db_session: DbSession, user_id: UUID, windows: Sequence[StoredWindow]
@@ -737,24 +773,11 @@ class TimeSeriesService(
         previous_cursor = None
 
         if samples:
-            # Always generate next_cursor if has_more
             if has_more:
-                last_sample = samples[-1][0]
-                next_cursor = encode_cursor(last_sample.recorded_at, last_sample.id, "next")
-
-            # Generate previous_cursor only if:
-            # 1. We used a cursor to get here (not the first page)
-            # 2. There are more items before (for backward) OR we're doing forward navigation
-            if params.cursor:
-                # For backward navigation: only set previous_cursor if has_more
-                # For forward navigation: always set previous_cursor
-                if is_backward:
-                    if has_more:
-                        first_sample = samples[0][0]
-                        previous_cursor = encode_cursor(first_sample.recorded_at, first_sample.id, "prev")
-                else:
-                    first_sample = samples[0][0]
-                    previous_cursor = encode_cursor(first_sample.recorded_at, first_sample.id, "prev")
+                next_cursor = _sample_cursor(samples[-1][0], "next")
+            # A backward page has an earlier page only when more remain; a forward page after a cursor always has one.
+            if params.cursor and (has_more or not is_backward):
+                previous_cursor = _sample_cursor(samples[0][0], "prev")
 
         data = [
             _to_sample(
@@ -762,7 +785,7 @@ class TimeSeriesService(
                 sample.zone_offset,
                 sample.series_type_definition_id,
                 sample.value,
-                sample.is_daily_total,
+                None,
                 data_source,
                 window_seconds=sample.window_seconds,
             )

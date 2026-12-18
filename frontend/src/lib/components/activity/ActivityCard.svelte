@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Activity from '@lucide/svelte/icons/activity';
-	import EventCard from '$lib/components/events/EventCard.svelte';
-	import { HEADING, MICRO } from '$lib/components/ui/typography';
-	import type { ActivityDay } from '$lib/activity/types';
-	import { formatDate } from '$lib/utils/datetime';
+	import EventCard from '#lib/components/events/EventCard.svelte';
+	import { HEADING, MICRO } from '#lib/components/ui/typography.ts';
+	import type { ActivityDay } from '#lib/activity/types.ts';
+	import { formatDate } from '#lib/utils/datetime.ts';
 	import ActivityDetails from './ActivityDetails.svelte';
 	import ActivityMetrics from './ActivityMetrics.svelte';
 
