@@ -136,8 +136,10 @@ class TestSuuntoImport:
         import json
 
         # Create a mock redis client
+        payload = json.dumps(state_data).encode("utf-8")
         mock_redis = MagicMock(spec=redis.Redis)
-        mock_redis.get.return_value = json.dumps(state_data).encode("utf-8")
+        mock_redis.get.return_value = payload
+        mock_redis.getdel.return_value = payload
 
         # Patch get_redis_client to return our mock
         with patch(
