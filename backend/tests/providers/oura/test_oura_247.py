@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Any
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.constants.sleep import SleepStageType
 from app.models import EventRecord, EventRecordAggregate, SeriesAggregate
+from app.repositories.data_point_series_repository import WriteCounts
 from app.schemas.enums import SeriesType, get_series_type_id
 from app.schemas.providers.oura.imports import OuraMetJSON
 from app.services.providers.oura.coverage import ACTIVITY_SERIES
@@ -588,3 +590,71 @@ def test_nightly_scalars_point_at_the_stored_sleep(db: Session) -> None:
     assert {row.record_id for row in rows.values()} == {sleep.id}
     assert rows[get_series_type_id(SeriesType.respiratory_rate)].avg == Decimal("14.5")
     assert rows[get_series_type_id(SeriesType.resting_heart_rate)].avg == Decimal("48")
+
+
+class TestOura247HeartRateChunks:
+    """A long heart rate sync fetches and saves one 30-day chunk at a time."""
+
+    @pytest.fixture
+    def data_247(self) -> Oura247Data:
+        return OuraStrategy().data_247
+
+    def test_chunks_cover_the_window_in_30_day_steps(self, data_247: Oura247Data, mocker: MockerFixture) -> None:
+        paginate = mocker.patch.object(data_247, "_paginate", return_value=[])
+        start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+        end = datetime(2025, 3, 1, tzinfo=timezone.utc)
+
+        chunks = list(data_247.iter_heart_rate_chunks(MagicMock(), uuid4(), start, end))
+
+        assert len(chunks) == 2
+        windows = [
+            (
+                datetime.fromisoformat(call.args[3]["start_datetime"]),
+                datetime.fromisoformat(call.args[3]["end_datetime"]),
+            )
+            for call in paginate.call_args_list
+        ]
+        assert windows == [
+            (datetime(2025, 1, 1, tzinfo=timezone.utc), datetime(2025, 1, 31, tzinfo=timezone.utc)),
+            (datetime(2025, 1, 31, tzinfo=timezone.utc), datetime(2025, 3, 1, tzinfo=timezone.utc)),
+        ]
+
+    def test_saves_a_chunk_before_requesting_the_next(self, data_247: Oura247Data, mocker: MockerFixture) -> None:
+        events: list[str] = []
+
+        def fake_paginate(db: object, user_id: object, endpoint: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+            events.append("fetch")
+            return [{"bpm": 61, "timestamp": params["start_datetime"]}]
+
+        def fake_save(db: object, user_id: object, raw_data: list[dict[str, Any]]) -> WriteCounts:
+            events.append(f"save {len(raw_data)}")
+            return WriteCounts(len(raw_data), 0)
+
+        mocker.patch.object(data_247, "_paginate", side_effect=fake_paginate)
+        mocker.patch.object(data_247, "save_heart_rate_data", side_effect=fake_save)
+
+        counts = data_247.save_heart_rate_window(
+            MagicMock(),
+            uuid4(),
+            datetime(2025, 1, 1, tzinfo=timezone.utc),
+            datetime(2025, 3, 1, tzinfo=timezone.utc),
+        )
+
+        assert events == ["fetch", "save 1", "fetch", "save 1"]
+        assert counts == 2
+
+    def test_get_heart_rate_data_still_flattens_the_chunks(self, data_247: Oura247Data, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            data_247,
+            "_paginate",
+            side_effect=[
+                [{"bpm": 60, "timestamp": "2025-01-02T00:00:00Z"}],
+                [{"bpm": 62, "timestamp": "2025-02-02T00:00:00Z"}],
+            ],
+        )
+
+        raw = data_247.get_heart_rate_data(
+            MagicMock(), uuid4(), datetime(2025, 1, 1, tzinfo=timezone.utc), datetime(2025, 3, 1, tzinfo=timezone.utc)
+        )
+
+        assert [item["bpm"] for item in raw] == [60, 62]
