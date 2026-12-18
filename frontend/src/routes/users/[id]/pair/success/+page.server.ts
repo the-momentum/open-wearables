@@ -1,6 +1,6 @@
-import { fetchCloudProviders } from '$lib/server/providers';
-import { providerLabel } from '$lib/providers/labels';
-import { PAIR_TOKEN_COOKIE, pairingPath, safeReturnUrl } from '$lib/pairing/links';
+import { fetchCloudProviders } from '#lib/server/providers.ts';
+import { providerLabel } from '#lib/providers/labels.ts';
+import { PAIR_TOKEN_COOKIE, pairingPath, safeReturnUrl } from '#lib/pairing/links.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, cookies }) => {

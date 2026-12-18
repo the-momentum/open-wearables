@@ -1,5 +1,5 @@
 import { apiGet } from './api';
-import { resolutionFor, type Sample } from '$lib/timeseries/samples';
+import { resolutionFor, type Sample } from '#lib/timeseries/samples.ts';
 
 type SamplePage = {
 	data: Sample[];

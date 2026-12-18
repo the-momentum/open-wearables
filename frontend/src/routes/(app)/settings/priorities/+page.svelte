@@ -1,15 +1,15 @@
 <script lang="ts">
 	import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
 	import Watch from '@lucide/svelte/icons/watch';
-	import PriorityList from '$lib/components/settings/priorities/PriorityList.svelte';
-	import SaveBar from '$lib/components/settings/SaveBar.svelte';
-	import ProviderLogo from '$lib/components/providers/ProviderLogo.svelte';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { deviceIcon, deviceLabel } from '$lib/providers/devices';
-	import { providerLabel } from '$lib/providers/labels';
-	import { ranked, reordered } from '$lib/settings/priorities';
+	import PriorityList from '#lib/components/settings/priorities/PriorityList.svelte';
+	import SaveBar from '#lib/components/settings/SaveBar.svelte';
+	import ProviderLogo from '#lib/components/providers/ProviderLogo.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { deviceIcon, deviceLabel } from '#lib/providers/devices.ts';
+	import { providerLabel } from '#lib/providers/labels.ts';
+	import { ranked, reordered } from '#lib/settings/priorities.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();

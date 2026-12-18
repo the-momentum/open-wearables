@@ -1,9 +1,9 @@
 <script lang="ts">
-	import DateRangeField from '$lib/components/ui/DateRangeField.svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import { FIELD } from '$lib/components/ui/field';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { datesFor, WINDOW_MONTHS, type Window } from '$lib/seed/draft';
+	import DateRangeField from '#lib/components/ui/DateRangeField.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
+	import { FIELD } from '#lib/components/ui/field.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { datesFor, WINDOW_MONTHS, type Window } from '#lib/seed/draft.ts';
 
 	let { value = $bindable({ months: 6 }) }: { value?: Window } = $props();
 

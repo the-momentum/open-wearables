@@ -1,9 +1,9 @@
 <script lang="ts">
-	import ConnectionBadges from '$lib/components/users/ConnectionBadges.svelte';
-	import SyncCell from '$lib/components/users/SyncCell.svelte';
-	import UserIdentity from '$lib/components/users/UserIdentity.svelte';
-	import { formatRelativeTime } from '$lib/utils/datetime';
-	import type { User } from '$lib/users/types';
+	import ConnectionBadges from '#lib/components/users/ConnectionBadges.svelte';
+	import SyncCell from '#lib/components/users/SyncCell.svelte';
+	import UserIdentity from '#lib/components/users/UserIdentity.svelte';
+	import { formatRelativeTime } from '#lib/utils/datetime.ts';
+	import type { User } from '#lib/users/types.ts';
 
 	let { users }: { users: User[] } = $props();
 </script>

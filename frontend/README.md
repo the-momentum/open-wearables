@@ -1,7 +1,7 @@
 # Open Wearables - Developer Portal
 
 The admin dashboard for an Open Wearables deployment: users and their data,
-syncs, webhooks, data coverage, and instance settings. Built with SvelteKit 2
+syncs, webhooks, data coverage, and instance settings. Built with SvelteKit 3
 (Svelte 5), Tailwind CSS v4 and Bun, rendered on the server.
 
 The browser never talks to the API directly. It keeps the API tokens in an

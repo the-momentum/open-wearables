@@ -1,8 +1,8 @@
 <script lang="ts">
-	import CopyableId from '$lib/components/ui/CopyableId.svelte';
-	import type { User } from '$lib/users/types';
-	import { formatDate, formatRelativeTime } from '$lib/utils/datetime';
-	import { humanise } from '$lib/utils/text';
+	import CopyableId from '#lib/components/ui/CopyableId.svelte';
+	import type { User } from '#lib/users/types.ts';
+	import { formatDate, formatRelativeTime } from '#lib/utils/datetime.ts';
+	import { humanise } from '#lib/utils/text.ts';
 
 	let { user }: { user: User } = $props();
 </script>

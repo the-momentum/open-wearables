@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { TINY } from '$lib/components/ui/typography';
+	import { TINY } from '#lib/components/ui/typography.ts';
 </script>
 
 <!-- tabular-nums keeps the value from shifting between releases. -->

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import type { Component } from 'svelte';
-	import { formatLocalDay, localRange } from '$lib/utils/format';
+	import { formatLocalDay, localRange } from '#lib/utils/format.ts';
 	import { ICON } from './icon';
 
 	let {

@@ -3,10 +3,10 @@
 	import Droplet from '@lucide/svelte/icons/droplet';
 	import Flame from '@lucide/svelte/icons/flame';
 	import Wheat from '@lucide/svelte/icons/wheat';
-	import MetricRow from '$lib/components/events/MetricRow.svelte';
-	import type { Meal } from '$lib/meals/types';
-	import { formatAmount } from '$lib/meals/nutrients';
-	import { formatNumber } from '$lib/utils/format';
+	import MetricRow from '#lib/components/events/MetricRow.svelte';
+	import type { Meal } from '#lib/meals/types.ts';
+	import { formatAmount } from '#lib/meals/nutrients.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
 
 	let { meal }: { meal: Meal } = $props();
 

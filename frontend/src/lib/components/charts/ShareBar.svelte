@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { rankShade } from '$lib/summary/shades';
-	import { formatPercent } from '$lib/utils/format';
+	import { rankShade } from '#lib/summary/shades.ts';
+	import { formatPercent } from '#lib/utils/format.ts';
 	import LegendItem from './LegendItem.svelte';
 
 	export type Part = { key: string; label: string; value: number; shade?: string };

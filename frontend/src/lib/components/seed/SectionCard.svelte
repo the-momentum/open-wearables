@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
-	import AccordionCard from '$lib/components/events/AccordionCard.svelte';
-	import Switch from '$lib/components/ui/Switch.svelte';
-	import { HEADING, MICRO } from '$lib/components/ui/typography';
+	import AccordionCard from '#lib/components/events/AccordionCard.svelte';
+	import Switch from '#lib/components/ui/Switch.svelte';
+	import { HEADING, MICRO } from '#lib/components/ui/typography.ts';
 
 	// `title` is also the name of the snippet the card takes, which would shadow it.
 	let {

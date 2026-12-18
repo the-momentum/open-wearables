@@ -2,9 +2,9 @@
 	import { untrack } from 'svelte';
 	import Layers from '@lucide/svelte/icons/layers';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import SaveBar from '$lib/components/settings/SaveBar.svelte';
-	import { invalid, LIMITS, policyOf, samePolicy, toFields } from '$lib/lifecycle/projection';
-	import type { Lifecycle, Policy } from '$lib/lifecycle/types';
+	import SaveBar from '#lib/components/settings/SaveBar.svelte';
+	import { invalid, LIMITS, policyOf, samePolicy, toFields } from '#lib/lifecycle/projection.ts';
+	import type { Lifecycle, Policy } from '#lib/lifecycle/types.ts';
 	import GrowthProjection from './GrowthProjection.svelte';
 	import HistoryRollupCard from './HistoryRollupCard.svelte';
 	import PolicyCard from './PolicyCard.svelte';

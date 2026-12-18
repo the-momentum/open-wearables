@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '$lib/utils/cn';
+	import { cn } from '#lib/utils/cn.ts';
 
 	/** Holds the space its content will take, so nothing jumps when it arrives. */
 	let { class: className }: { class?: string } = $props();

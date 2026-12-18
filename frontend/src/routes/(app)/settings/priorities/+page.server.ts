@@ -1,12 +1,12 @@
-import { attempt, jsonField } from '$lib/server/form';
-import { requireToken } from '$lib/server/guard';
-import { fetchProviders } from '$lib/server/providers';
+import { attempt, jsonField } from '#lib/server/form.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
 import {
 	listDeviceTypePriorities,
 	listProviderPriorities,
 	saveDeviceTypePriorities,
 	saveProviderPriorities
-} from '$lib/server/settings';
+} from '#lib/server/settings.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {

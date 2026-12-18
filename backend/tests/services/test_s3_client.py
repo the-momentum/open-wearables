@@ -22,12 +22,12 @@ def _with_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.usefixtures("_with_credentials")
 class TestCreateS3Client:
     def test_endpoint_url_enables_path_style_and_sigv4(self) -> None:
-        """A custom endpoint (MinIO) must use path-style addressing + SigV4."""
+        """A custom endpoint must use path-style addressing + SigV4."""
         with patch("boto3.client", autospec=True) as mock_client:
-            create_s3_client("http://minio:9000")
+            create_s3_client("http://storage:9000")
 
         _, kwargs = mock_client.call_args
-        assert kwargs["endpoint_url"] == "http://minio:9000"
+        assert kwargs["endpoint_url"] == "http://storage:9000"
         assert kwargs["region_name"] == "eu-north-1"
         assert kwargs["aws_access_key_id"] == "test-key"
         assert kwargs["aws_secret_access_key"] == "test-secret"
@@ -45,17 +45,17 @@ class TestCreateS3Client:
         assert "config" not in kwargs
 
     def test_shared_endpoint_is_used_when_no_override_is_passed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "aws_endpoint_url", "http://minio:9000")
+        monkeypatch.setattr(settings, "aws_endpoint_url", "http://storage:9000")
 
         with patch("boto3.client", autospec=True) as mock_client:
             create_s3_client()
 
         _, kwargs = mock_client.call_args
-        assert kwargs["endpoint_url"] == "http://minio:9000"
+        assert kwargs["endpoint_url"] == "http://storage:9000"
         assert kwargs["config"].s3["addressing_style"] == "path"
 
     def test_explicit_endpoint_overrides_shared_endpoint(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "aws_endpoint_url", "http://minio:9000")
+        monkeypatch.setattr(settings, "aws_endpoint_url", "http://storage:9000")
 
         with patch("boto3.client", autospec=True) as mock_client:
             create_s3_client("http://other-storage:9000")

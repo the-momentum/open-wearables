@@ -1,7 +1,7 @@
-import { formatDate } from '$lib/utils/datetime';
+import { formatDate } from '#lib/utils/datetime.ts';
 import { profileOf, type Draft, type Window } from './draft';
 import type { SeedProfile, SleepProfile } from './types';
-import { plural } from '$lib/utils/text';
+import { plural } from '#lib/utils/text.ts';
 
 /** Sleep is thought of in hours even though the API counts minutes. */
 const hours = (minutes: number) => `${Math.round((minutes / 60) * 10) / 10}`;

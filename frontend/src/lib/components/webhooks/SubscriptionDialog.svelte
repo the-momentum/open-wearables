@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import DialogActions from '$lib/components/ui/DialogActions.svelte';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
-	import TextField from '$lib/components/ui/TextField.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { createDialogSubmit } from '$lib/utils/forms.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import DialogActions from '#lib/components/ui/DialogActions.svelte';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import TextField from '#lib/components/ui/TextField.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { createDialogSubmit } from '#lib/utils/forms.svelte.ts';
 	import EventPicker from './EventPicker.svelte';
-	import type { EventType, Subscription } from '$lib/webhooks/types';
+	import type { EventType, Subscription } from '#lib/webhooks/types.ts';
 
 	let {
 		open = $bindable(false),

@@ -98,7 +98,7 @@ After getting credentials from your backend, sign in with the SDK:
 Future<void> connectHealth() async {
   try {
     // 1. Get tokens from YOUR backend (e.g. https://api.yourapp.com)
-    final response = await yourApi.post('/api/health/connect');
+    final response = await yourApi.post('/api/health/token');
     final credentials = json.decode(response.body);
     
     // 2. Sign in with the SDK
@@ -148,6 +148,8 @@ await OpenWearablesHealthSdk.updateTokens(
 Request access to specific health data types:
 
 ```dart
+import 'package:open_wearables_health_sdk/health_data_type.dart';
+
 Future<bool> requestHealthPermissions() async {
   final authorized = await OpenWearablesHealthSdk.requestAuthorization(
     types: [
@@ -164,7 +166,7 @@ Future<bool> requestHealthPermissions() async {
   if (authorized) {
     print('Health permissions granted');
   } else {
-    print('Some permissions were denied');
+    print('No health permissions granted');
   }
   
   return authorized;
@@ -177,44 +179,40 @@ On Android, you must select a health data provider before requesting authorizati
 
 ```dart
 import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:open_wearables_health_sdk/health_data_type.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<AndroidHealthProvider> selectAndroidProvider() async {
   final prefs = await SharedPreferences.getInstance();
   final savedProvider = prefs.getString('health_provider');
 
-  // Restore previously chosen provider if still available
-  final providers = await OpenWearablesHealthSdk.getAvailableProviders();
+  // The earlier choice first, then Health Connect, then Samsung Health
+  final candidates = {
+    ...AndroidHealthProvider.values.where((p) => p.name == savedProvider),
+    AndroidHealthProvider.healthConnect,
+    AndroidHealthProvider.samsungHealth,
+  };
 
-  if (savedProvider != null) {
-    final restored = providers.cast<AndroidHealthProvider?>().firstWhere(
-      (p) => p?.name == savedProvider,
-      orElse: () => null,
-    );
-    if (restored != null) return restored;
+  for (final provider in candidates) {
+    try {
+      await OpenWearablesHealthSdk.setProvider(provider);
+      await prefs.setString('health_provider', provider.name);
+      return provider;
+    } on PlatformException catch (e) {
+      if (e.code != 'provider_unavailable') rethrow;
+    }
   }
 
-  // Prefer Health Connect, fall back to Samsung Health
-  final AndroidHealthProvider chosen;
-  if (providers.contains(AndroidHealthProvider.healthConnect)) {
-    chosen = AndroidHealthProvider.healthConnect;
-  } else if (providers.contains(AndroidHealthProvider.samsungHealth)) {
-    chosen = AndroidHealthProvider.samsungHealth;
-  } else {
-    throw Exception(
-      'No supported health provider found. '
-      'Please install Health Connect or Samsung Health.',
-    );
-  }
-
-  await prefs.setString('health_provider', chosen.name);
-  return chosen;
+  throw Exception(
+    'No supported health provider found. '
+    'Please install Health Connect or Samsung Health.',
+  );
 }
 
 // Usage
 if (Platform.isAndroid) {
-  final provider = await selectAndroidProvider();
-  await OpenWearablesHealthSdk.setProvider(provider);
+  await selectAndroidProvider();
 }
 
 // Then request authorization
@@ -229,6 +227,10 @@ final authorized = await OpenWearablesHealthSdk.requestAuthorization(
 );
 print('Permissions granted: $authorized');
 ```
+
+<Note>
+  Don't rely on `getAvailableProviders()` to choose the provider. Up to version 0.0.28 it lists both providers on every Android device ([issue](https://github.com/the-momentum/open_wearables_health_sdk/issues/67)), while `setProvider()` checks whether the provider really is available.
+</Note>
 
 <Note>
   On iOS, users can grant partial permissions. The SDK will sync whatever data the user allows.
@@ -260,13 +262,17 @@ await OpenWearablesHealthSdk.startBackgroundSync(syncDaysBack: 90);
 // Sync last 30 days
 await OpenWearablesHealthSdk.startBackgroundSync(syncDaysBack: 30);
 
-// Full sync — all available history (default)
-await OpenWearablesHealthSdk.startBackgroundSync();
+// Full sync - all available history
+await OpenWearablesHealthSdk.startBackgroundSync(syncDaysBack: 0);
 ```
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `syncDaysBack` | `int?` | `null` | Number of days of historical data to sync. Syncs from the start of the day that many days ago. When `null`, syncs all available history. The value is persisted and used for subsequent background syncs until changed. |
+| `syncDaysBack` | `int?` | `null` | Number of days of historical data to sync. Syncs from the start of the day that many days ago. `0` means all available history. The value is kept until sign-out, and `null` uses the kept value, or all history if it was never set. |
+
+<Warning>
+  Widening the window after a sync has already run, for example from 30 days to `0`, doesn't upload the older data by itself. Call `stopBackgroundSync()` and `resetAnchors()` first.
+</Warning>
 
 ### Background Sync Behavior
 
@@ -322,6 +328,8 @@ Here's a complete service class showing the full integration:
 ```dart
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:open_wearables_health_sdk/health_data_type.dart';
 import 'package:open_wearables_health_sdk/open_wearables_health_sdk.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -382,7 +390,7 @@ class HealthSyncService {
   Future<void> _signIn() async {
     // Call YOUR backend — not the Open Wearables API directly
     final response = await http.post(
-      Uri.parse('$_backendUrl/api/health/connect'),
+      Uri.parse('$_backendUrl/api/health/token'),
       headers: {
         'Authorization': 'Bearer $_authToken',
         'Content-Type': 'application/json',
@@ -404,34 +412,7 @@ class HealthSyncService {
 
   Future<void> _startSync() async {
     if (Platform.isAndroid) {
-      final providers = await OpenWearablesHealthSdk.getAvailableProviders();
-
-      final prefs = await SharedPreferences.getInstance();
-      final savedName = prefs.getString('health_provider');
-
-      // Restore saved provider or pick the best available one
-      AndroidHealthProvider? chosen;
-      if (savedName != null) {
-        chosen = providers.cast<AndroidHealthProvider?>().firstWhere(
-          (p) => p?.name == savedName,
-          orElse: () => null,
-        );
-      }
-      chosen ??= providers.contains(AndroidHealthProvider.healthConnect)
-          ? AndroidHealthProvider.healthConnect
-          : providers.contains(AndroidHealthProvider.samsungHealth)
-              ? AndroidHealthProvider.samsungHealth
-              : null;
-
-      if (chosen == null) {
-        throw Exception(
-          'No supported health provider available on this device. '
-          'Please install Health Connect or Samsung Health.',
-        );
-      }
-
-      await prefs.setString('health_provider', chosen.name);
-      await OpenWearablesHealthSdk.setProvider(chosen);
+      await _selectProvider();
     }
 
     final authorized = await OpenWearablesHealthSdk.requestAuthorization(
@@ -449,6 +430,33 @@ class HealthSyncService {
     }
 
     await OpenWearablesHealthSdk.startBackgroundSync(syncDaysBack: 90);
+  }
+
+  Future<void> _selectProvider() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedProvider = prefs.getString('health_provider');
+
+    // The earlier choice first, then Health Connect, then Samsung Health
+    final candidates = {
+      ...AndroidHealthProvider.values.where((p) => p.name == savedProvider),
+      AndroidHealthProvider.healthConnect,
+      AndroidHealthProvider.samsungHealth,
+    };
+
+    for (final provider in candidates) {
+      try {
+        await OpenWearablesHealthSdk.setProvider(provider);
+        await prefs.setString('health_provider', provider.name);
+        return;
+      } on PlatformException catch (e) {
+        if (e.code != 'provider_unavailable') rethrow;
+      }
+    }
+
+    throw Exception(
+      'No supported health provider found. '
+      'Please install Health Connect or Samsung Health.',
+    );
   }
 
   /// Disconnect health data

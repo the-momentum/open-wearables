@@ -54,9 +54,9 @@ keywords: ["react native healthkit troubleshooting", "react native health connec
           HealthDataType.HeartRate,
           HealthDataType.Sleep
        ]);
-       // Android: true only if every requested permission was granted.
-       // A partial grant returns false, but the granted types still sync.
-       console.log("All permissions granted:", authorized);
+       // Android: true if at least one type was granted.
+       // false: none was, or the permission dialog couldn't open - check the SDK logs
+       console.log("Authorized:", authorized);
        ```
 
     3. **Check minSdk version:**
@@ -276,7 +276,7 @@ If things are in a bad state:
 ```ts
 // Clears credentials, anchors and the sync session
 await OpenWearablesHealthSDK.stopBackgroundSync();
-OpenWearablesHealthSDK.signOut();
+await OpenWearablesHealthSDK.signOut();
 
 // Then sign in again - the next sync re-uploads history within syncDaysBack
 await OpenWearablesHealthSDK.signIn(userId, accessToken, refreshToken, null);

@@ -237,7 +237,9 @@ curl -X POST "https://s3.amazonaws.com/bucket/key" \
 The portal uploads large exports using **multipart upload**, which splits the file into
 parts uploaded in parallel via presigned URLs. It works identically against any
 S3-compatible bucket (AWS S3 or a self-hosted server), so a local deployment with no AWS
-account can still accept multi-gigabyte Apple Health exports through the UI.
+account can still accept multi-gigabyte Apple Health exports through the UI. To set up
+a local bucket, follow the **Development (SeaweedFS)** tab in the
+[raw payload storage example setup](/dev-guides/raw-payload-storage#example-setup).
 
 The flow is four calls (all authenticated, all under `/import/apple/xml/s3/multipart`):
 

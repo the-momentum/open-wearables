@@ -1,10 +1,10 @@
 <script lang="ts">
-	import BarTrack from '$lib/components/charts/BarTrack.svelte';
-	import ChartRow from '$lib/components/ui/ChartRow.svelte';
-	import ShowAll from '$lib/components/ui/ShowAll.svelte';
-	import { NOTE } from '$lib/components/ui/typography';
-	import { formatNumber } from '$lib/utils/format';
-	import { humanise } from '$lib/utils/text';
+	import BarTrack from '#lib/components/charts/BarTrack.svelte';
+	import ChartRow from '#lib/components/ui/ChartRow.svelte';
+	import ShowAll from '#lib/components/ui/ShowAll.svelte';
+	import { NOTE } from '#lib/components/ui/typography.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
+	import { humanise } from '#lib/utils/text.ts';
 
 	let { counts, limit = 8 }: { counts: Record<string, number>; limit?: number } = $props();
 

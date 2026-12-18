@@ -1,13 +1,13 @@
 ---
 title: "HealthKit Integration with Open Wearables"
-description: "Integrate Apple Health via HealthKit using the Open Wearables iOS, Flutter, and React Native SDKs. Push-based sync for steps, heart rate, sleep, and workouts. iOS 13+ required."
+description: "Integrate Apple Health via HealthKit using the Open Wearables iOS, Flutter, and React Native SDKs. Push-based sync for steps, heart rate, sleep, and workouts. iOS 15+ required."
 keywords: ["healthkit integration", "apple health api", "apple health data", "healthkit open source"]
 "og:title": "HealthKit Integration with Open Wearables | Apple Health"
-"og:description": "Sync Apple Health via HealthKit with the iOS, Flutter, and React Native SDKs. Covers steps, heart rate, sleep, workouts, HRV. iOS 13+, push-based."
+"og:description": "Sync Apple Health via HealthKit with the iOS, Flutter, and React Native SDKs. Covers steps, heart rate, sleep, workouts, HRV. iOS 15+, push-based."
 "og:url": "https://docs.openwearables.io/providers/apple-health"
 "og:type": "article"
 "twitter:title": "HealthKit Integration with Open Wearables | Apple Health"
-"twitter:description": "Sync Apple Health via HealthKit with the iOS, Flutter, and React Native SDKs. Covers steps, heart rate, sleep, workouts, HRV. iOS 13+, push-based."
+"twitter:description": "Sync Apple Health via HealthKit with the iOS, Flutter, and React Native SDKs. Covers steps, heart rate, sleep, workouts, HRV. iOS 15+, push-based."
 "twitter:card": "summary_large_image"
 ---
 
@@ -41,19 +41,23 @@ Apple Health integration uses a **push-based model** where health data is sent f
 The fastest way to integrate Apple Health:
 
 ```dart
-import 'package:health_bg_sync/health_bg_sync.dart';
+import 'package:open_wearables_health_sdk/health_data_type.dart';
+import 'package:open_wearables_health_sdk/open_wearables_health_sdk.dart';
 
 // 1. Configure SDK
-await HealthBgSync.configure();
+await OpenWearablesHealthSdk.configure(
+  host: 'https://api.your-open-wearables.com',
+);
 
 // 2. Sign in with credentials from your backend
-await HealthBgSync.signIn(
+await OpenWearablesHealthSdk.signIn(
   userId: credentials.userId,
   accessToken: credentials.accessToken,
+  refreshToken: credentials.refreshToken,
 );
 
 // 3. Request permissions
-await HealthBgSync.requestAuthorization(
+await OpenWearablesHealthSdk.requestAuthorization(
   types: [
     HealthDataType.steps,
     HealthDataType.heartRate,
@@ -62,7 +66,7 @@ await HealthBgSync.requestAuthorization(
 );
 
 // 4. Start background sync
-await HealthBgSync.startBackgroundSync();
+await OpenWearablesHealthSdk.startBackgroundSync();
 ```
 
 <Card title="Full Integration Guide" icon="arrow-right" href="/sdk/flutter/integration">
@@ -73,7 +77,7 @@ await HealthBgSync.startBackgroundSync();
 
 | Requirement | Details |
 |-------------|---------|
-| iOS Version | iOS 13.0+ |
+| iOS Version | iOS 15.0+ (16.4+ with React Native) |
 | Apple Developer Account | Required for HealthKit entitlement |
 | Physical Device | HealthKit doesn't work in iOS Simulator |
 
@@ -87,6 +91,7 @@ Apple Health provides the widest range of health data types:
 - **Workouts**: All workout types with detailed metrics
 - **Body**: Weight, height, body fat percentage
 - **Nutrition**: Dietary intake tracking
+- **Reproductive health**: Menstrual flow, cervical mucus, ovulation tests and sexual activity. See [Reproductive Health Entries](/architecture/data-types#reproductive-health-entries)
 
 See the [Flutter SDK documentation](/sdk/flutter#supported-health-data-types) for the complete list of supported types.
 
@@ -114,6 +119,21 @@ The repair can't be undone: a series that overwrote an original gets the origina
 ```bash
 docker compose run --rm app uv run python scripts/data_migrations/repair_condensed_series.py --dry-run
 ```
+
+## Deleted Samples
+
+HealthKit reports a deleted sample by its id only. The SDK keeps a compact index of which day each quantity sample of the last year is on. When one is deleted, the SDK reads that day of the type again and uploads it in full with a `replaceRanges` entry. Open Wearables then deletes what the user's Apple Health sources hold of the type in that range and stores the batch in the same transaction, so the day matches the phone.
+
+A range is `{type, start, end}` and covers `[start, end)`. Both times need a UTC offset, and `end` must be after `start` and at most one day later. An invalid range is dropped and reported like an invalid record; the rest of the batch is stored.
+
+Some ranges are ignored and their stored samples stay:
+
+- types this backend does not map to a series;
+- food and water, which are removed by id;
+- series that more than one HealthKit type is stored in (`exercise_time`, `distance_other`, `power`);
+- a type for which the same batch lost a record to validation.
+
+Days older than a year, sleep and workouts are not covered. A day whose samples retention already deleted keeps its daily summary. A replaced day of a condensed workout ends up with the series HealthKit holds instead of the originals.
 
 ## Apple Health as a Data Bridge
 

@@ -5,6 +5,9 @@ approach, what you ruled out, what you checked, what you're still unsure about.
 
 Use whatever tools help you write it, but do the editing yourself. AI writes far more
 than it needs to - cut it down to the few sentences that actually say something.
+
+Keep every heading below and answer each one: a bot checks this when you open the PR or
+edit its description.
 -->
 
 ## What does this change?
@@ -15,7 +18,8 @@ than it needs to - cut it down to the few sentences that actually say something.
 
 <!-- What problem does this solve, and for whom? If you considered another approach, tell us why you didn't take it. -->
 
-Related issue: #
+<!-- The issue this PR solves. Use "Relates to #" instead if it doesn't fully resolve it. -->
+Closes #
 
 ## How did you test this?
 

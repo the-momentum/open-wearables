@@ -70,7 +70,7 @@ def test_require_bucket_name_rejects_missing_configuration(monkeypatch: pytest.M
 
 @pytest.mark.usefixtures("_with_credentials")
 def test_internal_s3_client_is_created_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "aws_endpoint_url", "http://minio:9000")
+    monkeypatch.setattr(settings, "aws_endpoint_url", "http://storage:9000")
     client = mock_s3_client()
 
     with patch(
@@ -79,12 +79,12 @@ def test_internal_s3_client_is_created_once(monkeypatch: pytest.MonkeyPatch) -> 
         assert get_s3_client() is client
         assert get_s3_client() is client
 
-    create_client.assert_called_once_with("http://minio:9000")
+    create_client.assert_called_once_with("http://storage:9000")
 
 
 @pytest.mark.usefixtures("_with_credentials")
 def test_public_s3_client_is_cached_separately(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "aws_endpoint_url", "http://minio:9000")
+    monkeypatch.setattr(settings, "aws_endpoint_url", "http://storage:9000")
     monkeypatch.setattr(settings, "aws_public_endpoint_url", "http://localhost:8333")
     public_client = mock_s3_client()
 
@@ -101,7 +101,7 @@ def test_public_s3_client_is_cached_separately(monkeypatch: pytest.MonkeyPatch) 
 
 def test_missing_credentials_are_not_cached_and_recover(monkeypatch: pytest.MonkeyPatch) -> None:
     """A missing client must not become permanent: once configured, it resolves."""
-    monkeypatch.setattr(settings, "aws_endpoint_url", "http://minio:9000")
+    monkeypatch.setattr(settings, "aws_endpoint_url", "http://storage:9000")
     monkeypatch.setattr(settings, "aws_access_key_id", None)
     monkeypatch.setattr(settings, "aws_secret_access_key", None)
 

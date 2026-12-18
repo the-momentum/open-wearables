@@ -49,7 +49,7 @@ On iOS, the React Native SDK is a **wrapper around the [native iOS SDK](/sdk/ios
   <Tab title="iOS">
     | Requirement | Details |
     |-------------|---------|
-    | iOS Version | iOS 15.1+ |
+    | iOS Version | iOS 16.4+ |
     | Apple Developer Account | Required for the HealthKit entitlement |
     | Physical Device | HealthKit doesn't work in the iOS Simulator |
   </Tab>
@@ -62,7 +62,7 @@ On iOS, the React Native SDK is a **wrapper around the [native iOS SDK](/sdk/ios
   <Tab title="React Native">
     | Requirement | Details |
     |-------------|---------|
-    | Expo | Built and tested with Expo SDK 54 / React Native 0.81 |
+    | Expo | Built and tested with Expo SDK 58 / React Native 0.88 |
     | Bare React Native | Requires [Expo modules](https://docs.expo.dev/bare/installing-expo-modules/) |
   </Tab>
 </Tabs>
@@ -113,9 +113,11 @@ On iOS, the React Native SDK is a **wrapper around the [native iOS SDK](/sdk/ios
     ```bash
     git clone https://github.com/the-momentum/open_wearables_android_sdk
     cd open_wearables_android_sdk
-    git checkout v0.11.2
+    git checkout v0.13.3
     ./gradlew publishToMavenLocal
     ```
+
+    If you pin an older commit of the package, check out the version its `android/build.gradle` asks for (`com.openwearables.health:sdk`).
 
     This also installs the Samsung Health SDK the native SDK depends on. Then run `npx expo prebuild` in your app and add `mavenLocal()` as the **first** repository in `android/build.gradle`:
 

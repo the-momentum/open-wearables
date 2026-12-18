@@ -2,21 +2,21 @@
 	import Dumbbell from '@lucide/svelte/icons/dumbbell';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import FilterBar from '$lib/components/filters/FilterBar.svelte';
-	import FilterGroup from '$lib/components/filters/FilterGroup.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import CursorBar from '$lib/components/events/CursorBar.svelte';
-	import DeleteEventDialog from '$lib/components/events/DeleteEventDialog.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import { RESULTS } from '$lib/components/ui/table';
-	import WorkoutCard from '$lib/components/workouts/WorkoutCard.svelte';
-	import WorkoutSummary from '$lib/components/workouts/WorkoutSummary.svelte';
-	import { providerLabel } from '$lib/providers/labels';
-	import { humanise } from '$lib/utils/text';
-	import { cursorHrefs, filterSearch } from '$lib/lists/cursor';
-	import type { Workout } from '$lib/workouts/types';
+	import FilterBar from '#lib/components/filters/FilterBar.svelte';
+	import FilterGroup from '#lib/components/filters/FilterGroup.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import CursorBar from '#lib/components/events/CursorBar.svelte';
+	import DeleteEventDialog from '#lib/components/events/DeleteEventDialog.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
+	import { RESULTS } from '#lib/components/ui/table.ts';
+	import WorkoutCard from '#lib/components/workouts/WorkoutCard.svelte';
+	import WorkoutSummary from '#lib/components/workouts/WorkoutSummary.svelte';
+	import { providerLabel } from '#lib/providers/labels.ts';
+	import { humanise } from '#lib/utils/text.ts';
+	import { cursorHrefs, filterSearch } from '#lib/lists/cursor.ts';
+	import type { Workout } from '#lib/workouts/types.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -59,7 +59,7 @@
 				options={typeOptions}
 				onselect={(type) =>
 					// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-					goto(hrefFor({ type: type || null }), { noScroll: true })}
+					goto(hrefFor({ type: type || null }), { reset: false })}
 			/>
 		</FilterGroup>
 	{/if}

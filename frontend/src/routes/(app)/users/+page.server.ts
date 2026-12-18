@@ -1,9 +1,15 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { attempt } from '$lib/server/form';
-import { requireToken } from '$lib/server/guard';
-import { fetchProviders } from '$lib/server/providers';
-import { createUser, deleteUser, fetchUsers, readUserInput, updateUser } from '$lib/server/users';
-import { parseUsersQuery, usersQueryHref, withUsersQuery } from '$lib/users/query';
+import { attempt } from '#lib/server/form.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
+import {
+	createUser,
+	deleteUser,
+	fetchUsers,
+	readUserInput,
+	updateUser
+} from '#lib/server/users.ts';
+import { parseUsersQuery, usersQueryHref, withUsersQuery } from '#lib/users/query.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {

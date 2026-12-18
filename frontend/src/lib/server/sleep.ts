@@ -1,8 +1,8 @@
 import { apiDelete, apiGet } from './api';
 import { eventWindow, periodBounds } from './events';
-import type { Period } from '$lib/filters/period';
-import { isNapParam, type SessionFilter } from '$lib/sleep/query';
-import type { SleepPage, SleepTotalsResponse } from '$lib/sleep/types';
+import type { Period } from '#lib/filters/period.ts';
+import { isNapParam, type SessionFilter } from '#lib/sleep/query.ts';
+import type { SleepPage, SleepTotalsResponse } from '#lib/sleep/types.ts';
 
 export type SleepQuery = {
 	period: Period;

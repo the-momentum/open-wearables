@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { ApiError } from '$lib/server/api';
-import { requireToken } from '$lib/server/guard';
-import { fetchUserDetail } from '$lib/server/users';
+import { ApiError } from '#lib/server/api.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchUserDetail } from '#lib/server/users.ts';
 import type { LayoutServerLoad } from './$types';
 
 /** Every tab needs the user; only this load fetches it. */

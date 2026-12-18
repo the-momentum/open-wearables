@@ -1,11 +1,11 @@
 <script lang="ts">
 	import Unplug from '@lucide/svelte/icons/unplug';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import type { Connection } from '$lib/connections/types';
-	import { providerLabel, viaSdk } from '$lib/providers/labels';
-	import type { Provider } from '$lib/server/providers';
-	import type { SyncRun } from '$lib/syncs/types';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import type { Connection } from '#lib/connections/types.ts';
+	import { providerLabel, viaSdk } from '#lib/providers/labels.ts';
+	import type { Provider } from '#lib/server/providers.ts';
+	import type { SyncRun } from '#lib/syncs/types.ts';
 	import ConnectionCard from './ConnectionCard.svelte';
 
 	let {

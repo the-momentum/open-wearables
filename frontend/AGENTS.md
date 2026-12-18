@@ -25,7 +25,7 @@ that app, which lives on only in git history.
 - **No new environment variables.** Customers set them in their deployments, so a new
   name breaks compatibility. The only ones are `VITE_API_URL`
   (required; browser-facing, also the server's fallback) and `API_URL` (optional
-  server-side shortcut). Both are read via `$env/dynamic/*`, so one
+  server-side shortcut). Both are declared in `src/env.ts` and read via `$app/env/*` at startup, so one
   image fits any backend.
 - **No dependency before the code that needs it.** Say what it buys over the
   platform. `bits-ui` is for the date pickers only (typed segments and a calendar
@@ -55,7 +55,7 @@ browser --cookie ow_session (HttpOnly)--> SvelteKit server --Bearer--> FastAPI
 **The portal is stateless.** The session (tokens and developer profile) lives in
 one `HttpOnly` cookie (`server/session.ts`), so no script on the page can read it.
 Nothing needs Redis or a database, and **no new environment variable may be
-required** to run it. Anything in `$lib/server` cannot be imported by client code,
+required** to run it. Anything in `#lib/server` cannot be imported by client code,
 and the build enforces that: never re-export around it.
 
 - The backend **rotates refresh tokens and revokes the old one on first use**.
@@ -71,12 +71,15 @@ and the build enforces that: never re-export around it.
 
 | Need                    | Mechanism                                                                                                                               |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Page data               | server `load` calling `$lib/server/<domain>.ts` (`apiGet`/`apiPost`)                                                                    |
+| Page data               | server `load` calling `#lib/server/<domain>.ts` (`apiGet`/`apiPost`)                                                                    |
 | Filters, paging, period | **URL state**, parsed defensively, defaults omitted from the URL                                                                        |
 | Mutations               | form actions + `use:enhance`; `attempt()`/`describe()` in `server/form.ts`; `createSubmitFlag`/`messageFrom` in `utils/forms.svelte.ts` |
 | Slow secondary figures  | own `+server.ts` (`totals/`, `samples/`, `trends/`) fetched with `resource()`, so the page does not wait                                |
 | Optional sections       | `optional(work, fallback)`: one failing part must not take down the page                                                                |
 | Instance features       | `/config` → `fetchFeatures` in the settings layout → `data.features` (missing flag = on)                                                |
+
+An `?/action` that stays on the page never gets a bare `use:enhance`: it navigates to the
+action's URL and drops the filters. Use `createSubmitFlag` or `stayOnPage`.
 
 Routes: `(app)/` is behind the guard in `(app)/+layout.server.ts`. The public pages
 are `login`, `logout`, `accept-invite` (its path and `?token=` are fixed by the
