@@ -760,7 +760,10 @@ as retryable with exponential backoff.
 - Activity type (running, cycling, swimming, etc.)
 - Duration and timestamps
 - Distance, calories, elevation
+- Steps
 - Heart rate statistics (min/max/avg)
+
+Distance and steps are read from the workout statistics of the export and summed over all of a workout's statistics. A statistic whose sum or unit is unusable is left out instead of failing the whole workout. Workouts imported before this was in place keep the values they were stored with, so re-import the export if those need distance and steps as well.
 
 ### Time Series Samples
 - Heart rate
