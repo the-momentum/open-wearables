@@ -35,6 +35,11 @@ _ENERGY_SERIES = {
     "hkquantitytypeidentifierbasalenergyburned": SeriesType.basal_energy,
 }
 
+# A workout statistic past this is a corrupt export rather than a real measurement: the
+# km-to-meter conversion and the running totals would overflow, and int() on such a sum
+# builds an integer of millions of bits before the schema ever sees it.
+MAX_STAT_SUM = Decimal("1e12")
+
 
 class XMLService:
     def __init__(self, source: str | Path | BinaryIO):
@@ -330,18 +335,19 @@ class XMLService:
         # energy statistics below, so a workout spread over several statistics keeps its total.
         stat_sum = self._decimal_from_stat(statistic.get("sum"))
         stat_unit = statistic.get("unit")
+        if stat_sum is not None and (not stat_sum.is_finite() or abs(stat_sum) > MAX_STAT_SUM):
+            logger.warning(
+                "Workout statistic left out, its sum is not a usable number",
+                provider="apple_xml",
+                task="process_xml_upload",
+                sum=str(stat_sum),
+            )
+            stat_sum = None
         if stat_sum is not None and "distance" in lowered:
-            distance = None
-            if stat_unit is not None and stat_sum.is_finite():
-                try:
-                    distance = UnitConverter.convert_raw(stat_sum, stat_unit, LengthUnit.m)
-                except ArithmeticError:
-                    # A finite sum can still overflow the km-to-meter scale, and that
-                    # has to leave the distance unset instead of failing the workout.
-                    distance = None
+            distance = UnitConverter.convert_raw(stat_sum, stat_unit, LengthUnit.m) if stat_unit is not None else None
             if distance is None:
                 logger.warning(
-                    "Workout distance left out, its unit or sum is unusable",
+                    "Workout distance left out, its unit is missing or unconvertible",
                     provider="apple_xml",
                     task="process_xml_upload",
                     unit=stat_unit,
@@ -349,7 +355,7 @@ class XMLService:
             else:
                 stored_distance = metrics.get("distance")
                 metrics["distance"] = distance if stored_distance is None else stored_distance + distance
-        elif stat_sum is not None and stat_sum.is_finite() and "stepcount" in lowered:
+        elif stat_sum is not None and "stepcount" in lowered:
             steps = int(stat_sum)
             stored_steps = metrics.get("steps_count")
             metrics["steps_count"] = steps if stored_steps is None else stored_steps + steps

@@ -200,8 +200,8 @@ class TestAppleXmlWorkoutDistanceAndSteps:
 
         assert metrics["steps_count"] == 5000
 
-    @pytest.mark.parametrize("reported", ["NaN", "Infinity"])
-    def test_leaves_out_a_non_finite_step_sum(self, service: XMLService, reported: str) -> None:
+    @pytest.mark.parametrize("reported", ["NaN", "Infinity", "1e999999"])
+    def test_leaves_out_an_unusable_step_sum(self, service: XMLService, reported: str) -> None:
         metrics = service._init_metrics()
 
         service._update_metrics_from_stat(
@@ -210,21 +210,12 @@ class TestAppleXmlWorkoutDistanceAndSteps:
 
         assert metrics["steps_count"] is None
 
-    @pytest.mark.parametrize("reported", ["NaN", "Infinity"])
-    def test_leaves_out_a_non_finite_distance_sum(self, service: XMLService, reported: str) -> None:
+    @pytest.mark.parametrize("reported", ["NaN", "Infinity", "1e999999"])
+    def test_leaves_out_an_unusable_distance_sum(self, service: XMLService, reported: str) -> None:
         metrics = service._init_metrics()
 
         service._update_metrics_from_stat(
             metrics, {"type": "HKQuantityTypeIdentifierDistanceWalkingRunning", "sum": reported, "unit": "km"}
-        )
-
-        assert metrics.get("distance") is None
-
-    def test_leaves_out_a_distance_sum_that_overflows_the_conversion(self, service: XMLService) -> None:
-        metrics = service._init_metrics()
-
-        service._update_metrics_from_stat(
-            metrics, {"type": "HKQuantityTypeIdentifierDistanceWalkingRunning", "sum": "1e999999", "unit": "km"}
         )
 
         assert metrics.get("distance") is None
