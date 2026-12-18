@@ -26,7 +26,7 @@ from app.schemas.providers.mobile_sdk import (
 )
 from app.utils.dates import window_seconds
 from app.utils.structured_logging import get_logger
-from app.utils.units import EnergyUnit, UnitConverter
+from app.utils.units import EnergyUnit, LengthUnit, UnitConverter
 
 logger = get_logger(__name__)
 
@@ -324,6 +324,28 @@ class XMLService:
                 metrics["heart_rate_max"] = int(max_value)
             if avg_value is not None:
                 metrics["heart_rate_avg"] = avg_value
+
+        # Distance and steps reach a workout only through WorkoutStatistics sums: the export
+        # reports them in the user's display unit (km, mi) and as plain counts. Summed like the
+        # energy statistics below, so a workout spread over several statistics keeps its total.
+        stat_sum = self._decimal_from_stat(statistic.get("sum"))
+        stat_unit = statistic.get("unit")
+        if stat_sum is not None and "distance" in lowered:
+            distance = UnitConverter.convert_raw(stat_sum, stat_unit, LengthUnit.m) if stat_unit is not None else None
+            if distance is None:
+                logger.warning(
+                    "Workout distance left out, its unit is missing or unconvertible",
+                    provider="apple_xml",
+                    task="process_xml_upload",
+                    unit=stat_unit,
+                )
+            else:
+                stored_distance = metrics.get("distance")
+                metrics["distance"] = distance if stored_distance is None else stored_distance + distance
+        elif stat_sum is not None and "stepcount" in lowered:
+            steps = int(stat_sum)
+            stored_steps = metrics.get("steps_count")
+            metrics["steps_count"] = steps if stored_steps is None else stored_steps + steps
 
         # Summed across the energy statistics, and left unset when the export reports none
         energy = self._decimal_from_stat(statistic.get("sum")) if "energyburned" in lowered else None
