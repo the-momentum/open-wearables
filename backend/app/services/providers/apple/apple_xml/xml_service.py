@@ -342,7 +342,7 @@ class XMLService:
             else:
                 stored_distance = metrics.get("distance")
                 metrics["distance"] = distance if stored_distance is None else stored_distance + distance
-        elif stat_sum is not None and "stepcount" in lowered:
+        elif stat_sum is not None and stat_sum.is_finite() and "stepcount" in lowered:
             steps = int(stat_sum)
             stored_steps = metrics.get("steps_count")
             metrics["steps_count"] = steps if stored_steps is None else stored_steps + steps
