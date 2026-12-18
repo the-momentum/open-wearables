@@ -678,6 +678,13 @@ const server = Bun.serve({
 				return problem(400, 'Invitation is accepted', 'INVITATION_ALREADY_ACCEPTED');
 			if (token === 'invite-revoked')
 				return problem(400, 'Invitation is revoked', 'INVITATION_WITHDRAWN');
+			if (token === 'invite-strict') {
+				return invalid(
+					['body', 'password'],
+					'String should have at least 12 characters',
+					'string_too_short'
+				);
+			}
 			if (token === 'invite-down') return problem(500, 'Internal server error', 'INTERNAL_ERROR');
 			if (token === 'invite-new') {
 				return json({ ...DEVELOPER, id: 'dev-new', email: 'ada@example.com' }, 201);
