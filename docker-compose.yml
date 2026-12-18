@@ -177,6 +177,11 @@ services:
       - |
         : "$${SVIX_JWT_SECRET:=$$SECRET_KEY}"
         export SVIX_JWT_SECRET
+        # Svix's Sentry SDK falls back to SENTRY_DSN from the app's env file: report only when the app does
+        case "$$(printf %s "$${SENTRY_ENABLED:-}" | tr '[:upper:]' '[:lower:]')" in
+          1|t|true|y|yes|on) ;;
+          *) unset SENTRY_DSN ;;
+        esac
         exec svix-server "$$@"
       - --
     command: ["--run-migrations"]
