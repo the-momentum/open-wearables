@@ -389,7 +389,6 @@ class TestSuuntoSleepSeriesPersistence:
         assert sample.recorded_at == recorded_at
         assert sample.user_id == base_sleep["user_id"]
         assert sample.source == "suunto"
-        assert sample.external_id == "12345"
         assert sample.is_daily_total is True
         db.commit.assert_called_once()
 

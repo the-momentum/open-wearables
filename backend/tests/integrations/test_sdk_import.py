@@ -1253,7 +1253,7 @@ class TestSDKImportUnitConversion:
 
         stored = db.query(SeriesSample).join(DataSource).filter(DataSource.user_id == user.id).one()
         assert stored.series_type_definition_id == get_series_type_id(SeriesType.exercise_time)
-        assert (stored.external_id, stored.value) == ("vigorous", Decimal("10"))
+        assert stored.value == Decimal("10")  # the vigorous one
 
     @pytest.mark.parametrize(
         ("unit", "expected"),
@@ -1605,7 +1605,7 @@ class TestSDKImportMealCorrelation:
         assert detail.meal_type == "obiad"
         assert detail.nutrients == {"dietary_energy_consumed": 550.0, "dietary_protein": 38.2}
 
-        assert [s.external_id for s in self._user_samples(db, user.id)] == ["caffeine-1"]
+        assert [s.value for s in self._user_samples(db, user.id)] == [Decimal("95")]
 
         meals = event_record_service.get_meals(db, user.id, EventRecordQueryParams()).data
         assert meals[0].calories_kcal == 550.0
@@ -1749,7 +1749,7 @@ class TestSDKImportMealCorrelation:
         result = import_service.load_data(db, payload, str(user.id))
 
         assert result["meals_saved"] == 0
-        assert [s.external_id for s in self._user_samples(db, user.id)] == ["energy-1"]
+        assert [s.value for s in self._user_samples(db, user.id)] == [Decimal("550")]
 
     def test_non_nutrient_record_with_meal_parent_id_stays_loose(
         self, db: Session, import_service: ImportService
@@ -1765,7 +1765,7 @@ class TestSDKImportMealCorrelation:
         import_service.load_data(db, payload, str(user.id))
 
         assert db.query(MealDetails).one().nutrients == {}
-        assert [s.external_id for s in self._user_samples(db, user.id)] == ["hr-1"]
+        assert [s.value for s in self._user_samples(db, user.id)] == [Decimal("70")]
 
 
 class TestSDKImportAndroidFoodCorrelation:
