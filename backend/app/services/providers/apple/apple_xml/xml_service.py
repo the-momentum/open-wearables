@@ -331,10 +331,14 @@ class XMLService:
         stat_sum = self._decimal_from_stat(statistic.get("sum"))
         stat_unit = statistic.get("unit")
         if stat_sum is not None and "distance" in lowered:
-            distance = UnitConverter.convert_raw(stat_sum, stat_unit, LengthUnit.m) if stat_unit is not None else None
+            distance = (
+                UnitConverter.convert_raw(stat_sum, stat_unit, LengthUnit.m)
+                if stat_unit is not None and stat_sum.is_finite()
+                else None
+            )
             if distance is None:
                 logger.warning(
-                    "Workout distance left out, its unit is missing or unconvertible",
+                    "Workout distance left out, its unit or sum is unusable",
                     provider="apple_xml",
                     task="process_xml_upload",
                     unit=stat_unit,
