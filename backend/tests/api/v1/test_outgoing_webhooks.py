@@ -45,6 +45,7 @@ from app.services.outgoing_webhooks.events import (
     on_connection_created,
     on_connection_revoked,
     on_sleep_created,
+    on_sync_completed,
     on_sync_data_type_finished,
     on_timeseries_batch_saved,
     on_workout_created,
@@ -766,6 +767,40 @@ class TestSyncDataTypePayload:
 
         data = mock_task.send_task.call_args.kwargs["args"][1]["data"]
         assert (data["written"], data["coverage"]) == (None, None)
+
+
+# ---------------------------------------------------------------------------
+# Run window on sync.completed (issue #2188)
+# ---------------------------------------------------------------------------
+
+
+class TestSyncCompletedPayload:
+    @pytest.fixture(autouse=True)
+    def _webhooks_enabled(self) -> Generator[None, None, None]:
+        with patch("app.services.outgoing_webhooks.svix.is_enabled", autospec=True, return_value=True):
+            yield
+
+    def test_carries_the_window_the_run_covered(self, mocker: MockerFixture) -> None:
+        mock_task = mocker.patch("app.services.outgoing_webhooks.events.celery_app", autospec=True)
+        on_sync_completed(
+            user_id=uuid4(),
+            provider="oura",
+            source="pull",
+            run_id="pull_abc",
+            status="success",
+            window_start="2026-12-01T00:00:00+00:00",
+            window_end="2026-12-08T00:00:00+00:00",
+        )
+
+        data = mock_task.send_task.call_args.kwargs["args"][1]["data"]
+        assert data["window"] == {"start": "2026-12-01T00:00:00+00:00", "end": "2026-12-08T00:00:00+00:00"}
+
+    def test_a_run_without_a_window_keeps_the_payload_shape(self, mocker: MockerFixture) -> None:
+        mock_task = mocker.patch("app.services.outgoing_webhooks.events.celery_app", autospec=True)
+        on_sync_completed(user_id=uuid4(), provider="oura", source="webhook", run_id="wh_abc", status="success")
+
+        data = mock_task.send_task.call_args.kwargs["args"][1]["data"]
+        assert data["window"] is None
 
 
 class TestDataEventSyncProvenance:

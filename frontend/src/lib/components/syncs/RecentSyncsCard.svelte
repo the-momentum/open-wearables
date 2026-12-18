@@ -1,11 +1,11 @@
 <script lang="ts">
 	import History from '@lucide/svelte/icons/history';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import { RECENT_SHOWN } from '$lib/syncs/recent';
-	import type { SyncRunSummary } from '$lib/syncs/types';
-	import { shallowParam } from '$lib/utils/shallow.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import { RECENT_SHOWN } from '#lib/syncs/recent.ts';
+	import type { SyncRunSummary } from '#lib/syncs/types.ts';
+	import { shallowParam } from '#lib/utils/shallow.svelte.ts';
 	import SyncRunRow from './SyncRunRow.svelte';
 
 	let {

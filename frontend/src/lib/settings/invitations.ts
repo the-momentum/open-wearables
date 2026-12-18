@@ -1,4 +1,4 @@
-import type { Tone } from '$lib/components/ui/tone';
+import type { Tone } from '#lib/components/ui/tone.ts';
 import type { Invitation } from './types';
 
 const TONE: Record<string, Tone> = {

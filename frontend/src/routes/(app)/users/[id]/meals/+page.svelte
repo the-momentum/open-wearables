@@ -1,17 +1,17 @@
 <script lang="ts">
 	import Utensils from '@lucide/svelte/icons/utensils';
 	import { page } from '$app/state';
-	import FilterBar from '$lib/components/filters/FilterBar.svelte';
-	import MealCard from '$lib/components/meals/MealCard.svelte';
-	import MealSummary from '$lib/components/meals/MealSummary.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import { RESULTS } from '$lib/components/ui/table';
-	import CursorBar from '$lib/components/events/CursorBar.svelte';
-	import DeleteEventDialog from '$lib/components/events/DeleteEventDialog.svelte';
-	import { providerLabel } from '$lib/providers/labels';
-	import type { Meal } from '$lib/meals/types';
-	import { cursorHrefs, filterSearch } from '$lib/lists/cursor';
+	import FilterBar from '#lib/components/filters/FilterBar.svelte';
+	import MealCard from '#lib/components/meals/MealCard.svelte';
+	import MealSummary from '#lib/components/meals/MealSummary.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import { RESULTS } from '#lib/components/ui/table.ts';
+	import CursorBar from '#lib/components/events/CursorBar.svelte';
+	import DeleteEventDialog from '#lib/components/events/DeleteEventDialog.svelte';
+	import { providerLabel } from '#lib/providers/labels.ts';
+	import type { Meal } from '#lib/meals/types.ts';
+	import { cursorHrefs, filterSearch } from '#lib/lists/cursor.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

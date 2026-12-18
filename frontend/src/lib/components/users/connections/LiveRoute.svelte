@@ -2,12 +2,12 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Zap from '@lucide/svelte/icons/zap';
 	import { enhance } from '$app/forms';
-	import Button from '$lib/components/ui/Button.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import StatePlate from '$lib/components/ui/StatePlate.svelte';
-	import { SDK_DELIVERY, canForceLiveSync, liveDelivery } from '$lib/connections/delivery';
-	import type { Connection } from '$lib/connections/types';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import StatePlate from '#lib/components/ui/StatePlate.svelte';
+	import { SDK_DELIVERY, canForceLiveSync, liveDelivery } from '#lib/connections/delivery.ts';
+	import type { Connection } from '#lib/connections/types.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
 	import RoutePane from './RoutePane.svelte';
 
 	let {

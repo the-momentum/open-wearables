@@ -1,11 +1,11 @@
 <script lang="ts">
 	import Sparkles from '@lucide/svelte/icons/sparkles';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { cn } from '$lib/utils/cn';
-	import { countsOf } from '$lib/seed/summary';
-	import type { SeedPreset } from '$lib/seed/types';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { countsOf } from '#lib/seed/summary.ts';
+	import type { SeedPreset } from '#lib/seed/types.ts';
 
 	let {
 		presets,

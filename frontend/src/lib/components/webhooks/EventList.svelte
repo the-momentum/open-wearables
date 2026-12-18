@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { CAPTION, MICRO } from '$lib/components/ui/typography';
-	import { strayNote, type EventSummary } from '$lib/webhooks/events';
+	import { CAPTION, MICRO } from '#lib/components/ui/typography.ts';
+	import { strayNote, type EventSummary } from '#lib/webhooks/events.ts';
 
 	let { groups }: { groups: EventSummary[] } = $props();
 </script>

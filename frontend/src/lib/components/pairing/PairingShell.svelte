@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
-	import { ICON } from '$lib/components/ui/icon';
-	import Wordmark from '$lib/components/layout/Wordmark.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import Wordmark from '#lib/components/layout/Wordmark.svelte';
 
 	let { title, lead, children }: { title: string; lead: string; children: Snippet } = $props();
 </script>

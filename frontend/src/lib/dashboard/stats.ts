@@ -2,8 +2,8 @@ import Activity from '@lucide/svelte/icons/activity';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import Database from '@lucide/svelte/icons/database';
 import Users from '@lucide/svelte/icons/users';
-import type { Part } from '$lib/components/charts/ShareBar.svelte';
-import { formatCompact, formatNumber } from '$lib/utils/format';
+import type { Part } from '#lib/components/charts/ShareBar.svelte';
+import { formatCompact, formatNumber } from '#lib/utils/format.ts';
 import type { SystemInfo } from './types';
 
 export type Coverage = {

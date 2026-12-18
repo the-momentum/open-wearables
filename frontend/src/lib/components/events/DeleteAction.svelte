@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { ICON } from '$lib/components/ui/icon';
+	import { ICON } from '#lib/components/ui/icon.ts';
 
 	let { label, onclick }: { label: string; onclick: () => void } = $props();
 </script>

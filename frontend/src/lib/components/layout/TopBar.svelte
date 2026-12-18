@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { navLabelFor } from '$lib/config/nav';
+	import { navLabelFor } from '#lib/config/nav.ts';
 	import AccountAvatar from './AccountAvatar.svelte';
 	import Wordmark from './Wordmark.svelte';
 

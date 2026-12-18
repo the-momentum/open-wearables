@@ -3,9 +3,9 @@
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
 	import { page } from '$app/state';
-	import { ICON } from '$lib/components/ui/icon';
-	import { applyTheme, type Theme } from '$lib/theme';
-	import { cn } from '$lib/utils/cn';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { applyTheme, type Theme } from '#lib/theme.ts';
+	import { cn } from '#lib/utils/cn.ts';
 
 	const OPTIONS = [
 		{ value: 'system', label: 'Auto', icon: Monitor },

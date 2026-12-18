@@ -165,6 +165,209 @@
         }
       }
     },
+    "/api/v1/instance/info": {
+      "get": {
+        "tags": [
+          "External: Instance"
+        ],
+        "summary": "Get Instance Info",
+        "description": "Who runs this instance, for an app to show before a user connects.\n\nPublic: an app calls it with nothing but the server address from an invitation,\nand a dashboard address typed by mistake fails here instead of at redeem.",
+        "operationId": "get_instance_info_api_v1_instance_info_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceInfo"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/instance/settings": {
+      "get": {
+        "tags": [
+          "Internal: Instance"
+        ],
+        "summary": "Get Instance Settings",
+        "operationId": "get_instance_settings_api_v1_instance_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettingsRead"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Internal: Instance"
+        ],
+        "summary": "Update Instance Settings",
+        "operationId": "update_instance_settings_api_v1_instance_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstanceSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettingsRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/instance/app-health-types": {
+      "get": {
+        "tags": [
+          "Internal: Instance"
+        ],
+        "summary": "List App Health Types",
+        "description": "Health data types the Connect app can ask for, grouped, to pick from in the settings.",
+        "operationId": "list_app_health_types_api_v1_instance_app_health_types_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppHealthTypeGroup"
+                  },
+                  "type": "array",
+                  "title": "Response List App Health Types Api V1 Instance App Health Types Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -1196,13 +1399,102 @@
         }
       }
     },
+    "/api/v1/sdk/users/{user_id}/connections": {
+      "get": {
+        "tags": [
+          "External: Connections"
+        ],
+        "summary": "Get Own Connections Endpoint",
+        "description": "The user's own connections, for an app's list of sources (statuses, Reconnect).\n\nTakes the user's SDK token; the provider tokens themselves are never returned.",
+        "operationId": "get_own_connections_endpoint_api_v1_sdk_users__user_id__connections_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserConnectionWithCapabilities"
+                  },
+                  "title": "Response Get Own Connections Endpoint Api V1 Sdk Users  User Id  Connections Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/{user_id}/connections/{provider}": {
       "delete": {
         "tags": [
           "External: Connections"
         ],
         "summary": "Disconnect Provider Endpoint",
-        "description": "Disconnect a user from a provider, revoking the connection and clearing tokens.\n\nAlso takes an SDK user token, so the mobile SDK can report a sign-out its local-only\n``signOut()`` would otherwise hide. That path skips provider deregistration: leaving an\napp is no reason to unregister the user from the provider's API.",
+        "description": "Disconnect a user from a provider, revoking the connection and clearing tokens.\n\nAlso takes an SDK user token, for that user's own connections only. On an SDK-fed provider\nit reports a sign-out the local-only ``signOut()`` would otherwise hide, so nothing is\nderegistered. On a cloud provider it is the user disconnecting the account in the app, so\nthe user is deregistered from the provider's API as from the dashboard.",
         "operationId": "disconnect_provider_endpoint_api_v1_users__user_id__connections__provider__delete",
         "security": [
           {
@@ -1225,7 +1517,8 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ProviderName"
+              "type": "string",
+              "title": "Provider"
             }
           },
           {
@@ -4155,6 +4448,234 @@
         }
       }
     },
+    "/api/v1/users/{user_id}/events/reproductive-health": {
+      "get": {
+        "tags": [
+          "External: Events"
+        ],
+        "summary": "List Reproductive Health",
+        "description": "Returns reproductive health entries from phone health stores (Apple Health, Health Connect).\n\nEach entry is one record the user or an app logged: menstrual flow, a menstrual period, spotting,\ncervical mucus, an ovulation, pregnancy or progesterone test, sexual activity, contraceptive use,\npregnancy, lactation, or a cycle deviation Apple Health detected. This is sensitive data: it reaches\nOpen Wearables only for the types your app requested and the user allowed on the phone.\n\nAn entry is returned when it overlaps the date range, so a period that started before\n`start_date` or a pregnancy that ends after `end_date` is still included.",
+        "operationId": "list_reproductive_health_api_v1_users__user_id__events_reproductive_health_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days.",
+              "examples": [
+                "2023-11-07T05:31:56Z",
+                "2023-11-07"
+              ],
+              "format": "date-time",
+              "title": "Start Date"
+            },
+            "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days."
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days.",
+              "examples": [
+                "2023-11-07T05:31:56Z",
+                "2023-11-07"
+              ],
+              "format": "date-time",
+              "title": "End Date"
+            },
+            "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days."
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ReproductiveHealthType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Return only entries of this type.",
+              "title": "Type"
+            },
+            "description": "Return only entries of this type."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProviderName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "device_model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device Model"
+            }
+          },
+          {
+            "name": "data_source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Data Source Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_ReproductiveHealthRecord_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/{user_id}/events/workouts/{workout_id}": {
       "delete": {
         "tags": [
@@ -4451,6 +4972,94 @@
               "type": "string",
               "format": "uuid",
               "title": "Meal Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/events/reproductive-health/{entry_id}": {
+      "delete": {
+        "tags": [
+          "External: Events"
+        ],
+        "summary": "Delete Reproductive Health Entry",
+        "description": "Delete a reproductive health entry.",
+        "operationId": "delete_reproductive_health_entry_api_v1_users__user_id__events_reproductive_health__entry_id__delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
             }
           },
           {
@@ -7051,7 +7660,7 @@
           "External: Apple Health Import"
         ],
         "summary": "Create Multipart Upload",
-        "description": "Start a multipart upload for a (potentially very large) XML file to S3/MinIO.",
+        "description": "Start a multipart upload for a (potentially very large) XML file to S3-compatible storage.",
         "operationId": "create_multipart_upload_api_v1_users__user_id__import_apple_xml_s3_multipart_create_post",
         "security": [
           {
@@ -8115,6 +8724,7 @@
                                     "HKQuantityTypeIdentifierForcedExpiratoryVolume1",
                                     "HKQuantityTypeIdentifierPeakExpiratoryFlowRate",
                                     "HKQuantityTypeIdentifierBasalBodyTemperature",
+                                    "BASAL_BODY_TEMPERATURE",
                                     "HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances",
                                     "HKQuantityTypeIdentifierWaistCircumference",
                                     "HKQuantityTypeIdentifierHipCircumference",
@@ -9708,6 +10318,37 @@
                         },
                         "title": "Workouts",
                         "type": "array"
+                      },
+                      "replaceRanges": {
+                        "description": "Ranges of one record type whose stored samples are deleted before this batch is written, so the batch replaces them. Sent with every sample of the range the device still holds. Ignored for food, water, series several record types share, and a type the batch lost a record of to validation.",
+                        "items": {
+                          "description": "A range of one type whose stored samples the batch replaces, sent for a day the device deleted from.",
+                          "properties": {
+                            "type": {
+                              "title": "Type",
+                              "type": "string"
+                            },
+                            "start": {
+                              "format": "date-time",
+                              "title": "Start",
+                              "type": "string"
+                            },
+                            "end": {
+                              "format": "date-time",
+                              "title": "End",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "start",
+                            "end"
+                          ],
+                          "title": "ReplaceRange",
+                          "type": "object"
+                        },
+                        "title": "Replaceranges",
+                        "type": "array"
                       }
                     },
                     "title": "SyncRequestData",
@@ -9949,13 +10590,216 @@
         }
       }
     },
+    "/api/v1/sdk/users/{user_id}/overview": {
+      "get": {
+        "tags": [
+          "External: Mobile SDK"
+        ],
+        "summary": "Get Overview",
+        "description": "The user's own week: \"Today\" tiles against the average of the days before, and daily\nseries for steps, sleep and resting heart rate.\n\nRead from the instance, merged by source priority as on the dashboard, so a user with only\na cloud account sees their data too. Takes the user's SDK token (or an API key).",
+        "operationId": "get_overview_api_v1_sdk_users__user_id__overview_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 31,
+              "minimum": 2,
+              "description": "Days in the charts, ending today",
+              "default": 7,
+              "title": "Days"
+            },
+            "description": "Days in the charts, ending today"
+          },
+          {
+            "name": "today",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The user's local date; defaults to today in UTC",
+              "title": "Today"
+            },
+            "description": "The user's local date; defaults to today in UTC"
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SdkOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sdk/users/{user_id}/data-deletion-request": {
+      "post": {
+        "tags": [
+          "External: Mobile SDK"
+        ],
+        "summary": "Request Data Deletion",
+        "description": "The user asks the organisation to delete their data.\n\nEmails the organisation's support address (else the Connect app admin, else every\ndeveloper) with a link to the user in the dashboard; nothing is deleted automatically.\nAt most one email per user a day. 503 when no email could be sent.",
+        "operationId": "request_data_deletion_api_v1_sdk_users__user_id__data_deletion_request_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataDeletionRequestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/{user_id}/invitation-code": {
       "post": {
         "tags": [
           "External: Mobile SDK"
         ],
         "summary": "Generate Invitation Code",
-        "description": "Generate a single-use invitation code for standalone SDK onboarding.\n\nIssues a single-use code that a mobile app can redeem (via\n`POST /api/v1/invitation-code/redeem`) to receive SDK access and refresh\ntokens - without your backend having to mint and forward a token itself.\nAny previously generated codes for this user are marked as expired.\n\nThis is a convenience mechanism for apps with no backend of their own (for\nexample the Open Wearables app or quick manual testing). It is not the\nstandard integration path: if your app authenticates users against your own\nbackend, mint a token directly with `POST /api/v1/users/{user_id}/token`\ninstead.\n\nRequires developer authentication or an API key. With an API key, the code\nis recorded as issued by the developer who created the key.",
+        "description": "Generate a single-use invitation code for standalone SDK onboarding.\n\nIssues a single-use code that a mobile app can redeem (via\n`POST /api/v1/invitation-code/redeem`) to receive SDK access and refresh\ntokens - without your backend having to mint and forward a token itself.\nAny previously generated codes for this user are marked as expired.\n\nThe response also carries `invite_url`, a link that opens the Open Wearables\nConnect app with this server and code filled in, and `qr_svg`, the same link\nas a QR code to show on screen or print.\n\nThis is a convenience mechanism for apps with no backend of their own (for\nexample the Open Wearables app or quick manual testing). It is not the\nstandard integration path: if your app authenticates users against your own\nbackend, mint a token directly with `POST /api/v1/users/{user_id}/token`\ninstead.\n\nRequires developer authentication or an API key. With an API key, the code\nis recorded as issued by the developer who created the key.",
         "operationId": "generate_invitation_code_api_v1_users__user_id__invitation_code_post",
         "security": [
           {
@@ -9996,7 +10840,155 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserInvitationCodeRead"
+                  "$ref": "#/components/schemas/UserInvitationCodeGenerated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/invitation-code/email": {
+      "post": {
+        "tags": [
+          "External: Mobile SDK"
+        ],
+        "summary": "Email Invitation Code",
+        "description": "Email the user's current invitation code for the Open Wearables Connect app.\n\nSends the code generated last (the one the dashboard shows) with a button that opens\nthe app, the invitation link as an attached QR code for reading on a computer, and the\nserver and code for typing in by hand. Goes to `email`, or to the user's own address.\n404 without an active code; 503 when email is not configured or sending fails.",
+        "operationId": "email_invitation_code_api_v1_users__user_id__invitation_code_email_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/InvitationEmailRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationEmailSent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitation-code/validate": {
+      "post": {
+        "tags": [
+          "External: Mobile SDK"
+        ],
+        "summary": "Validate Invitation Code",
+        "description": "Check that an invitation code can still be redeemed, without using it up.\n\nPublic endpoint (no authentication required). Lets an app show a confirmation\nscreen - who invited the user, until when the code is valid - before anything\nis exchanged. Returns 404 for an unknown, used, revoked or expired code, the\nsame as redeem.\n\nThe code is accepted as issued (`K7M4Q9XP`) or as displayed (`K7M4-Q9XP`), in\nany letter case. Validate and redeem share a limit of attempts per client IP\n(`INVITATION_CODE_RATE_LIMIT_PER_MINUTE`, default 60); over it they return 429.",
+        "operationId": "validate_invitation_code_api_v1_invitation_code_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserInvitationCodeRedeem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCodeValidateResponse"
                 }
               }
             }
@@ -10040,7 +11032,7 @@
           "External: Mobile SDK"
         ],
         "summary": "Redeem Invitation Code",
-        "description": "Redeem a single-use invitation code for SDK tokens.\n\nPublic endpoint (no authentication required). Exchanges a valid, non-expired,\nsingle-use invitation code for `access_token`, `refresh_token`, and `user_id`.\nThe returned token is write-only to the `/sdk/*` endpoints.\n\nThis backs the standalone onboarding flow used by the Open Wearables app and\nthe SDK example apps. It is not the standard integration path - if your app\nhas its own backend, mint and forward a token with\n`POST /api/v1/users/{user_id}/token` instead of redeeming codes on the client.",
+        "description": "Redeem a single-use invitation code for SDK tokens.\n\nPublic endpoint (no authentication required). Exchanges a valid, non-expired,\nsingle-use invitation code for `access_token`, `refresh_token`, and `user_id`.\nThe returned token is write-only to the `/sdk/*` endpoints. A code can be\nredeemed once, also when two requests race for it. Shares the per-IP attempt\nlimit with validate.\n\nThis backs the standalone onboarding flow used by the Open Wearables app and\nthe SDK example apps. It is not the standard integration path - if your app\nhas its own backend, mint and forward a token with\n`POST /api/v1/users/{user_id}/token` instead of redeeming codes on the client.",
         "operationId": "redeem_invitation_code_api_v1_invitation_code_redeem_post",
         "requestBody": {
           "content": {
@@ -11417,6 +12409,466 @@
             "OAuth2PasswordBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/app-registration": {
+      "get": {
+        "tags": [
+          "Internal: Mobile App"
+        ],
+        "summary": "Get App Registration",
+        "description": "Registration state. While the admin email is unverified, the license server is asked again.",
+        "operationId": "get_app_registration_api_v1_app_registration_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRegistrationRead"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Internal: Mobile App"
+        ],
+        "summary": "Register App",
+        "description": "Register this instance with licenses.openwearables.io so the Open Wearables Connect app can be used.\n\nCreates a random instance id and an Ed25519 key pair (the private key stays in this database) and\nsends the license server only the id, the public key, the admin email and the consents. The license\nserver emails a verification link; the app is enabled once it is clicked. Calling this again while\nverification is pending resends the email.",
+        "operationId": "register_app_api_v1_app_registration_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppRegistrationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRegistrationRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Internal: Mobile App"
+        ],
+        "summary": "Unregister App",
+        "description": "Unregister: every app seat is released and the app stops syncing for all users of this instance.",
+        "operationId": "unregister_app_api_v1_app_registration_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/app-registration/entitlement": {
+      "get": {
+        "tags": [
+          "Internal: Mobile App"
+        ],
+        "summary": "Get App Entitlement",
+        "description": "App seats used and the plan limit, from the license server.",
+        "operationId": "get_app_entitlement_api_v1_app_registration_entitlement_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppEntitlement"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sdk/users/{user_id}/seat-request": {
+      "post": {
+        "tags": [
+          "External: Mobile SDK"
+        ],
+        "summary": "Create Seat Request",
+        "description": "A fresh seat_request for the Open Wearables Connect app to claim or re-claim its seat.\n\nRequires the user's own SDK token. Returns 409 while the app is not enabled on this instance.",
+        "operationId": "create_seat_request_api_v1_sdk_users__user_id__seat_request_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatRequestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sdk/users/{user_id}/legal-acceptance": {
+      "post": {
+        "tags": [
+          "External: Mobile SDK"
+        ],
+        "summary": "Accept Legal Documents",
+        "description": "The user accepted the instance's privacy policy and terms (`instance/info`) in the app.\n\nRequires the user's own SDK token: the acceptance is theirs, an API key cannot give it.\n201 for a new acceptance, 200 when this version was already accepted. 409 when\n`documents_version` is not the current version: read `instance/info` again and ask the\nuser about the current documents. 400 when `accepted_at` is in the future.",
+        "operationId": "accept_legal_documents_api_v1_sdk_users__user_id__legal_acceptance_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LegalAcceptanceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalAcceptanceRead"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "This version was already accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalAcceptanceRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/legal-acceptances": {
+      "get": {
+        "tags": [
+          "Internal: Mobile App"
+        ],
+        "summary": "List Legal Acceptances",
+        "description": "Versions of the instance's legal documents the user accepted, newest first.",
+        "operationId": "list_legal_acceptances_api_v1_users__user_id__legal_acceptances_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LegalAcceptanceRead"
+                  },
+                  "title": "Response List Legal Acceptances Api V1 Users  User Id  Legal Acceptances Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/developers": {
@@ -14942,6 +16394,200 @@
         "type": "object",
         "title": "ApiKeyUpdate"
       },
+      "AppEntitlement": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "plan": {
+            "type": "string",
+            "title": "Plan"
+          },
+          "seat_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat Limit",
+            "description": "null means no limit"
+          },
+          "seats_used": {
+            "type": "integer",
+            "title": "Seats Used"
+          },
+          "rejected_claims_7d": {
+            "type": "integer",
+            "title": "Rejected Claims 7D",
+            "description": "Claims refused in the last 7 days, e.g. over the limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "plan",
+          "seat_limit",
+          "seats_used",
+          "rejected_claims_7d"
+        ],
+        "title": "AppEntitlement",
+        "description": "App seat usage from the license server, for \"3 of 5 app seats used\"."
+      },
+      "AppHealthTypeGroup": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Types"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "types"
+        ],
+        "title": "AppHealthTypeGroup"
+      },
+      "AppRegistrationCreate": {
+        "properties": {
+          "admin_email": {
+            "type": "string",
+            "format": "email",
+            "title": "Admin Email",
+            "description": "Gets the verification link and service messages about the app"
+          },
+          "accept_terms": {
+            "type": "boolean",
+            "title": "Accept Terms",
+            "description": "Acceptance of the free plan terms and privacy notice; must be true"
+          },
+          "marketing_consent": {
+            "type": "boolean",
+            "title": "Marketing Consent",
+            "description": "Optional consent to product and offer emails",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "admin_email",
+          "accept_terms"
+        ],
+        "title": "AppRegistrationCreate",
+        "description": "Register this instance for the Open Wearables Connect app (Settings > Mobile app)."
+      },
+      "AppRegistrationRead": {
+        "properties": {
+          "registered": {
+            "type": "boolean",
+            "title": "Registered"
+          },
+          "instance_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppRegistrationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "admin_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin Email"
+          },
+          "marketing_consent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marketing Consent"
+          },
+          "terms_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Version"
+          },
+          "email_verified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Verified At"
+          },
+          "registered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registered At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "registered"
+        ],
+        "title": "AppRegistrationRead",
+        "description": "Registration state. registered=false means the instance has not been registered."
+      },
+      "AppRegistrationStatus": {
+        "type": "string",
+        "enum": [
+          "pending_verification",
+          "active",
+          "removed"
+        ],
+        "title": "AppRegistrationStatus"
+      },
       "ApplicationCreate": {
         "properties": {
           "name": {
@@ -15655,13 +17301,18 @@
           "email_enabled": {
             "type": "boolean",
             "title": "Email Enabled"
+          },
+          "mobile_app_enabled": {
+            "type": "boolean",
+            "title": "Mobile App Enabled"
           }
         },
         "type": "object",
         "required": [
           "outgoing_webhooks_enabled",
           "data_lifecycle_enabled",
-          "email_enabled"
+          "email_enabled",
+          "mobile_app_enabled"
         ],
         "title": "ConfigResponse",
         "description": "Instance feature flags for the admin panel. Additive-only: append new flags,\nnever remove or repurpose, so the frontend stays backward compatible."
@@ -15771,6 +17422,13 @@
             "type": "array",
             "title": "Meal Fields"
           },
+          "reproductive_health_types": {
+            "items": {
+              "$ref": "#/components/schemas/ReproductiveHealthEntryType"
+            },
+            "type": "array",
+            "title": "Reproductive Health Types"
+          },
           "health_scores": {
             "items": {
               "$ref": "#/components/schemas/HealthScore"
@@ -15787,6 +17445,7 @@
           "sleep_fields",
           "menstrual_cycle_fields",
           "meal_fields",
+          "reproductive_health_types",
           "health_scores"
         ],
         "title": "CoverageResponse"
@@ -15812,6 +17471,20 @@
           "endDate"
         ],
         "title": "CoveredRange"
+      },
+      "DataDeletionRequestResponse": {
+        "properties": {
+          "notified": {
+            "type": "boolean",
+            "title": "Notified",
+            "description": "The organisation was emailed; false when it was already asked today"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notified"
+        ],
+        "title": "DataDeletionRequestResponse"
       },
       "DataGranularity": {
         "type": "string",
@@ -16012,6 +17685,38 @@
         ],
         "title": "DataTypeKind",
         "description": "What sort of thing a data type entry describes.\n\nProviders report at different granularities. SDK uploads report per series type,\nwhile REST pulls report per fetch task, and one task can write several series types.\nThe kind records which of those a row represents so the two are not confused."
+      },
+      "DeletionsNotFoundEvent": {
+        "properties": {
+          "eventType": {
+            "type": "string",
+            "const": "deletions_not_found",
+            "title": "Eventtype"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "dataType": {
+            "type": "string",
+            "title": "Datatype"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eventType",
+          "timestamp",
+          "dataType",
+          "count"
+        ],
+        "title": "DeletionsNotFoundEvent",
+        "description": "Deletions the SDK dropped because no day filter held their sample id, so the server keeps those samples."
       },
       "DeveloperRead": {
         "properties": {
@@ -17126,6 +18831,377 @@
         "title": "HistoryRollupStatus",
         "description": "Where the history's rollup is. It goes through every data source twice, the last 30 days first."
       },
+      "InstanceInfo": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Organisation name; null when the administrator has not set one"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url",
+            "description": "Absolute https URL of the organisation logo"
+          },
+          "support_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Support Email",
+            "description": "Contact address for users of this instance"
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "Open Wearables version running on this instance"
+          },
+          "app_enabled": {
+            "type": "boolean",
+            "title": "App Enabled",
+            "description": "Whether the Open Wearables Connect app may connect users: the instance is registered and its admin email verified",
+            "default": false
+          },
+          "instance_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance Id",
+            "description": "Registration id at the license server (not the telemetry id); null when not registered"
+          },
+          "privacy_policy_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privacy Policy Url",
+            "description": "The organisation's privacy policy, to show before connecting"
+          },
+          "terms_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Url",
+            "description": "The organisation's terms of use, to show before connecting"
+          },
+          "require_acceptance": {
+            "type": "boolean",
+            "title": "Require Acceptance",
+            "description": "The app must have the user accept the documents and report it (POST /sdk/users/{user_id}/legal-acceptance)",
+            "default": false
+          },
+          "legal_documents_version": {
+            "type": "integer",
+            "title": "Legal Documents Version",
+            "description": "Current version of the documents; an app asks again when the version it accepted differs",
+            "default": 1
+          },
+          "app_health_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Health Types",
+            "description": "Health data types (mobile SDK HealthDataType names) the app asks the phone for; null asks for every type the app knows. An app skips names it does not know."
+          },
+          "app_sync_days_back": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Sync Days Back",
+            "description": "Days of history the app's first sync reads; null reads all of it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "logo_url",
+          "support_email",
+          "api_version"
+        ],
+        "title": "InstanceInfo",
+        "description": "Public description of this instance, read by apps before a user connects to it.\n\nAdditive-only: apps in the stores read this from instances of many versions, so\nfields are appended, never removed or repurposed."
+      },
+      "InstanceSettingsRead": {
+        "properties": {
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url"
+          },
+          "support_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Support Email"
+          },
+          "privacy_policy_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privacy Policy Url"
+          },
+          "terms_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Url"
+          },
+          "require_acceptance": {
+            "type": "boolean",
+            "title": "Require Acceptance",
+            "default": false
+          },
+          "legal_documents_version": {
+            "type": "integer",
+            "title": "Legal Documents Version",
+            "default": 1
+          },
+          "app_health_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Health Types"
+          },
+          "app_sync_days_back": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Sync Days Back"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "title": "InstanceSettingsRead"
+      },
+      "InstanceSettingsUpdate": {
+        "properties": {
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name",
+            "description": "Name shown to users of this instance"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Url",
+            "description": "Absolute https URL of the logo"
+          },
+          "support_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Support Email",
+            "description": "Where users are told to write about problems"
+          },
+          "privacy_policy_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privacy Policy Url",
+            "description": "Absolute https URL of the organisation's privacy policy"
+          },
+          "terms_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Url",
+            "description": "Absolute https URL of the terms of use"
+          },
+          "require_acceptance": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Acceptance",
+            "description": "Users must accept the documents in the app before connecting"
+          },
+          "bump_legal_documents_version": {
+            "type": "boolean",
+            "title": "Bump Legal Documents Version",
+            "description": "Publish a new version of the documents without changing their URLs, so users who must accept them are asked again. A URL change bumps the version by itself.",
+            "default": false
+          },
+          "app_health_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Health Types",
+            "description": "Health data types the Connect app asks for (names from GET /instance/app-health-types); null asks for every type the app knows"
+          },
+          "app_sync_days_back": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Sync Days Back",
+            "description": "Days of history the Connect app's first sync reads; null reads all of it"
+          }
+        },
+        "type": "object",
+        "title": "InstanceSettingsUpdate",
+        "description": "Partial update: only the fields sent change, and an explicit null clears one."
+      },
       "IntensityMinutes": {
         "properties": {
           "light": {
@@ -17258,6 +19334,33 @@
         "title": "InvitationCodeRedeemResponse",
         "description": "Redeem response with user_id included."
       },
+      "InvitationCodeValidateResponse": {
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "seat_request": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat Request",
+            "description": "Instance-signed token the Open Wearables Connect app sends to the license server to claim a seat before redeeming; valid 5 minutes, single use. null while the app is not enabled on this instance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expires_at"
+        ],
+        "title": "InvitationCodeValidateResponse",
+        "description": "A code that can still be redeemed. Validating does not use it up."
+      },
       "InvitationCreate": {
         "properties": {
           "email": {
@@ -17272,6 +19375,44 @@
         ],
         "title": "InvitationCreate",
         "description": "Schema for creating a new invitation (API input)."
+      },
+      "InvitationEmailRequest": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "title": "InvitationEmailRequest",
+        "description": "Where to send the invitation; the user's own email when omitted."
+      },
+      "InvitationEmailSent": {
+        "properties": {
+          "sent_to": {
+            "type": "string",
+            "title": "Sent To"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sent_to",
+          "expires_at"
+        ],
+        "title": "InvitationEmailSent"
       },
       "InvitationRead": {
         "properties": {
@@ -17337,6 +19478,91 @@
           "revoked"
         ],
         "title": "InvitationStatus"
+      },
+      "LegalAcceptanceCreate": {
+        "properties": {
+          "documents_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Documents Version",
+            "description": "legal_documents_version from instance/info that was shown"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Accepted At",
+            "description": "When the user accepted, on the phone's clock"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documents_version",
+          "accepted_at"
+        ],
+        "title": "LegalAcceptanceCreate",
+        "description": "What the app reports when the user ticks \"I accept\" for the instance's documents."
+      },
+      "LegalAcceptanceRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "documents_version": {
+            "type": "integer",
+            "title": "Documents Version"
+          },
+          "privacy_policy_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privacy Policy Url"
+          },
+          "terms_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Url"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Accepted At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the instance received the acceptance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "documents_version",
+          "privacy_policy_url",
+          "terms_url",
+          "accepted_at",
+          "created_at"
+        ],
+        "title": "LegalAcceptanceRead"
       },
       "LiveSyncMode": {
         "type": "string",
@@ -18120,6 +20346,99 @@
         ],
         "title": "OldPaginatedResponse[UserRead]"
       },
+      "OverviewMetric": {
+        "type": "string",
+        "enum": [
+          "steps",
+          "sleep_minutes",
+          "resting_heart_rate",
+          "active_calories"
+        ],
+        "title": "OverviewMetric"
+      },
+      "OverviewPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date"
+        ],
+        "title": "OverviewPoint"
+      },
+      "OverviewTile": {
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/OverviewMetric"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "description": "count, min, bpm or kcal"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today",
+            "description": "null when nothing is recorded for today yet"
+          },
+          "average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average",
+            "description": "Mean over the previous days that have data"
+          },
+          "delta_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta Percent",
+            "description": "today against average, in percent; null without both"
+          }
+        },
+        "type": "object",
+        "required": [
+          "metric",
+          "unit",
+          "today",
+          "average",
+          "delta_percent"
+        ],
+        "title": "OverviewTile",
+        "description": "One \"Today\" tile: today's value against the average of the days before."
+      },
       "PaginatedResponse_ActivitySummary_": {
         "properties": {
           "data": {
@@ -18239,6 +20558,30 @@
           "metadata"
         ],
         "title": "PaginatedResponse[RecoverySummary]"
+      },
+      "PaginatedResponse_ReproductiveHealthRecord_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ReproductiveHealthRecord"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/TimeseriesMetadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "pagination",
+          "metadata"
+        ],
+        "title": "PaginatedResponse[ReproductiveHealthRecord]"
       },
       "PaginatedResponse_SleepSession_": {
         "properties": {
@@ -19190,6 +21533,158 @@
         "title": "RefreshTokenRequest",
         "description": "Request to exchange refresh token for new access token."
       },
+      "ReproductiveHealthEntryType": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "providers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Providers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "providers"
+        ],
+        "title": "ReproductiveHealthEntryType"
+      },
+      "ReproductiveHealthRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ReproductiveHealthType",
+            "description": "What the entry records",
+            "example": "menstrual_flow"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time",
+            "description": "Equal to `start_time` for an entry at a single moment; null while ongoing"
+          },
+          "zone_offset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone Offset"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceMetadata"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "Normalized value, by `type`: `menstrual_flow`: unspecified, none, light, medium, heavy; `bleeding_during_pregnancy`: unspecified, none, light, medium, heavy; `bleeding_after_pregnancy`: unspecified, none, light, medium, heavy; `bleeding_after_menopause`: unspecified, none, light, medium, heavy; `menopausal_state`: menopause, perimenopause, none; `cervical_mucus`: unknown, dry, sticky, creamy, watery, egg_white, unusual; `ovulation_test`: negative, lh_surge, estrogen_surge, indeterminate; `pregnancy_test`: negative, positive, indeterminate; `progesterone_test`: negative, positive, indeterminate; `contraceptive`: unspecified, implant, injection, iud, intravaginal_ring, oral, patch. Null for the other types, where the entry itself is the signal.",
+            "example": "light"
+          },
+          "cycle_start": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Start",
+            "description": "`menstrual_flow` only: whether this is the first day of a period (HealthKit only)"
+          },
+          "protection_used": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protection Used",
+            "description": "`sexual_activity` only: whether protection was used; null when not recorded"
+          },
+          "cervical_mucus_sensation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cervical Mucus Sensation",
+            "description": "`cervical_mucus` only: light, medium, heavy (Health Connect only)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "start_time",
+          "end_time",
+          "source"
+        ],
+        "title": "ReproductiveHealthRecord",
+        "description": "One reproductive health entry, as the phone's health store recorded it."
+      },
+      "ReproductiveHealthType": {
+        "type": "string",
+        "enum": [
+          "menstrual_flow",
+          "menstrual_period",
+          "intermenstrual_bleeding",
+          "cervical_mucus",
+          "ovulation_test",
+          "pregnancy_test",
+          "progesterone_test",
+          "sexual_activity",
+          "contraceptive",
+          "pregnancy",
+          "lactation",
+          "bleeding_during_pregnancy",
+          "bleeding_after_pregnancy",
+          "bleeding_after_menopause",
+          "menopausal_state",
+          "infrequent_menstrual_cycles",
+          "irregular_menstrual_cycles",
+          "prolonged_menstrual_periods",
+          "persistent_spotting"
+        ],
+        "title": "ReproductiveHealthType",
+        "description": "What a reproductive health entry records, shared by HealthKit and Health Connect.\n\nStored in ``event_record.type`` (at most 32 characters)."
+      },
       "Resolution": {
         "type": "string",
         "enum": [
@@ -19305,11 +21800,15 @@
                 },
                 {
                   "$ref": "#/components/schemas/DeviceStateEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/DeletionsNotFoundEvent"
                 }
               ],
               "discriminator": {
                 "propertyName": "eventType",
                 "mapping": {
+                  "deletions_not_found": "#/components/schemas/DeletionsNotFoundEvent",
                   "device_state": "#/components/schemas/DeviceStateEvent",
                   "historical_data_sync_start": "#/components/schemas/HistoricalDataSyncStartEvent",
                   "historical_data_type_sync_end": "#/components/schemas/HistoricalDataTypeSyncEndEvent"
@@ -19448,6 +21947,63 @@
         "type": "object",
         "title": "ScoreComponent",
         "description": "A single constituent of a health score (e.g. deep sleep percentage)."
+      },
+      "SdkOverview": {
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "tiles": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewTile"
+            },
+            "type": "array",
+            "title": "Tiles"
+          },
+          "series": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/OverviewPoint"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/OverviewMetric"
+            },
+            "type": "object",
+            "title": "Series",
+            "description": "One point per day, oldest first, ending today; for the steps, sleep and heart rate charts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "today",
+          "days",
+          "tiles",
+          "series"
+        ],
+        "title": "SdkOverview",
+        "description": "A user's own week at a glance, as the instance merges their sources (same as the dashboard).\n\nTiles appear only for metrics with data in the period, so an app shows what the user actually records."
+      },
+      "SeatRequestResponse": {
+        "properties": {
+          "seat_request": {
+            "type": "string",
+            "title": "Seat Request",
+            "description": "Instance-signed JWT, valid 5 minutes, single use; send it to claim"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seat_request"
+        ],
+        "title": "SeatRequestResponse"
       },
       "SeedDataRequest": {
         "properties": {
@@ -19818,6 +22374,7 @@
           "body_mass_index",
           "lean_body_mass",
           "body_temperature",
+          "basal_body_temperature",
           "skin_temperature",
           "skin_temperature_deviation",
           "skin_temperature_trend_deviation",
@@ -22360,6 +24917,12 @@
             "description": "Meal correlations saved",
             "default": 0
           },
+          "reproductive_health_saved": {
+            "type": "integer",
+            "title": "Reproductive Health Saved",
+            "description": "Reproductive health entries saved",
+            "default": 0
+          },
           "sleep_saved": {
             "type": "integer",
             "title": "Sleep Saved",
@@ -22818,7 +25381,7 @@
         "title": "UserInclude",
         "description": "Optional expansions for user read models, requested via the `include` query parameter."
       },
-      "UserInvitationCodeRead": {
+      "UserInvitationCodeGenerated": {
         "properties": {
           "id": {
             "type": "string",
@@ -22843,6 +25406,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "invite_url": {
+            "type": "string",
+            "title": "Invite Url",
+            "description": "Link that opens the Open Wearables Connect app with this server and code. Show it as a link or QR code; the parameters are in the fragment, so they never reach a web server."
+          },
+          "qr_svg": {
+            "type": "string",
+            "title": "Qr Svg",
+            "description": "The invite_url as a QR code, an SVG document"
           }
         },
         "type": "object",
@@ -22851,10 +25424,12 @@
           "code",
           "user_id",
           "expires_at",
-          "created_at"
+          "created_at",
+          "invite_url",
+          "qr_svg"
         ],
-        "title": "UserInvitationCodeRead",
-        "description": "Response schema after generating an invitation code."
+        "title": "UserInvitationCodeGenerated",
+        "description": "Generate response: the code plus ready-to-share forms of it."
       },
       "UserInvitationCodeRedeem": {
         "properties": {
@@ -22863,7 +25438,8 @@
             "maxLength": 8,
             "minLength": 8,
             "pattern": "^[A-Z2-9]{8}$",
-            "title": "Code"
+            "title": "Code",
+            "description": "The code as issued (K7M4Q9XP) or as displayed (K7M4-Q9XP), in any letter case"
           }
         },
         "type": "object",
@@ -22871,7 +25447,7 @@
           "code"
         ],
         "title": "UserInvitationCodeRedeem",
-        "description": "API input for redeeming an invitation code."
+        "description": "API input carrying an invitation code, for redeem and validate."
       },
       "UserRead": {
         "properties": {

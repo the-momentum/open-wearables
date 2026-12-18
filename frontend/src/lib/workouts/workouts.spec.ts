@@ -14,12 +14,12 @@ import {
 	formatLocalTime,
 	formatNumber,
 	formatPace
-} from '$lib/utils/format';
+} from '#lib/utils/format.ts';
 import { workoutIcon } from './kinds';
 import { zoneKinds } from './zones';
 import type { Workout } from './types';
-import { DEVICE_TYPES, deviceIcon, deviceLabel } from '$lib/providers/devices';
-import { openapiEnum } from '$lib/testing/openapi';
+import { DEVICE_TYPES, deviceIcon, deviceLabel } from '#lib/providers/devices.ts';
+import { openapiEnum } from '#lib/testing/openapi.ts';
 
 describe('formatDuration', () => {
 	it('carries hours only once there are some', () => {

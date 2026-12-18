@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Globe from '@lucide/svelte/icons/globe';
-	import CopyButton from '$lib/components/ui/CopyButton.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { MICRO, MONO } from '$lib/components/ui/typography';
-	import { publicApiUrl } from '$lib/config/public-api';
+	import CopyButton from '#lib/components/ui/CopyButton.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { MICRO, MONO } from '#lib/components/ui/typography.ts';
+	import { publicApiUrl } from '#lib/config/public-api.ts';
 
 	// VITE_API_URL - what a browser or a phone dials, never the server's own hop.
 	const url = publicApiUrl();

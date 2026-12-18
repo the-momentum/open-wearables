@@ -117,11 +117,47 @@ test('issues a mobile invitation code and shows what to type into the app', asyn
 	await page.getByRole('button', { name: 'Mobile app' }).click();
 
 	const dialog = page.getByRole('dialog', { name: 'Connect mobile app' });
-	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveValue('ABCD-1234');
+	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveValue('ABCD-2345');
 	// The address a phone dials, not the one the SvelteKit server uses.
+	// In full: apps other than Connect build request URLs from it as typed.
 	await expect(dialog.getByRole('textbox', { name: 'API URL' })).toHaveValue(
 		'http://localhost:8787'
 	);
+	// MOBILE_APP_ENABLED is off by default: the dialog does not name the Connect app.
+	await expect(dialog).not.toContainText('Connect app');
+	await expect(dialog.getByRole('link', { name: 'Register in Settings' })).toHaveCount(0);
+});
+
+test('points to Settings > Mobile app once the instance switches it on', async ({
+	page,
+	request
+}) => {
+	await request.post('http://localhost:8787/__mobile-app-on');
+	await page.goto(`/users/${CONNECTED}`);
+	await page.getByRole('button', { name: 'Mobile app' }).click();
+
+	const dialog = page.getByRole('dialog', { name: 'Connect mobile app' });
+	await expect(dialog).toContainText('The Open Wearables Connect app is not enabled');
+	await expect(dialog.getByRole('link', { name: 'Register in Settings' })).toBeVisible();
+	// The app turns every code away until the instance is registered, so none is issued.
+	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveCount(0);
+	await expect(dialog.getByRole('textbox', { name: 'Server' })).toHaveCount(0);
+	await expect(dialog.getByText('Enter manually')).toHaveCount(0);
+});
+
+test('does not call the app disabled when its registration cannot be checked', async ({
+	page,
+	request
+}) => {
+	await request.post('http://localhost:8787/__mobile-app-on');
+	await request.post('http://localhost:8787/__fail/app-registration');
+	await page.goto(`/users/${CONNECTED}`);
+	await page.getByRole('button', { name: 'Mobile app' }).click();
+
+	const dialog = page.getByRole('dialog', { name: 'Connect mobile app' });
+	await expect(dialog.getByRole('alert')).toBeVisible();
+	await expect(dialog).not.toContainText('is not enabled');
+	await expect(dialog.getByRole('textbox', { name: 'Invitation code' })).toHaveCount(0);
 });
 
 test('keeps backfill history and live activity apart', async ({ page }) => {
@@ -282,6 +318,25 @@ test.describe('header actions reach the server from a built tab', () => {
 			await expect(page.getByRole('heading', { name: `Zofia-${tab} Kowalska` })).toBeVisible();
 		});
 	}
+});
+
+// A form action replaces the query string, so following it would reset the filters.
+test('header actions keep the filters in the URL', async ({ page }) => {
+	const filtered = `/users/${CONNECTED}/workouts?type=running`;
+	await page.goto(filtered);
+
+	await page.getByRole('button', { name: 'Mobile app' }).click();
+	const code = page.getByRole('dialog', { name: 'Connect mobile app' });
+	await expect(code).toBeVisible();
+	await expect(page).toHaveURL(filtered);
+	await page.keyboard.press('Escape');
+	await expect(code).toBeHidden();
+
+	await page.getByRole('button', { name: 'Edit user' }).click();
+	await page.getByLabel('First name').fill('Zofia-Filtered');
+	await page.getByRole('button', { name: 'Save changes' }).click();
+	await expect(page.getByRole('heading', { name: 'Zofia-Filtered Kowalska' })).toBeVisible();
+	await expect(page).toHaveURL(filtered);
 });
 
 test('edits the user from the profile and reflects it in the header', async ({ page }) => {

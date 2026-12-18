@@ -4,24 +4,24 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import PageHeader from '$lib/components/layout/PageHeader.svelte';
-	import SyncFilters from '$lib/components/syncs/SyncFilters.svelte';
-	import SyncOverview from '$lib/components/syncs/SyncOverview.svelte';
-	import SyncRunItem from '$lib/components/syncs/SyncRunItem.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import Pagination from '$lib/components/ui/Pagination.svelte';
-	import { LIST_FRAME } from '$lib/components/ui/table';
-	import { INLINE_LINK, MICRO } from '$lib/components/ui/typography';
-	import { providerLabel } from '$lib/providers/labels';
-	import { offsetHrefs } from '$lib/lists/offset';
-	import { filtered, SYNC_INDEX_LIMIT, SYNC_WINDOW } from '$lib/syncs/runs';
-	import { formatRelativeTime } from '$lib/utils/datetime';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
-	import { formatNumber } from '$lib/utils/format';
-	import { plural } from '$lib/utils/text';
+	import PageHeader from '#lib/components/layout/PageHeader.svelte';
+	import SyncFilters from '#lib/components/syncs/SyncFilters.svelte';
+	import SyncOverview from '#lib/components/syncs/SyncOverview.svelte';
+	import SyncRunItem from '#lib/components/syncs/SyncRunItem.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import { LIST_FRAME } from '#lib/components/ui/table.ts';
+	import { INLINE_LINK, MICRO } from '#lib/components/ui/typography.ts';
+	import { providerLabel } from '#lib/providers/labels.ts';
+	import { offsetHrefs } from '#lib/lists/offset.ts';
+	import { filtered, SYNC_INDEX_LIMIT, SYNC_WINDOW } from '#lib/syncs/runs.ts';
+	import { formatRelativeTime } from '#lib/utils/datetime.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
+	import { plural } from '#lib/utils/text.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -102,5 +102,7 @@
 <p class={MICRO}>
 	Backfills are also stored in Postgres with no time limit, but only per user: open a run above for
 	its stored record, or a user in
-	<a href={resolve('/users')} class={INLINE_LINK}>Users</a> for their whole history.
+
+	<a href={resolve('users')} class={INLINE_LINK}>Users</a>
+	for their whole history.
 </p>

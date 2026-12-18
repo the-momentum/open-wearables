@@ -301,7 +301,9 @@
               "GET /api/v1/users/{user_id}/events/menstrual-cycles",
               "DELETE /api/v1/users/{user_id}/events/menstrual-cycles/{cycle_id}",
               "GET /api/v1/users/{user_id}/events/meals",
-              "DELETE /api/v1/users/{user_id}/events/meals/{meal_id}"
+              "DELETE /api/v1/users/{user_id}/events/meals/{meal_id}",
+              "GET /api/v1/users/{user_id}/events/reproductive-health",
+              "DELETE /api/v1/users/{user_id}/events/reproductive-health/{entry_id}"
             ]
           },
           {

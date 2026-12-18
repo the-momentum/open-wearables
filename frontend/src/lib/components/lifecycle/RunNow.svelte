@@ -1,11 +1,11 @@
 <script lang="ts">
 	import Play from '@lucide/svelte/icons/play';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { MICRO } from '$lib/components/ui/typography';
-	import type { ArchivalSettings } from '$lib/lifecycle/types';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import type { ArchivalSettings } from '#lib/lifecycle/types.ts';
 
 	let {
 		saved,

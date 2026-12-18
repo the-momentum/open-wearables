@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { MICRO } from '$lib/components/ui/typography';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
 
 	let {
 		icon: Icon,

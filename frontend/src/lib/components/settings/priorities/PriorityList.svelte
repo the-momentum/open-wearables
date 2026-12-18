@@ -3,9 +3,9 @@
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import type { Snippet } from 'svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import RankBadge from '$lib/components/ui/RankBadge.svelte';
-	import { moved } from '$lib/settings/priorities';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import RankBadge from '#lib/components/ui/RankBadge.svelte';
+	import { moved } from '#lib/settings/priorities.ts';
 
 	let {
 		items = $bindable(),

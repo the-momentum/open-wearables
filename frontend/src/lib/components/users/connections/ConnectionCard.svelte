@@ -1,12 +1,12 @@
 <script lang="ts">
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
-	import { ICON } from '$lib/components/ui/icon';
-	import type { Connection } from '$lib/connections/types';
-	import type { SyncRun } from '$lib/syncs/types';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import type { Connection } from '#lib/connections/types.ts';
+	import type { SyncRun } from '#lib/syncs/types.ts';
 	import BackfillList from './BackfillList.svelte';
 	import ConnectionHeader from './ConnectionHeader.svelte';
 	import ConnectionRoutes from './ConnectionRoutes.svelte';
-	import { noun } from '$lib/utils/text';
+	import { noun } from '#lib/utils/text.ts';
 
 	let {
 		connection,

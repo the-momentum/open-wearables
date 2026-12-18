@@ -1,14 +1,14 @@
 <script lang="ts">
 	import Dumbbell from '@lucide/svelte/icons/dumbbell';
 	import SectionCard from './SectionCard.svelte';
-	import NumberField from '$lib/components/ui/NumberField.svelte';
-	import RangeField from '$lib/components/ui/RangeField.svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { WORKOUT_TYPE_GROUPS } from '$lib/seed/catalogue';
-	import { LIMITS, type Draft } from '$lib/seed/draft';
-	import { workoutSummary } from '$lib/seed/summary';
-	import { humanise } from '$lib/utils/text';
+	import NumberField from '#lib/components/ui/NumberField.svelte';
+	import RangeField from '#lib/components/ui/RangeField.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { WORKOUT_TYPE_GROUPS } from '#lib/seed/catalogue.ts';
+	import { LIMITS, type Draft } from '#lib/seed/draft.ts';
+	import { workoutSummary } from '#lib/seed/summary.ts';
+	import { humanise } from '#lib/utils/text.ts';
 	import GroupedChips from './GroupedChips.svelte';
 
 	let { workouts = $bindable() }: { workouts: Draft['workouts'] } = $props();

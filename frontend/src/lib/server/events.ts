@@ -1,4 +1,4 @@
-import { periodWindow, type Period } from '$lib/filters/period';
+import { periodWindow, type Period } from '#lib/filters/period.ts';
 
 /** The envelope every cursor-paged list endpoint returns. */
 export type Page<Item> = {

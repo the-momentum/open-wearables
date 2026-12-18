@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import DateField from '$lib/components/ui/DateField.svelte';
-	import DateRangeField from '$lib/components/ui/DateRangeField.svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
+	import DateField from '#lib/components/ui/DateField.svelte';
+	import DateRangeField from '#lib/components/ui/DateRangeField.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
 	import {
 		ALL_TIME,
 		RANGE_PRESETS,
@@ -12,7 +12,7 @@
 		periodChanges,
 		todayIso,
 		type Period
-	} from '$lib/filters/period';
+	} from '#lib/filters/period.ts';
 
 	let {
 		period,
@@ -45,9 +45,9 @@
 	const box = 'h-9 w-full justify-center rounded-lg bg-surface px-2.5 text-xs sm:w-auto';
 
 	function pick(changes: Record<string, string | null>) {
-		// noScroll: changing a date must not throw the reader back to the header.
+		// reset: changing a date must not throw the reader back to the header.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-		goto(hrefFor(changes), { noScroll: true });
+		goto(hrefFor(changes), { reset: false });
 	}
 </script>
 

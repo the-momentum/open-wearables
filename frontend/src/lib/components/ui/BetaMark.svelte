@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '$lib/utils/cn';
+	import { cn } from '#lib/utils/cn.ts';
 
 	/** Sits on an icon inside a `relative` wrapper, where there is no room for the word. */
 	let { class: className }: { class?: string } = $props();

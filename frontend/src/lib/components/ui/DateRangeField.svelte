@@ -1,8 +1,8 @@
 <script lang="ts">
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import { DateRangePicker, Portal } from 'bits-ui';
-	import { cn } from '$lib/utils/cn';
-	import { finePointer } from '$lib/utils/pointer';
+	import { cn } from '#lib/utils/cn.ts';
+	import { finePointer } from '#lib/utils/pointer.ts';
 	import CalendarMonths from './CalendarMonths.svelte';
 	import {
 		CALENDAR_LOCALE,

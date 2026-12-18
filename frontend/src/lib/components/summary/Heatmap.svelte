@@ -1,10 +1,10 @@
 <script lang="ts">
-	import ChartRow from '$lib/components/ui/ChartRow.svelte';
-	import ShowAll from '$lib/components/ui/ShowAll.svelte';
-	import { NOTE } from '$lib/components/ui/typography';
-	import { periodWindow, type Period } from '$lib/filters/period';
-	import { toRows } from '$lib/summary/timeline';
-	import type { DataTimeline } from '$lib/summary/types';
+	import ChartRow from '#lib/components/ui/ChartRow.svelte';
+	import ShowAll from '#lib/components/ui/ShowAll.svelte';
+	import { NOTE } from '#lib/components/ui/typography.ts';
+	import { periodWindow, type Period } from '#lib/filters/period.ts';
+	import { toRows } from '#lib/summary/timeline.ts';
+	import type { DataTimeline } from '#lib/summary/types.ts';
 	import HeatLegend from './HeatLegend.svelte';
 	import HeatmapRow from './HeatmapRow.svelte';
 	import MonthAxis from './MonthAxis.svelte';

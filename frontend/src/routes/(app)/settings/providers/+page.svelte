@@ -1,13 +1,13 @@
 <script lang="ts">
 	import Plug from '@lucide/svelte/icons/plug';
-	import SaveBar from '$lib/components/settings/SaveBar.svelte';
-	import ProviderCard from '$lib/components/settings/providers/ProviderCard.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import { enabledMap, flipped } from '$lib/settings/providers';
+	import SaveBar from '#lib/components/settings/SaveBar.svelte';
+	import ProviderCard from '#lib/components/settings/providers/ProviderCard.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import { enabledMap, flipped } from '#lib/settings/providers.ts';
 	import type { ActionData, PageData } from './$types';
-	import { plural } from '$lib/utils/text';
+	import { plural } from '#lib/utils/text.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 

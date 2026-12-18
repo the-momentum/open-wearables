@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isNapParam, sessionFilter } from './query';
-import { localRange } from '$lib/utils/format';
+import { localRange } from '#lib/utils/format.ts';
 import { stageLanes, stageRows } from './stages';
 import type { SleepSession, StageInterval } from './types';
 

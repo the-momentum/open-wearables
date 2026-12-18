@@ -5,6 +5,7 @@ Tests the full import flow for Apple HealthKit data via SDK.
 """
 
 import json
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from unittest.mock import MagicMock, create_autospec, patch
@@ -13,12 +14,24 @@ from uuid import UUID, uuid4
 import pytest
 import redis
 from celery import Celery
+from pytest_mock import MockerFixture
 from sqlalchemy.orm import Session
 
 from app.constants.celery_tasks import CeleryTask
 from app.constants.series_types.sdk import get_series_type_from_metric_type
-from app.models import DataSource, EventRecord, EventRecordAggregate, MealDetails, SeriesSample, WorkoutDetails
-from app.schemas.enums import ProviderName, SeriesType, get_series_type_id
+from app.integrations.rollup_queue import mark_source_deleted_before
+from app.models import (
+    DataSource,
+    EventRecord,
+    EventRecordAggregate,
+    MealDetails,
+    ReproductiveHealthDetails,
+    SeriesAggregate,
+    SeriesSample,
+    WorkoutDetails,
+)
+from app.models.archival_setting import ArchivalSetting
+from app.schemas.enums import ComputedBy, PeriodKind, ProviderName, SeriesType, get_series_type_id
 from app.schemas.enums.series_types import get_series_type_from_id
 from app.schemas.model_crud.activities import EventRecordQueryParams
 from app.schemas.providers.mobile_sdk import SyncRequest as SDKSyncRequest
@@ -1240,7 +1253,7 @@ class TestSDKImportUnitConversion:
 
         stored = db.query(SeriesSample).join(DataSource).filter(DataSource.user_id == user.id).one()
         assert stored.series_type_definition_id == get_series_type_id(SeriesType.exercise_time)
-        assert (stored.external_id, stored.value) == ("vigorous", Decimal("10"))
+        assert stored.value == Decimal("10")  # the vigorous one
 
     @pytest.mark.parametrize(
         ("unit", "expected"),
@@ -1592,7 +1605,7 @@ class TestSDKImportMealCorrelation:
         assert detail.meal_type == "obiad"
         assert detail.nutrients == {"dietary_energy_consumed": 550.0, "dietary_protein": 38.2}
 
-        assert [s.external_id for s in self._user_samples(db, user.id)] == ["caffeine-1"]
+        assert [s.value for s in self._user_samples(db, user.id)] == [Decimal("95")]
 
         meals = event_record_service.get_meals(db, user.id, EventRecordQueryParams()).data
         assert meals[0].calories_kcal == 550.0
@@ -1736,7 +1749,7 @@ class TestSDKImportMealCorrelation:
         result = import_service.load_data(db, payload, str(user.id))
 
         assert result["meals_saved"] == 0
-        assert [s.external_id for s in self._user_samples(db, user.id)] == ["energy-1"]
+        assert [s.value for s in self._user_samples(db, user.id)] == [Decimal("550")]
 
     def test_non_nutrient_record_with_meal_parent_id_stays_loose(
         self, db: Session, import_service: ImportService
@@ -1752,7 +1765,7 @@ class TestSDKImportMealCorrelation:
         import_service.load_data(db, payload, str(user.id))
 
         assert db.query(MealDetails).one().nutrients == {}
-        assert [s.external_id for s in self._user_samples(db, user.id)] == ["hr-1"]
+        assert [s.value for s in self._user_samples(db, user.id)] == [Decimal("70")]
 
 
 class TestSDKImportAndroidFoodCorrelation:
@@ -2141,3 +2154,561 @@ class TestSDKWorkoutRouteAndSamples:
 
         assert result["workouts_saved"] == 1
         assert self._series(db, user.id) == {}
+
+
+class TestSDKImportReproductiveHealth:
+    """HealthKit and Health Connect reproductive health records become `reproductive_health` events."""
+
+    @pytest.fixture
+    def import_service(self) -> ImportService:
+        return ImportService()
+
+    @staticmethod
+    def _record(
+        record_id: str,
+        record_type: str,
+        value: float,
+        *,
+        start: str = "2026-11-01T00:00:00Z",
+        end: str = "2026-11-02T00:00:00Z",
+        unit: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        app_id: str = "com.apple.Health",
+    ) -> dict[str, Any]:
+        return {
+            "id": record_id,
+            "type": record_type,
+            "startDate": start,
+            "endDate": end,
+            "zoneOffset": "+01:00",
+            "source": {"appId": app_id, "deviceModel": "iPhone15,2", "deviceType": "phone"},
+            "value": value,
+            "unit": unit,
+            "parentId": None,
+            "metadata": metadata,
+        }
+
+    @staticmethod
+    def _payload(provider: str, records: list[dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "provider": provider,
+            "sdkVersion": "1.0.0",
+            "syncTimestamp": "2026-11-02T08:00:00Z",
+            "data": {"records": records},
+        }
+
+    @staticmethod
+    def _entries(db: Session, user_id: UUID) -> list[tuple[EventRecord, ReproductiveHealthDetails]]:
+        return (
+            db.query(EventRecord, ReproductiveHealthDetails)
+            .join(ReproductiveHealthDetails, ReproductiveHealthDetails.record_id == EventRecord.id)
+            .join(DataSource, EventRecord.data_source_id == DataSource.id)
+            .filter(DataSource.user_id == user_id, EventRecord.category == "reproductive_health")
+            .order_by(EventRecord.external_id)
+            .all()
+        )
+
+    def test_entries_of_one_day_are_all_saved(self, db: Session, import_service: ImportService) -> None:
+        """Cycle Tracking logs flow, mucus and an ovulation test over the same day; each is its own entry."""
+        user = UserFactory()
+        payload = self._payload(
+            "apple",
+            [
+                self._record(
+                    "flow-1", "HKCategoryTypeIdentifierMenstrualFlow", 3, metadata={"HKMenstrualCycleStart": "1"}
+                ),
+                self._record("mucus-1", "HKCategoryTypeIdentifierCervicalMucusQuality", 5),
+                self._record("ovulation-1", "HKCategoryTypeIdentifierOvulationTestResult", 2),
+                self._record("pregnancy-1", "HKCategoryTypeIdentifierPregnancy", 0, end="2027-08-01T00:00:00Z"),
+            ],
+        )
+
+        result = import_service.load_data(db, payload, str(user.id))
+
+        assert result["reproductive_health_saved"] == 4
+        assert result["unsupported_types"] == {}
+        assert result["records_saved"] == 0
+        # Per device type, as the export reports them.
+        assert result["spans"].keys() == {
+            "HKCategoryTypeIdentifierMenstrualFlow",
+            "HKCategoryTypeIdentifierCervicalMucusQuality",
+            "HKCategoryTypeIdentifierOvulationTestResult",
+            "HKCategoryTypeIdentifierPregnancy",
+        }
+        stored = {record.external_id: (record.type, detail.value) for record, detail in self._entries(db, user.id)}
+        assert stored == {
+            "flow-1": ("menstrual_flow", "medium"),
+            "mucus-1": ("cervical_mucus", "egg_white"),
+            "ovulation-1": ("ovulation_test", "lh_surge"),
+            "pregnancy-1": ("pregnancy", None),
+        }
+        flow = next(detail for record, detail in self._entries(db, user.id) if record.external_id == "flow-1")
+        assert flow.cycle_start is True
+
+    def test_a_resync_updates_entries_in_place(self, db: Session, import_service: ImportService) -> None:
+        user = UserFactory()
+        first = self._payload("apple", [self._record("flow-1", "HKCategoryTypeIdentifierMenstrualFlow", 2)])
+        edited = self._payload("apple", [self._record("flow-1", "HKCategoryTypeIdentifierMenstrualFlow", 4)])
+
+        assert import_service.load_data(db, first, str(user.id))["reproductive_health_saved"] == 1
+        assert import_service.load_data(db, edited, str(user.id))["reproductive_health_saved"] == 0
+
+        entries = self._entries(db, user.id)
+        assert len(entries) == 1
+        assert entries[0][1].value == "heavy"
+
+    def test_a_value_cleared_on_the_phone_is_cleared_here(self, db: Session, import_service: ImportService) -> None:
+        """Health Connect edits a record under its id: protection back to unknown, sensation removed."""
+        user = UserFactory()
+        app_id = "com.google.android.apps.healthdata"
+        first = self._payload(
+            "health_connect",
+            [
+                self._record("hc-sex-1", "SEXUAL_ACTIVITY", 1, app_id=app_id),
+                self._record("hc-mucus-1", "CERVICAL_MUCUS", 3, metadata={"sensation": "light"}, app_id=app_id),
+            ],
+        )
+        edited = self._payload(
+            "health_connect",
+            [
+                self._record("hc-sex-1", "SEXUAL_ACTIVITY", 0, app_id=app_id),
+                self._record("hc-mucus-1", "CERVICAL_MUCUS", 3, metadata={"sensation": "unknown"}, app_id=app_id),
+            ],
+        )
+
+        import_service.load_data(db, first, str(user.id))
+        import_service.load_data(db, edited, str(user.id))
+        db.expire_all()
+
+        details = {record.external_id: detail for record, detail in self._entries(db, user.id)}
+        assert details["hc-sex-1"].protection_used is None
+        assert details["hc-mucus-1"].value == "creamy"
+        assert details["hc-mucus-1"].cervical_mucus_sensation is None
+
+    def test_health_connect_period_and_flow(self, db: Session, import_service: ImportService) -> None:
+        user = UserFactory()
+        payload = self._payload(
+            "health_connect",
+            [
+                self._record(
+                    "hc-period-1",
+                    "MENSTRUAL_PERIOD",
+                    1,
+                    start="2026-11-01T06:00:00Z",
+                    end="2026-11-05T06:00:00Z",
+                    app_id="com.google.android.apps.healthdata",
+                ),
+                self._record(
+                    "hc-flow-1",
+                    "MENSTRUAL_FLOW",
+                    2,
+                    start="2026-11-01T08:00:00Z",
+                    end="2026-11-01T08:00:00Z",
+                    metadata={"flow": "medium"},
+                    app_id="com.google.android.apps.healthdata",
+                ),
+            ],
+        )
+
+        import_service.load_data(db, payload, str(user.id))
+
+        page = event_record_service.get_reproductive_health(db, user.id, EventRecordQueryParams())
+        by_type = {entry.type: entry for entry in page.data}
+        assert by_type["menstrual_period"].value is None
+        assert by_type["menstrual_period"].end_time - by_type["menstrual_period"].start_time == timedelta(days=4)
+        assert by_type["menstrual_flow"].value == "medium"
+        assert by_type["menstrual_flow"].source.provider == "health_connect"
+
+    def test_a_record_without_id_is_skipped(self, db: Session, import_service: ImportService) -> None:
+        user = UserFactory()
+        record = self._record("x", "HKCategoryTypeIdentifierLactation", 0)
+        record["id"] = None
+
+        result = import_service.load_data(db, self._payload("apple", [record]), str(user.id))
+
+        assert result["reproductive_health_saved"] == 0
+        assert self._entries(db, user.id) == []
+
+    @pytest.mark.parametrize(
+        ("provider", "record_type", "unit"),
+        [
+            ("apple", "HKQuantityTypeIdentifierBasalBodyTemperature", "degC"),
+            ("health_connect", "BASAL_BODY_TEMPERATURE", "°C"),
+        ],
+    )
+    def test_basal_body_temperature_has_its_own_series(
+        self, db: Session, import_service: ImportService, provider: str, record_type: str, unit: str
+    ) -> None:
+        user = UserFactory()
+        record = self._record(
+            "bbt-1", record_type, 36.45, start="2026-11-01T06:30:00Z", end="2026-11-01T06:30:00Z", unit=unit
+        )
+
+        result = import_service.load_data(db, self._payload(provider, [record]), str(user.id))
+
+        assert result["types"] == ["basal_body_temperature"]
+        sample = db.query(SeriesSample).join(DataSource).filter(DataSource.user_id == user.id).one()
+        assert get_series_type_from_id(sample.series_type_definition_id) == SeriesType.basal_body_temperature
+        assert sample.value == Decimal("36.45")
+
+    def test_webhook_fires_once_per_new_entry(self, db: Session, import_service: ImportService) -> None:
+        user = UserFactory()
+        payload = self._payload(
+            "apple",
+            [
+                self._record(
+                    "sex-1",
+                    "HKCategoryTypeIdentifierSexualActivity",
+                    0,
+                    metadata={"HKSexualActivityProtectionUsed": "0"},
+                )
+            ],
+        )
+
+        with (
+            patch("app.services.event_record_service.svix_service.is_enabled", return_value=True),
+            patch("app.services.event_record_service.on_reproductive_health_created") as created,
+        ):
+            import_service.load_data(db, payload, str(user.id))
+            import_service.load_data(db, payload, str(user.id))
+
+        created.assert_called_once()
+        assert created.call_args.kwargs["entry_type"] == "sexual_activity"
+        assert created.call_args.kwargs["protection_used"] is False
+
+
+class TestSDKImportReplaceRanges:
+    """`replaceRanges` deletes what the user's sources hold of a type in a range before the batch refills it."""
+
+    DAY = "2026-12-15"
+
+    @pytest.fixture
+    def import_service(self) -> ImportService:
+        return ImportService()
+
+    @staticmethod
+    def _record(
+        record_id: str, record_type: str, at: str, value: float, app_id: str = "com.apple.health"
+    ) -> dict[str, Any]:
+        return {
+            "id": record_id,
+            "type": record_type,
+            "startDate": at,
+            "endDate": at,
+            "zoneOffset": "+01:00",
+            "source": {"appId": app_id, "deviceModel": "Watch7,1", "deviceType": "watch"},
+            "value": value,
+            "unit": "count/min" if "HeartRate" in record_type else "count",
+            "parentId": None,
+            "metadata": None,
+        }
+
+    def _heart_rate(self, record_id: str, at: str, value: float, app_id: str = "com.apple.health") -> dict[str, Any]:
+        return self._record(record_id, "HKQuantityTypeIdentifierHeartRate", at, value, app_id)
+
+    def _range(self, record_type: str = "HKQuantityTypeIdentifierHeartRate", day: str = DAY) -> dict[str, str]:
+        start = f"{day}T00:00:00Z"
+        return {"type": record_type, "start": start, "end": f"{self._next(day)}T00:00:00Z"}
+
+    @staticmethod
+    def _next(day: str) -> str:
+        return (date.fromisoformat(day) + timedelta(days=1)).isoformat()
+
+    @staticmethod
+    def _payload(records: list[dict[str, Any]], ranges: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        data: dict[str, Any] = {"records": records}
+        if ranges is not None:
+            data["replaceRanges"] = ranges
+        return {**SDK_ENVELOPE, "data": data}
+
+    @staticmethod
+    def _stored(db: Session, user_id: UUID, series_type: SeriesType) -> list[tuple[str, Decimal]]:
+        rows = (
+            db.query(SeriesSample.recorded_at, SeriesSample.value)
+            .join(DataSource, SeriesSample.data_source_id == DataSource.id)
+            .filter(
+                DataSource.user_id == user_id,
+                SeriesSample.series_type_definition_id == get_series_type_id(series_type),
+            )
+            .order_by(SeriesSample.recorded_at)
+            .all()
+        )
+        return [(recorded_at.isoformat(), value) for recorded_at, value in rows]
+
+    def _seed(self, db: Session, import_service: ImportService, user_id: UUID) -> None:
+        import_service.load_data(
+            db,
+            self._payload(
+                [
+                    self._heart_rate("hr-1", f"{self.DAY}T08:00:00Z", 60),
+                    self._heart_rate("hr-2", f"{self.DAY}T09:00:00Z", 70, app_id="com.ouraring.oura"),
+                    self._heart_rate("hr-3", f"{self.DAY}T10:00:00Z", 80),
+                ]
+            ),
+            str(user_id),
+        )
+
+    def test_the_day_is_replaced_across_all_sources(self, db: Session, import_service: ImportService) -> None:
+        """The device resends the day without the deleted reading; the reading goes, the others stay."""
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+
+        result = import_service.load_data(
+            db,
+            self._payload(
+                [
+                    self._heart_rate("hr-1", f"{self.DAY}T08:00:00Z", 60),
+                    self._heart_rate("hr-3", f"{self.DAY}T10:00:00Z", 80),
+                ],
+                [self._range()],
+            ),
+            str(user.id),
+        )
+
+        assert result["records_replaced"] == 3
+        assert self._stored(db, user.id, SeriesType.heart_rate) == [
+            ("2026-12-15T08:00:00+00:00", Decimal(60)),
+            ("2026-12-15T10:00:00+00:00", Decimal(80)),
+        ]
+
+    def test_an_empty_day_only_deletes(self, db: Session, import_service: ImportService) -> None:
+        """The deleted reading was the day's last one; the device sends the range with no records."""
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+
+        result = import_service.load_data(db, self._payload([], [self._range()]), str(user.id))
+
+        assert result["records_replaced"] == 3
+        assert self._stored(db, user.id, SeriesType.heart_rate) == []
+
+    def test_other_types_days_and_users_are_kept(self, db: Session, import_service: ImportService) -> None:
+        user = UserFactory()
+        other = UserFactory()
+        self._seed(db, import_service, user.id)
+        self._seed(db, import_service, other.id)
+        import_service.load_data(
+            db,
+            self._payload(
+                [
+                    self._record("steps-1", "HKQuantityTypeIdentifierStepCount", f"{self.DAY}T08:00:00Z", 100),
+                    self._heart_rate("hr-next", f"{self._next(self.DAY)}T08:00:00Z", 90),
+                ]
+            ),
+            str(user.id),
+        )
+
+        import_service.load_data(db, self._payload([], [self._range()]), str(user.id))
+
+        assert self._stored(db, user.id, SeriesType.heart_rate) == [("2026-12-16T08:00:00+00:00", Decimal(90))]
+        assert len(self._stored(db, user.id, SeriesType.steps)) == 1
+        assert len(self._stored(db, other.id, SeriesType.heart_rate)) == 3
+
+    def test_food_and_water_are_never_replaced(self, db: Session, import_service: ImportService) -> None:
+        """Their items are removed by id; a range for them is ignored."""
+        user = UserFactory()
+        water = self._record("water-1", "HKQuantityTypeIdentifierDietaryWater", f"{self.DAY}T08:00:00Z", 250)
+        water["unit"] = "mL"
+        import_service.load_data(db, self._payload([water]), str(user.id))
+
+        result = import_service.load_data(
+            db, self._payload([], [self._range("HKQuantityTypeIdentifierDietaryWater")]), str(user.id)
+        )
+
+        assert result["records_replaced"] == 0
+        assert len(self._stored(db, user.id, SeriesType.hydration)) == 1
+
+    def test_the_deleted_days_are_queued_for_the_rollup(
+        self, db: Session, import_service: ImportService, mocker: MockerFixture
+    ) -> None:
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        queued = mocker.patch("app.repositories.data_point_series_repository.mark_dirty_days")
+
+        import_service.load_data(db, self._payload([], [self._range()]), str(user.id))
+
+        days = {day for call in queued.call_args_list for _, day in call.args[1]}
+        assert {day.isoformat() for day in days} == {self.DAY}
+        sources = {source for call in queued.call_args_list for source, _ in call.args[1]}
+        assert len(sources) == 2
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            {
+                "type": "HKQuantityTypeIdentifierHeartRate",
+                "start": "2026-12-15T00:00:00Z",
+                "end": "2026-12-15T00:00:00Z",
+            },
+            {
+                "type": "HKQuantityTypeIdentifierHeartRate",
+                "start": "2026-12-15T00:00:00Z",
+                "end": "2026-12-17T00:00:00Z",
+            },
+            {"type": "HKQuantityTypeIdentifierHeartRate", "start": "2026-12-15T00:00:00", "end": "2026-12-16T00:00:00"},
+        ],
+        ids=["empty", "over-a-day", "no-offset"],
+    )
+    def test_an_invalid_range_is_dropped_and_the_batch_kept(
+        self, db: Session, import_service: ImportService, bad: dict[str, str]
+    ) -> None:
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+
+        result = import_service.load_data(
+            db, self._payload([self._heart_rate("hr-4", f"{self.DAY}T11:00:00Z", 90)], [bad]), str(user.id)
+        )
+
+        assert result["records_replaced"] == 0
+        assert [d["collection"] for d in result["dropped"]] == ["replaceRanges"]
+        assert len(self._stored(db, user.id, SeriesType.heart_rate)) == 4
+
+    def _day_aggregates(self, db: Session, user_id: UUID) -> int:
+        return (
+            db.query(SeriesAggregate)
+            .join(DataSource, SeriesAggregate.data_source_id == DataSource.id)
+            .filter(DataSource.user_id == user_id)
+            .count()
+        )
+
+    def _aggregate_each_source(self, db: Session, user_id: UUID) -> None:
+        for source in db.query(DataSource).filter(DataSource.user_id == user_id):
+            db.add(
+                SeriesAggregate(
+                    id=uuid4(),
+                    data_source_id=source.id,
+                    series_type_definition_id=get_series_type_id(SeriesType.heart_rate),
+                    period_kind=PeriodKind.DAY,
+                    period_start=datetime(2026, 12, 14, 23, tzinfo=UTC),
+                    period_end=datetime(2026, 12, 15, 23, tzinfo=UTC),
+                    zone_offset="+01:00",
+                    computed_by=ComputedBy.OPEN_WEARABLES,
+                    avg=Decimal(70),
+                    count=1,
+                )
+            )
+        db.flush()
+
+    def test_an_emptied_day_loses_its_aggregate(self, db: Session, import_service: ImportService) -> None:
+        """The rollup only replaces days it still finds samples in, so the stale summary goes with the samples."""
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        self._aggregate_each_source(db, user.id)
+
+        import_service.load_data(db, self._payload([], [self._range()]), str(user.id))
+
+        assert self._day_aggregates(db, user.id) == 0
+
+    def test_a_refilled_day_keeps_its_aggregate_for_the_rollup(
+        self, db: Session, import_service: ImportService
+    ) -> None:
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        self._aggregate_each_source(db, user.id)
+
+        import_service.load_data(
+            db,
+            self._payload(
+                [
+                    self._heart_rate("hr-1", f"{self.DAY}T08:00:00Z", 60),
+                    self._heart_rate("hr-2", f"{self.DAY}T09:00:00Z", 70, app_id="com.ouraring.oura"),
+                ],
+                [self._range()],
+            ),
+            str(user.id),
+        )
+
+        assert self._day_aggregates(db, user.id) == 2
+
+    def test_a_series_several_types_share_is_never_replaced(self, db: Session, import_service: ImportService) -> None:
+        """Exercise and move time both land in exercise_time; a range of one would delete the other."""
+        user = UserFactory()
+        move = self._record("move-1", "HKQuantityTypeIdentifierAppleMoveTime", f"{self.DAY}T08:00:00Z", 5)
+        move["unit"] = "min"
+        import_service.load_data(db, self._payload([move]), str(user.id))
+
+        result = import_service.load_data(
+            db, self._payload([], [self._range("HKQuantityTypeIdentifierAppleExerciseTime")]), str(user.id)
+        )
+
+        assert result["records_replaced"] == 0
+        assert len(self._stored(db, user.id, SeriesType.exercise_time)) == 1
+
+    def test_a_range_is_skipped_when_validation_drops_one_of_its_records(
+        self, db: Session, import_service: ImportService
+    ) -> None:
+        """The batch can't refill the range in full, so the stored copy of the dropped record stays."""
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        broken = self._heart_rate("hr-2", f"{self.DAY}T09:00:00Z", 70)
+        broken["startDate"] = "not a date"
+
+        result = import_service.load_data(
+            db,
+            self._payload([self._heart_rate("hr-1", f"{self.DAY}T08:00:00Z", 60), broken], [self._range()]),
+            str(user.id),
+        )
+
+        assert result["records_replaced"] == 0
+        assert len(self._stored(db, user.id, SeriesType.heart_rate)) == 3
+
+    def test_a_dropped_record_under_another_name_of_the_series_blocks_its_range(
+        self, db: Session, import_service: ImportService
+    ) -> None:
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        broken = self._record("hr-2", "HEART_RATE", "not a date", 70)
+
+        result = import_service.load_data(db, self._payload([broken], [self._range()]), str(user.id))
+
+        assert result["records_replaced"] == 0
+        assert len(self._stored(db, user.id, SeriesType.heart_rate)) == 3
+
+    def test_a_days_frozen_aggregate_outlives_its_late_sample(self, db: Session, import_service: ImportService) -> None:
+        """Retention deleted the day; the summary is all that is left of it."""
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        self._aggregate_each_source(db, user.id)
+        setting = db.get(ArchivalSetting, 1) or ArchivalSetting(id=1)
+        setting.deleted_before = date.fromisoformat(self._next(self.DAY))
+        db.add(setting)
+        db.flush()
+
+        import_service.load_data(db, self._payload([], [self._range()]), str(user.id))
+
+        assert self._day_aggregates(db, user.id) == 2
+
+    def test_a_source_retention_reached_keeps_its_days_aggregate(
+        self, db: Session, import_service: ImportService
+    ) -> None:
+        """An unfinished retention run has deleted this source's day; the other source's day is still live."""
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+        self._aggregate_each_source(db, user.id)
+        sources = db.query(DataSource).filter(DataSource.user_id == user.id).order_by(DataSource.id).all()
+        mark_source_deleted_before(sources[0].id, date.fromisoformat(self._next(self.DAY)))
+
+        import_service.load_data(db, self._payload([], [self._range()]), str(user.id))
+
+        kept = db.query(SeriesAggregate.data_source_id).join(DataSource).filter(DataSource.user_id == user.id).all()
+        assert kept == [(sources[0].id,)]
+
+    def test_the_batchs_own_workout_samples_are_kept(self, db: Session, import_service: ImportService) -> None:
+        user = UserFactory()
+        payload = TestSDKWorkoutRouteAndSamples._samsung_payload()
+        payload["data"]["replaceRanges"] = [self._range("HEART_RATE", "2026-02-24")]
+
+        with patch("app.services.sdk.import_service.settings", ingest_workout_samples=True):
+            import_service.load_data(db, payload, str(user.id))
+
+        assert self._stored(db, user.id, SeriesType.heart_rate) == [("2026-02-24T06:01:00+00:00", Decimal(110))]
+
+    def test_a_batch_without_ranges_only_upserts(self, db: Session, import_service: ImportService) -> None:
+        user = UserFactory()
+        self._seed(db, import_service, user.id)
+
+        result = import_service.load_data(
+            db, self._payload([self._heart_rate("hr-1", f"{self.DAY}T08:00:00Z", 61)]), str(user.id)
+        )
+
+        assert result["records_replaced"] == 0
+        assert len(self._stored(db, user.id, SeriesType.heart_rate)) == 3

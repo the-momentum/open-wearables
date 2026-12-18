@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Unplug from '@lucide/svelte/icons/unplug';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import PairingShell from '$lib/components/pairing/PairingShell.svelte';
-	import ProviderChoice from '$lib/components/pairing/ProviderChoice.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import PairingShell from '#lib/components/pairing/PairingShell.svelte';
+	import ProviderChoice from '#lib/components/pairing/ProviderChoice.svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();

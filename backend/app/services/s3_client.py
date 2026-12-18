@@ -1,7 +1,7 @@
 """Shared factory for boto3 S3 clients.
 
 Both the Apple Health XML upload flow and raw payload storage talk to S3 (or an
-S3-compatible server such as MinIO). Centralising client creation keeps
+S3-compatible server). Centralising client creation keeps
 their endpoint, addressing, and signature configuration consistent.
 """
 
@@ -21,7 +21,7 @@ def create_s3_client(endpoint_url: str | None = None) -> Any:
     """Create a boto3 S3 client from the app's AWS settings.
 
     An explicit ``endpoint_url`` takes precedence over the shared ``AWS_ENDPOINT_URL``
-    setting. When either is configured (e.g. for MinIO), the client uses
+    setting. When either is configured (for an S3-compatible server), the client uses
     path-style addressing and SigV4 signing.
 
     Explicit credentials are used when configured; otherwise boto3 falls back to its
@@ -38,7 +38,7 @@ def create_s3_client(endpoint_url: str | None = None) -> Any:
         resolved_endpoint_url = endpoint_url or settings.aws_endpoint_url
         if resolved_endpoint_url:
             kwargs["endpoint_url"] = resolved_endpoint_url
-            # MinIO and most self-hosted S3 servers only support path-style addressing.
+            # Most self-hosted S3 servers only support path-style addressing.
             kwargs["config"] = Config(signature_version="s3v4", s3={"addressing_style": "path"})
 
         return boto3.client("s3", **kwargs)

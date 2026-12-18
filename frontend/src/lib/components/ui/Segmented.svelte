@@ -30,7 +30,7 @@
 			<a
 				href={item.href}
 				aria-current={active ? 'true' : undefined}
-				data-sveltekit-noscroll
+				data-sveltekit-reset="false"
 				onclick={(event) => {
 					const plain = !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 					if (active && plain && event.button === 0) event.preventDefault();

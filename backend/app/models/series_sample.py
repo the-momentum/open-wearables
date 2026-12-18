@@ -9,7 +9,6 @@ from app.mappings import (
     FKSeriesTypeDefinition,
     numeric_unbounded,
     str_10,
-    str_100,
 )
 
 
@@ -28,10 +27,10 @@ class SeriesSample(BaseDbModel):
     # No primary key in the table: the unique key identifies a row, the ORM maps it as one.
     __mapper_args__ = {"primary_key": ("data_source_id", "series_type_definition_id", "recorded_at")}
 
-    external_id: Mapped[str_100 | None]
     data_source_id: Mapped[FKDataSource]
     recorded_at: Mapped[datetime]
     zone_offset: Mapped[str_10 | None]
     window_seconds: Mapped[int | None]
     value: Mapped[numeric_unbounded]
     series_type_definition_id: Mapped[FKSeriesTypeDefinition]
+    created_at = None  # ty: ignore[invalid-assignment]

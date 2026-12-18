@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import FilterGroup from '$lib/components/filters/FilterGroup.svelte';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import SearchField from '$lib/components/ui/SearchField.svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import TabStrip from '$lib/components/ui/TabStrip.svelte';
-	import { LAYERS, type Filters } from '$lib/coverage/rows';
+	import FilterGroup from '#lib/components/filters/FilterGroup.svelte';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import SearchField from '#lib/components/ui/SearchField.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
+	import TabStrip from '#lib/components/ui/TabStrip.svelte';
+	import { LAYERS, type Filters } from '#lib/coverage/rows.ts';
 
 	let {
 		filters,
@@ -53,7 +53,7 @@
 			options={providerOptions}
 			onselect={(provider) =>
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-				goto(hrefFor({ provider: provider || null, missing: null }), { noScroll: true })}
+				goto(hrefFor({ provider: provider || null, missing: null }), { reset: false })}
 		/>
 	</FilterGroup>
 
@@ -66,6 +66,6 @@
 </div>
 
 <!-- A filter, not a page: changing it keeps the reader where they are. -->
-<div data-sveltekit-noscroll>
+<div data-sveltekit-reset="false">
 	<TabStrip label="Layer" tabs={layers} active={hrefFor({ layer: filters.layer || null })} />
 </div>

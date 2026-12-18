@@ -1,13 +1,13 @@
 <script lang="ts">
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import Heart from '@lucide/svelte/icons/heart';
-	import SpanBar from '$lib/components/charts/SpanBar.svelte';
-	import EventCard from '$lib/components/events/EventCard.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import { HEADING, MICRO } from '$lib/components/ui/typography';
-	import { currentDay, cycleDays, phaseLabel, phaseSpans } from '$lib/cycles/phases';
-	import type { Cycle } from '$lib/cycles/types';
-	import { formatDays, formatLocalDate } from '$lib/utils/format';
+	import SpanBar from '#lib/components/charts/SpanBar.svelte';
+	import EventCard from '#lib/components/events/EventCard.svelte';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import { HEADING, MICRO } from '#lib/components/ui/typography.ts';
+	import { currentDay, cycleDays, phaseLabel, phaseSpans } from '#lib/cycles/phases.ts';
+	import type { Cycle } from '#lib/cycles/types.ts';
+	import { formatDays, formatLocalDate } from '#lib/utils/format.ts';
 	import CycleDetails from './CycleDetails.svelte';
 
 	let {

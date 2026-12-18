@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { avatarTone, initials } from '$lib/users/avatar';
-	import { cn } from '$lib/utils/cn';
-	import type { User } from '$lib/users/types';
+	import { avatarTone, initials } from '#lib/users/avatar.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import type { User } from '#lib/users/types.ts';
 
 	let { user, size = 'md' }: { user: User; size?: 'md' | 'lg' } = $props();
 

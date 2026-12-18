@@ -1,10 +1,10 @@
 <script lang="ts">
-	import EventCard from '$lib/components/events/EventCard.svelte';
-	import TimeRange from '$lib/components/ui/TimeRange.svelte';
-	import { HEADING } from '$lib/components/ui/typography';
-	import { humanise } from '$lib/utils/text';
-	import { workoutIcon } from '$lib/workouts/kinds';
-	import type { Workout } from '$lib/workouts/types';
+	import EventCard from '#lib/components/events/EventCard.svelte';
+	import TimeRange from '#lib/components/ui/TimeRange.svelte';
+	import { HEADING } from '#lib/components/ui/typography.ts';
+	import { humanise } from '#lib/utils/text.ts';
+	import { workoutIcon } from '#lib/workouts/kinds.ts';
+	import type { Workout } from '#lib/workouts/types.ts';
 	import WorkoutDetails from './WorkoutDetails.svelte';
 	import WorkoutMetrics from './WorkoutMetrics.svelte';
 

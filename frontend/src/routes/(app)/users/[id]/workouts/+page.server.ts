@@ -1,12 +1,12 @@
-import { fetchConnections } from '$lib/server/connections';
-import { requireToken } from '$lib/server/guard';
-import { knownProvider } from '$lib/server/events';
-import { fetchProviders } from '$lib/server/providers';
-import { deleteWorkout, fetchWorkoutTypes, fetchWorkouts } from '$lib/server/workouts';
-import { attempt } from '$lib/server/form';
-import { userActions } from '$lib/server/user-actions';
-import { parsePeriod } from '$lib/filters/period';
-import { isPageSize } from '$lib/lists/pagination';
+import { fetchConnections } from '#lib/server/connections.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { knownProvider } from '#lib/server/events.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
+import { deleteWorkout, fetchWorkoutTypes, fetchWorkouts } from '#lib/server/workouts.ts';
+import { attempt } from '#lib/server/form.ts';
+import { userActions } from '#lib/server/user-actions.ts';
+import { parsePeriod } from '#lib/filters/period.ts';
+import { isPageSize } from '#lib/lists/pagination.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals }) => {

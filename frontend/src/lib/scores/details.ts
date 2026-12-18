@@ -1,5 +1,5 @@
-import type { Line } from '$lib/charts/geometry';
-import type { FieldGroup } from '$lib/components/ui/FieldGroups.svelte';
+import type { Line } from '#lib/charts/geometry.ts';
+import type { FieldGroup } from '#lib/components/ui/FieldGroups.svelte';
 import { componentsOf, rawReading, scoreOf } from './categories';
 import type { CategoryScores } from './group';
 

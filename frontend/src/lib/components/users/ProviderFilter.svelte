@@ -1,14 +1,14 @@
 <script lang="ts">
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import { goto } from '$app/navigation';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
-	import ToggleChip from '$lib/components/ui/ToggleChip.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { toggled } from '$lib/utils/collect';
-	import type { Provider } from '$lib/server/providers';
-	import { usersQueryHref, withUsersQuery, type UsersQuery } from '$lib/users/query';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import ToggleChip from '#lib/components/ui/ToggleChip.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { toggled } from '#lib/utils/collect.ts';
+	import type { Provider } from '#lib/server/providers.ts';
+	import { usersQueryHref, withUsersQuery, type UsersQuery } from '#lib/users/query.ts';
 
 	let { query, providers }: { query: UsersQuery; providers: Provider[] } = $props();
 

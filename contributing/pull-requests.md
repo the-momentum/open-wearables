@@ -6,7 +6,7 @@ This guide covers how to submit pull requests to Open Wearables.
 
 1. Search [existing PRs](https://github.com/the-momentum/open-wearables/pulls) to avoid duplicating effort
 2. Check [existing issues](https://github.com/the-momentum/open-wearables/issues) for related discussions
-3. For major changes, open an issue first to discuss the approach
+3. Every PR needs an issue. If there isn't one yet, open it first and wait for a go-ahead - see [Before You Start](../CONTRIBUTING.md#before-you-start)
 
 ## Commit Message Convention
 
@@ -47,7 +47,7 @@ The CI workflow automatically validates PR titles to ensure they follow this con
 
 ## Filling In the PR Template
 
-Opening a PR gives you a template asking what changed, why, how you tested it, and what AI you used. Please answer it.
+Opening a PR gives you a template asking what changed, why, how you tested it, and what AI you used. Keep its headings and answer each of them. A bot checks this when you open the PR or edit its description, and leaves a comment if a heading is missing or empty.
 
 **Aim for a description that says something the diff doesn't.** A summary of the changes is the least useful thing you can write, because that's the one part we can already see. Your reasoning, your rejected alternatives and your open questions are what make a review fast. You're welcome to use an AI to help you put it into words - just make sure the substance is yours. See [AI-assisted contributions](../CONTRIBUTING.md#ai-assisted-contributions).
 
@@ -95,15 +95,15 @@ Please don't open PRs you haven't been able to run at all. Review is our bottlen
 
 ### Keep it short
 
-Trim JSON to the fields that make the point, drop the rest. Strip secrets and personal data. The headings in the template are a suggestion - "Before / After" or "Cost" as your own sections is fine if it reads better.
+Trim JSON to the fields that make the point, drop the rest. Strip secrets and personal data. If it reads better, add your own `###` sub-sections under the template's headings, like "Before / After" or "Cost".
 
 ## Linking Issues
 
-Link related issues in your PR description:
+Every PR needs a linked issue - that's how we track work. A bot checks this when you open the PR or edit its description. Link the issue in your PR description:
 
-- `Fixes #123` - Closes the issue when PR is merged
-- `Closes #456` - Same as Fixes
-- `Relates to #789` - References without closing
+- `Closes #123` - Closes the issue when the PR is merged (the template already has this line)
+- `Fixes #456` - Same as Closes
+- `Relates to #789` - Links without closing, when the PR doesn't fully resolve the issue
 
 ## Code Review Process
 

@@ -1,6 +1,5 @@
-import { json } from '@sveltejs/kit';
-import { requireToken } from '$lib/server/guard';
-import { getSigningSecret } from '$lib/server/webhooks';
+import { requireToken } from '#lib/server/guard.ts';
+import { getSigningSecret } from '#lib/server/webhooks.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -12,5 +11,5 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const accessToken = await requireToken(locals);
 	const { key } = await getSigningSecret(params.id, accessToken);
 
-	return json({ key }, { headers: { 'cache-control': 'no-store' } });
+	return Response.json({ key }, { headers: { 'cache-control': 'no-store' } });
 };

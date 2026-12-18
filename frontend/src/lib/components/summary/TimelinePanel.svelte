@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { plottable, type Period } from '$lib/filters/period';
-	import { totalsFromTimeline } from '$lib/summary/timeline';
-	import type { DataTimeline } from '$lib/summary/types';
+	import { plottable, type Period } from '#lib/filters/period.ts';
+	import { totalsFromTimeline } from '#lib/summary/timeline.ts';
+	import type { DataTimeline } from '#lib/summary/types.ts';
 	import CountRanking from './CountRanking.svelte';
 	import Heatmap from './Heatmap.svelte';
 
