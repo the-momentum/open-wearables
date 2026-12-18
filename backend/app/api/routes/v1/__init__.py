@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from .api_keys import router as api_keys_router
+from .app_registration import router as app_registration_router
 from .applications import router as applications_router
 from .archival import router as archival_router
 from .auth import router as auth_router
@@ -13,7 +14,9 @@ from .developers import router as developers_router
 from .events import router as events_router
 from .health_scores import router as health_scores_router
 from .import_xml import router as import_xml_router
+from .instance import router as instance_router
 from .invitations import router as invitations_router
+from .legal_acceptance import router as legal_acceptance_router
 from .meta import router as meta_router
 from .oauth import router as oauth_router
 from .oura_webhooks import router as oura_webhooks_router
@@ -23,6 +26,7 @@ from .priorities import router as priorities_router
 from .sdk_logs import router as sdk_logs_router
 from .sdk_sync import router as sdk_sync_router
 from .sdk_token import router as sdk_token_router
+from .sdk_user import router as sdk_user_router
 from .seed_data import router as seed_data_router
 from .summaries import router as summaries_router
 from .sync_data import router as sync_data_router
@@ -38,6 +42,7 @@ v1_router = APIRouter()
 
 # --- External: 3rd party integration endpoints ---
 v1_router.include_router(meta_router, tags=["External: Meta"])
+v1_router.include_router(instance_router, prefix="/instance")
 v1_router.include_router(users_router, tags=["External: Users"])
 v1_router.include_router(personal_record_router, tags=["External: Users"])
 v1_router.include_router(connections_router, tags=["External: Connections"])
@@ -53,6 +58,7 @@ v1_router.include_router(import_xml_router, tags=["External: Apple Health Import
 v1_router.include_router(sdk_logs_router, tags=["External: Mobile SDK"])
 v1_router.include_router(sdk_sync_router, tags=["External: Mobile SDK"])
 v1_router.include_router(sdk_token_router, tags=["External: Mobile SDK"])
+v1_router.include_router(sdk_user_router, tags=["External: Mobile SDK"])
 v1_router.include_router(user_invitation_code_router, tags=["External: Mobile SDK"])
 v1_router.include_router(token_router, tags=["External: Token"])
 v1_router.include_router(data_sources_router, tags=["External: Data Sources"])
@@ -60,6 +66,8 @@ v1_router.include_router(outgoing_webhooks_router, prefix="/webhooks", tags=["Ex
 
 # --- Internal: dashboard endpoints ---
 v1_router.include_router(auth_router, prefix="/auth", tags=["Internal: Auth"])
+v1_router.include_router(app_registration_router)
+v1_router.include_router(legal_acceptance_router)
 v1_router.include_router(developers_router, prefix="/developers", tags=["Internal: Developers"])
 v1_router.include_router(invitations_router, prefix="/invitations", tags=["Internal: Invitations"])
 v1_router.include_router(api_keys_router, prefix="/developer", tags=["Internal: API Keys"])

@@ -19,6 +19,7 @@ class SDKLogEventType(StrEnum):
     HISTORICAL_SYNC_START = "historical_data_sync_start"
     HISTORICAL_TYPE_SYNC_END = "historical_data_type_sync_end"
     DEVICE_STATE = "device_state"
+    DELETIONS_NOT_FOUND = "deletions_not_found"
 
 
 class DataTypeCount(BaseModel):
@@ -68,8 +69,17 @@ class DeviceStateEvent(BaseModel):
     totalRamBytes: int | None = None
 
 
+class DeletionsNotFoundEvent(BaseModel):
+    """Deletions the SDK dropped because no day filter held their sample id, so the server keeps those samples."""
+
+    eventType: Literal[SDKLogEventType.DELETIONS_NOT_FOUND]
+    timestamp: datetime
+    dataType: str
+    count: int = Field(ge=0)
+
+
 SDKLogEvent = Annotated[
-    HistoricalDataSyncStartEvent | HistoricalDataTypeSyncEndEvent | DeviceStateEvent,
+    HistoricalDataSyncStartEvent | HistoricalDataTypeSyncEndEvent | DeviceStateEvent | DeletionsNotFoundEvent,
     Field(discriminator="eventType"),
 ]
 

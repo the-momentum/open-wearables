@@ -1,4 +1,5 @@
 from .sdk_log_events import (
+    DeletionsNotFoundEvent,
     DeviceStateEvent,
     HistoricalDataSyncStartEvent,
     HistoricalDataTypeSyncEndEvent,
@@ -24,6 +25,7 @@ from .sync_state import CoveredRange, SDKDataTypeSyncState, SDKSyncState
 __all__ = [
     # SDKLogEvents
     "SDKLogRequest",
+    "DeletionsNotFoundEvent",
     "DeviceStateEvent",
     "HistoricalDataSyncStartEvent",
     "HistoricalDataTypeSyncEndEvent",

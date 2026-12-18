@@ -475,7 +475,10 @@ def on_sync_completed(
     message: str | None = None,
     items_processed: int | None = None,
     metadata: dict[str, Any] | None = None,
+    window_start: str | None = None,
+    window_end: str | None = None,
 ) -> None:
+    """Announce that a run finished, with the range it covered when it knows one."""
     _dispatch(
         WebhookEventType.SYNC_COMPLETED,
         {
@@ -489,6 +492,7 @@ def on_sync_completed(
                 "message": message,
                 "items_processed": items_processed,
                 "metadata": metadata or {},
+                "window": {"start": window_start, "end": window_end} if window_end else None,
             },
         },
         idempotency_key=f"sync.completed.{run_id}",

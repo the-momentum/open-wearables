@@ -301,6 +301,7 @@ Every payload envelope has `type` (the event name as a string) and `data`.
 |--------|-------|
 | `user_disconnected` | The connection was disconnected via the API. |
 | `sdk_sign_out` | The user signed out of the mobile app; the SDK reported it with its own token. |
+| `app_disconnect` | The user disconnected a cloud account in the mobile app, with their SDK token. |
 | `refresh_failed` | The OAuth refresh token was rejected by the provider. |
 | `deregistration` | The user deregistered on the provider side (Garmin) or deauthorized the app (Strava). A Strava request that hits the dead grant before the deauthorization event is processed revokes the connection with `refresh_failed` instead. |
 
@@ -544,6 +545,7 @@ For providers that don't flag naps, `is_nap` is derived by Open Wearables and ca
     "status": "success",
     "message": null,
     "items_processed": 412,
+    "window": {"start": "2026-11-01T00:00:00+00:00", "end": "2026-11-08T00:00:00+00:00"},
     "metadata": {}
   }
 }
@@ -557,6 +559,8 @@ For providers that don't flag naps, `is_nap` is derived by Open Wearables and ca
 | `unfinished` | The run ended early with work left, without an error. |
 
 `items_processed` is `null` when the run does not count items.
+
+`window` is the range the run asked its provider for, as ISO 8601 timestamps. Treat it as what the run went looking for, not as a promise that every record saved falls inside it: providers can widen a request to their own boundaries, so a sleep session that starts after `end` can still be written (Oura rounds the range out to whole calendar days). Use it to narrow a re-read instead of guessing a lookback. Runs that don't cover a fixed range, like a single provider notification, send `null`.
 
 ### `sync.failed`
 

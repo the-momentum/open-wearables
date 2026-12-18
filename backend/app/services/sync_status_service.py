@@ -602,6 +602,8 @@ def _maybe_dispatch_outgoing_webhook(event: SyncStatusEvent) -> None:
                 message=event.message,
                 items_processed=event.items_processed,
                 metadata=event.metadata,
+                window_start=_iso(event.window_start),
+                window_end=_iso(event.window_end),
             )
         elif stage == "failed":
             outgoing.on_sync_failed(
