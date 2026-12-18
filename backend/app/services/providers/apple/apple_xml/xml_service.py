@@ -35,10 +35,12 @@ _ENERGY_SERIES = {
     "hkquantitytypeidentifierbasalenergyburned": SeriesType.basal_energy,
 }
 
-# A workout statistic past this is a corrupt export rather than a real measurement: the
-# km-to-meter conversion and the running totals would overflow, and int() on such a sum
-# builds an integer of millions of bits before the schema ever sees it.
+# A workout statistic past this is a corrupt export rather than a real measurement: int() on
+# such a sum builds an integer of millions of bits and the km-to-meter conversion overflows.
+# The stored columns have their own limits, checked where the totals are formed.
 MAX_STAT_SUM = Decimal("1e12")
+MAX_DISTANCE_M = Decimal("10000000")  # distance is numeric(10, 3), in meters
+MAX_STEPS = 2_147_483_647  # steps_count is int4
 
 
 class XMLService:
@@ -335,7 +337,9 @@ class XMLService:
         # energy statistics below, so a workout spread over several statistics keeps its total.
         stat_sum = self._decimal_from_stat(statistic.get("sum"))
         stat_unit = statistic.get("unit")
-        if stat_sum is not None and (not stat_sum.is_finite() or abs(stat_sum) > MAX_STAT_SUM):
+        if stat_sum is not None and (
+            not stat_sum.is_finite() or stat_sum > MAX_STAT_SUM or stat_sum < -MAX_STAT_SUM
+        ):
             logger.warning(
                 "Workout statistic left out, its sum is not a usable number",
                 provider="apple_xml",
@@ -345,20 +349,31 @@ class XMLService:
             stat_sum = None
         if stat_sum is not None and "distance" in lowered:
             distance = UnitConverter.convert_raw(stat_sum, stat_unit, LengthUnit.m) if stat_unit is not None else None
-            if distance is None:
+            stored_distance = metrics.get("distance")
+            if distance is not None and stored_distance is not None:
+                distance += stored_distance
+            if distance is None or not 0 <= distance < MAX_DISTANCE_M:
                 logger.warning(
-                    "Workout distance left out, its unit is missing or unconvertible",
+                    "Workout distance left out, its unit is unusable or the total is past the stored range",
                     provider="apple_xml",
                     task="process_xml_upload",
                     unit=stat_unit,
                 )
             else:
-                stored_distance = metrics.get("distance")
-                metrics["distance"] = distance if stored_distance is None else stored_distance + distance
+                metrics["distance"] = distance
         elif stat_sum is not None and "stepcount" in lowered:
             steps = int(stat_sum)
             stored_steps = metrics.get("steps_count")
-            metrics["steps_count"] = steps if stored_steps is None else stored_steps + steps
+            if stored_steps is not None:
+                steps += stored_steps
+            if 0 <= steps <= MAX_STEPS:
+                metrics["steps_count"] = steps
+            else:
+                logger.warning(
+                    "Workout steps left out, the total is past the stored range",
+                    provider="apple_xml",
+                    task="process_xml_upload",
+                )
 
         # Summed across the energy statistics, and left unset when the export reports none
         energy = self._decimal_from_stat(statistic.get("sum")) if "energyburned" in lowered else None

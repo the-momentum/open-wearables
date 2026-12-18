@@ -200,7 +200,7 @@ class TestAppleXmlWorkoutDistanceAndSteps:
 
         assert metrics["steps_count"] == 5000
 
-    @pytest.mark.parametrize("reported", ["NaN", "Infinity", "1e999999"])
+    @pytest.mark.parametrize("reported", ["NaN", "Infinity", "1e999999", "1e1000000"])
     def test_leaves_out_an_unusable_step_sum(self, service: XMLService, reported: str) -> None:
         metrics = service._init_metrics()
 
@@ -210,7 +210,7 @@ class TestAppleXmlWorkoutDistanceAndSteps:
 
         assert metrics["steps_count"] is None
 
-    @pytest.mark.parametrize("reported", ["NaN", "Infinity", "1e999999"])
+    @pytest.mark.parametrize("reported", ["NaN", "Infinity", "1e999999", "1e1000000"])
     def test_leaves_out_an_unusable_distance_sum(self, service: XMLService, reported: str) -> None:
         metrics = service._init_metrics()
 
@@ -219,6 +219,41 @@ class TestAppleXmlWorkoutDistanceAndSteps:
         )
 
         assert metrics.get("distance") is None
+
+    def test_leaves_out_steps_past_the_stored_column(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierStepCount", "sum": "3000000000", "unit": "count"}
+        )
+
+        assert metrics["steps_count"] is None
+
+    def test_leaves_out_a_distance_past_the_stored_column(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierDistanceWalkingRunning", "sum": "20000", "unit": "km"}
+        )
+
+        assert metrics.get("distance") is None
+
+    def test_sums_distance_and_steps_up_to_the_stored_range(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        for reported in ("5000", "4000"):
+            service._update_metrics_from_stat(
+                metrics, {"type": "HKQuantityTypeIdentifierDistanceWalkingRunning", "sum": reported, "unit": "km"}
+            )
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierStepCount", "sum": "2000", "unit": "count"}
+        )
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierStepCount", "sum": "3000", "unit": "count"}
+        )
+
+        assert metrics["distance"] == Decimal("9000000")
+        assert metrics["steps_count"] == 5000
 
     def test_leaves_out_distance_in_an_unconvertible_unit(self, service: XMLService) -> None:
         metrics = service._init_metrics()
