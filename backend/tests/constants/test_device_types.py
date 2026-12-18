@@ -8,6 +8,7 @@ from app.constants.devices_map import (
     is_host_model,
     map_reported_device_type,
     normalize_device_model,
+    resolve_device_name,
 )
 from app.schemas.enums import DeviceType, ProviderName
 from app.schemas.providers.mobile_sdk import SourceInfo
@@ -29,6 +30,10 @@ class TestInferDeviceTypeFromModel:
             ("SM-R390", DeviceType.OTHER),
             ("SM-R860", DeviceType.WATCH),
             ("SM-R860N", DeviceType.WATCH),
+            # LTE variants of Watch4-6, with and without a regional suffix
+            ("SM-R895U", DeviceType.WATCH),
+            ("SM-R915", DeviceType.WATCH),
+            ("SM-R965F", DeviceType.WATCH),
             ("Pixel 8", DeviceType.PHONE),
             ("Pixel Watch 2", DeviceType.WATCH),
             ("Galaxy Watch7", DeviceType.WATCH),
@@ -228,3 +233,20 @@ def test_sdk_keeps_apple_prefixed_model_outside_healthkit() -> None:
 )
 def test_host_model_matches_apple_hardware_only(device_model: str, expected: bool) -> None:
     assert is_host_model(ProviderName.APPLE, "com.huawei.health", device_model) is expected
+
+
+@pytest.mark.parametrize(
+    ("device_model", "name"),
+    [
+        ("SM-R860", "Galaxy Watch4 40mm"),
+        ("SM-R875", "Galaxy Watch4 44mm LTE"),
+        ("SM-R890", "Galaxy Watch4 Classic 46mm"),
+        ("SM-R905", "Galaxy Watch5 40mm LTE"),
+        ("SM-R940", "Galaxy Watch6 44mm"),
+        ("SM-R955", "Galaxy Watch6 Classic 43mm LTE"),
+        ("SM-L300", "Galaxy Watch7 40mm"),
+        ("SM-L705", "Galaxy Watch Ultra LTE"),
+    ],
+)
+def test_samsung_watch_names_carry_the_size_of_the_model_code(device_model: str, name: str) -> None:
+    assert resolve_device_name(device_model) == name
