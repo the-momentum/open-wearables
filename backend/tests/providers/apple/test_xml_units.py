@@ -220,6 +220,15 @@ class TestAppleXmlWorkoutDistanceAndSteps:
 
         assert metrics.get("distance") is None
 
+    def test_leaves_out_a_distance_sum_that_overflows_the_conversion(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierDistanceWalkingRunning", "sum": "1e999999", "unit": "km"}
+        )
+
+        assert metrics.get("distance") is None
+
     def test_leaves_out_distance_in_an_unconvertible_unit(self, service: XMLService) -> None:
         metrics = service._init_metrics()
 

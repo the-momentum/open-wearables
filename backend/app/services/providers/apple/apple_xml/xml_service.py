@@ -331,11 +331,14 @@ class XMLService:
         stat_sum = self._decimal_from_stat(statistic.get("sum"))
         stat_unit = statistic.get("unit")
         if stat_sum is not None and "distance" in lowered:
-            distance = (
-                UnitConverter.convert_raw(stat_sum, stat_unit, LengthUnit.m)
-                if stat_unit is not None and stat_sum.is_finite()
-                else None
-            )
+            distance = None
+            if stat_unit is not None and stat_sum.is_finite():
+                try:
+                    distance = UnitConverter.convert_raw(stat_sum, stat_unit, LengthUnit.m)
+                except ArithmeticError:
+                    # A finite sum can still overflow the km-to-meter scale, and that
+                    # has to leave the distance unset instead of failing the workout.
+                    distance = None
             if distance is None:
                 logger.warning(
                     "Workout distance left out, its unit or sum is unusable",
