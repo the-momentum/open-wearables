@@ -50,6 +50,10 @@ export const actions: Actions = {
 		} catch (error) {
 			const dead = error instanceof ApiError ? deadLink(error) : null;
 			if (dead) return fail(400, { ...kept, dead });
+			// Trying again cannot help here: the backend's own password minimum can be above ours.
+			if (error instanceof ApiError && error.status === 422) {
+				return fail(400, { ...kept, message: error.message });
+			}
 			return fail(503, {
 				...kept,
 				message: 'Your account could not be created. Try again in a moment.'

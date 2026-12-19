@@ -1,5 +1,5 @@
-/** The API's own floor (`minLength: 8` on every password it accepts). */
-export const MIN_PASSWORD_LENGTH = 8;
+/** The backend's default. Its own `MIN_PASSWORD_LENGTH` can ask for more, and its refusal then says so. */
+const MIN_PASSWORD_LENGTH = 8;
 
 /** Checked before the API: it never sees the confirmation, and words the length rule as pydantic does. */
 export function newPasswordProblem(password: string, confirmation: string): string | null {

@@ -1152,7 +1152,12 @@ const buildScores = () => {
 	);
 };
 
-const SCORES = buildScores();
+let SCORES = buildScores();
+
+/** Rebuilt between tests: a run that crosses midnight UTC would otherwise count one day too many. */
+export const resetScores = () => {
+	SCORES = buildScores();
+};
 
 /** Offset paging with a real count - the one list endpoint that has both. */
 export const makeScores = (query: URLSearchParams) => {
