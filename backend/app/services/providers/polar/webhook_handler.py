@@ -32,7 +32,7 @@ See: https://www.polar.com/accesslink-api/#webhooks
 
 import json
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 from uuid import uuid4
 
 from celery import current_app as celery_app
@@ -195,7 +195,8 @@ class PolarWebhookHandler(BaseWebhookHandler):
             )
             return {"status": "error", "error": "missing url"}
 
-        path = urlparse(event.url).path
+        url = urlparse(event.url)
+        path = url.path
         user_id = connection.user_id
 
         logger.info(
@@ -218,7 +219,10 @@ class PolarWebhookHandler(BaseWebhookHandler):
 
             if not self.data_247:
                 return {"status": "error", "error": "data_247 service not initialised"}
-            saved = self.data_247.fetch_and_save_from_webhook(db, user_id, event.event, path)
+            # SleepWise URLs carry the changed days as ?from=...&to=..., which the /date endpoints require
+            saved = self.data_247.fetch_and_save_from_webhook(
+                db, user_id, event.event, path, dict(parse_qsl(url.query)) or None
+            )
             self.connection_repo.update_last_synced_at(db, connection)
             return {"status": "accepted", "user_id": str(user_id), "saved": saved}
         except ReauthRequiredError:

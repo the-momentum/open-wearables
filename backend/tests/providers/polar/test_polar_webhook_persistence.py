@@ -13,7 +13,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy.orm import Session
 
-from app.models import DataSource, SeriesSample
+from app.models import DataSource, HealthScore, SeriesSample
 from app.schemas.providers.polar import PolarWebhookEventType
 from app.services.providers.polar.data_247 import Polar247Data
 from app.services.providers.polar.strategy import PolarStrategy
@@ -157,3 +157,52 @@ def test_activity_summary_webhook_requests_activity_zones(db: Session) -> None:
         )
 
     assert request.call_args.kwargs["params"] == {"activity_zones": "true"}
+
+
+@pytest.mark.parametrize(
+    ("event", "path", "item"),
+    [
+        (
+            "SLEEP_WISE_ALERTNESS",
+            "/v3/users/sleepwise/alertness/date",
+            {
+                "grade": 7.5,
+                "grade_type": "GRADE_TYPE_PRIMARY",
+                "period_start_time": "2026-09-10T05:00:00",
+                "period_end_time": "2026-09-10T21:00:00",
+            },
+        ),
+        (
+            "SLEEP_WISE_CIRCADIAN_BEDTIME",
+            "/v3/users/sleepwise/circadian-bedtime/date",
+            {
+                "quality": "CIRCADIAN_BEDTIME_QUALITY_CLEARLY_RECOGNIZABLE",
+                "period_start_time": "2026-09-10T21:00:00",
+                "period_end_time": "2026-09-11T05:00:00",
+            },
+        ),
+    ],
+)
+def test_sleepwise_webhook_fetches_the_url_with_its_date_range(
+    db: Session, event: str, path: str, item: dict[str, Any]
+) -> None:
+    """The SleepWise URL points at a /date endpoint that needs its from/to query, and answers with a list."""
+    user = UserFactory()
+    UserConnectionFactory(user=user, provider="polar", provider_user_id=POLAR_USER_ID)
+    handler = PolarStrategy().webhooks
+    assert isinstance(handler, PolarWebhookHandler)
+    payload = {
+        "event": event,
+        "user_id": int(POLAR_USER_ID),
+        "from": "2026-09-09",
+        "to": "2026-09-11",
+        "url": f"https://www.polaraccesslink.com{path}?from=2026-09-09&to=2026-09-11",
+    }
+
+    with patch.object(Polar247Data, "_make_api_request", autospec=True, return_value=[item]) as request:
+        result = handler.process_payload(db, payload, "test-trace")
+
+    assert result["status"] == "accepted", result
+    assert request.call_args.args[3] == path
+    assert request.call_args.kwargs["params"] == {"from": "2026-09-09", "to": "2026-09-11"}
+    assert db.query(HealthScore).filter(HealthScore.user_id == user.id).count() == 1
