@@ -96,7 +96,9 @@ class TestPolarOAuthFlow:
             "provider": "polar",
             "redirect_uri": None,
         }
-        mock_redis.get.return_value = json.dumps(state_data).encode("utf-8")
+        payload = json.dumps(state_data).encode("utf-8")
+        mock_redis.get.return_value = payload
+        mock_redis.getdel.return_value = payload
         mock_redis.delete.return_value = True
         mock_redis_client.return_value = mock_redis
 
