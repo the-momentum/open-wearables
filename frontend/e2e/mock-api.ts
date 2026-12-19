@@ -80,6 +80,7 @@ import {
 	resetCycles,
 	resetWebhooks,
 	updateSubscription,
+	resetScores,
 	resetSleep,
 	resetWorkouts,
 	APP_HEALTH_TYPES
@@ -194,6 +195,7 @@ const server = Bun.serve({
 			EMPTY_AGGREGATES = false;
 			PASSWORD_CHANGE = 'required';
 			resetWorkouts();
+			resetScores();
 			resetSleep();
 			resetActivity();
 			resetCycles();
