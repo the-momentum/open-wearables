@@ -17,6 +17,7 @@ from app.repositories import AggregateRepository, EventRecordRepository, Provide
 from app.repositories.data_migration_repository import DataMigrationRepository
 from app.schemas.enums import ComputedBy, HealthScoreCategory, ProviderName, SeriesType
 from app.services.summaries_service import SummariesService
+from app.utils.dates import parse_query_datetime, parse_query_end_datetime
 from app.utils.exceptions import InvalidCursorError
 from tests.factories import (
     DataPointSeriesFactory,
@@ -1016,6 +1017,29 @@ class TestActivityPagingWindow:
                 db, user.id, start, end, cursor=pages[2].pagination.previous_cursor, limit=3, sort_order=order
             )
             assert sorted(summary.date for summary in back.data) == sorted(summary.date for summary in pages[1].data)
+
+
+    def test_date_only_bounds_page_past_the_first_page(self, db: Session, service: SummariesService) -> None:
+        """A date-only bound parses naive; the second page must still compare it (#2167)."""
+        user = UserFactory()
+        ds = DataSourceFactory(user=user, provider=ProviderName.APPLE, source="apple_health_sdk")
+        steps_type = SeriesTypeDefinitionFactory.get_or_create_steps()
+        for day in range(3):
+            DataPointSeriesFactory(
+                data_source=ds,
+                series_type=steps_type,
+                value=1000,
+                recorded_at=_dt("2026-01-01T10:00:00+00:00") + timedelta(days=day),
+            )
+        roll_up_everything(db)
+        start = parse_query_datetime("2026-01-01")
+        end = parse_query_end_datetime("2026-01-04")
+
+        first = service.get_activity_summaries(db, user.id, start, end, cursor=None, limit=2)
+        second = service.get_activity_summaries(db, user.id, start, end, cursor=first.pagination.next_cursor, limit=2)
+
+        assert [summary.date for summary in first.data] == [date(2026, 1, 1), date(2026, 1, 2)]
+        assert [summary.date for summary in second.data] == [date(2026, 1, 3)]
 
 
 class TestActivityTotals:
