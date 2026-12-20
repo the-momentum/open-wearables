@@ -1117,7 +1117,11 @@ class Oura247Data(Base247DataTemplate):
 
         Every chunk commits before the next request and adds to the same ``heart_rate`` outcome, so a
         request that fails later keeps the counts of the chunks already saved instead of zeroing them.
+
+        The outcome is declared up front so a window that yields no chunk still reports as skipped
+        instead of dropping the data type from the summary.
         """
+        run.expect("heart_rate")
         try:
             for chunk in self.iter_heart_rate_chunks(db, user_id, start_time, end_time):
                 with run.step("heart_rate", accumulate=True) as step:
