@@ -697,3 +697,22 @@ class TestOura247HeartRateChunks:
         )
 
         assert [item["bpm"] for item in raw] == [60, 62]
+
+    def test_a_failed_chunk_resets_the_session_before_recording_the_failure(
+        self, data_247: Oura247Data, mocker: MockerFixture
+    ) -> None:
+        """The caller commits again after the run, so a chunk that left the session unusable must be reset first."""
+        calls: list[str] = []
+        db = MagicMock()
+        db.is_active = False
+        db.rollback.side_effect = lambda: calls.append("rollback")
+        run = MagicMock()
+        run.fail.side_effect = lambda *args, **kwargs: calls.append("fail")
+        mocker.patch.object(data_247, "_paginate", side_effect=RuntimeError("upstream 500"))
+        mocker.patch.object(data_247, "_make_api_request", side_effect=RuntimeError("not under test"))
+
+        data_247.save_heart_rate_window(
+            run, db, uuid4(), datetime(2025, 1, 1, tzinfo=timezone.utc), datetime(2025, 3, 1, tzinfo=timezone.utc)
+        )
+
+        assert calls == ["rollback", "fail"]

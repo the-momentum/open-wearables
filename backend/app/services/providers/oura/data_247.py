@@ -1124,6 +1124,10 @@ class Oura247Data(Base247DataTemplate):
                     step.record(self.save_heart_rate_data(db, user_id, chunk))
         except Exception as error:
             # The request for a later chunk failed: record it on the same data type, where the earlier counts stay.
+            # A failed flush or commit leaves the session unusable, and the caller commits once more after this run,
+            # so reset it here or that commit fails on the transaction the session no longer holds.
+            if not db.is_active:
+                db.rollback()
             run.fail("heart_rate", error)
 
     def save_heart_rate_data(
