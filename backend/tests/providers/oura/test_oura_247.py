@@ -16,9 +16,11 @@ from app.models import EventRecord, EventRecordAggregate, SeriesAggregate
 from app.repositories.data_point_series_repository import WriteCounts
 from app.schemas.enums import SeriesType, get_series_type_id
 from app.schemas.providers.oura.imports import OuraMetJSON
+from app.schemas.sync_status import SyncStatus
 from app.services.providers.oura.coverage import ACTIVITY_SERIES
 from app.services.providers.oura.data_247 import Oura247Data
 from app.services.providers.oura.strategy import OuraStrategy
+from app.services.providers.sync_247_result import Sync247Run
 
 
 class TestOura247SleepNormalization:
@@ -633,7 +635,9 @@ class TestOura247HeartRateChunks:
         mocker.patch.object(data_247, "_paginate", side_effect=fake_paginate)
         mocker.patch.object(data_247, "save_heart_rate_data", side_effect=fake_save)
 
-        counts = data_247.save_heart_rate_window(
+        run = Sync247Run("oura", MagicMock(), uuid4())
+        data_247.save_heart_rate_window(
+            run,
             MagicMock(),
             uuid4(),
             datetime(2025, 1, 1, tzinfo=timezone.utc),
@@ -641,7 +645,42 @@ class TestOura247HeartRateChunks:
         )
 
         assert events == ["fetch", "save 1", "fetch", "save 1"]
-        assert counts == 2
+        assert run.result.outcomes["heart_rate"].rows_written == 2
+
+    def test_a_later_chunk_failure_keeps_the_counts_of_the_earlier_chunks(
+        self, data_247: Oura247Data, mocker: MockerFixture
+    ) -> None:
+        """The chunks saved before a failing request stay on the run, and the failure is still reported."""
+        requests: list[dict[str, Any]] = []
+
+        def fake_paginate(db: object, user_id: object, endpoint: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+            if endpoint != "/v2/usercollection/heartrate":
+                raise RuntimeError("not under test")
+            requests.append(params)
+            if len(requests) == 2:  # the second window's first request fails
+                raise RuntimeError("upstream 500")
+            return [{"bpm": 61, "timestamp": params["start_datetime"]}]
+
+        mocker.patch.object(data_247, "_paginate", side_effect=fake_paginate)
+        mocker.patch.object(data_247, "_make_api_request", side_effect=RuntimeError("not under test"))
+        mocker.patch.object(
+            data_247,
+            "save_heart_rate_data",
+            side_effect=lambda db, user_id, raw_data: WriteCounts(len(raw_data), 0),
+        )
+
+        result = data_247.load_and_save_all(
+            MagicMock(),
+            uuid4(),
+            datetime(2025, 1, 1, tzinfo=timezone.utc),
+            datetime(2025, 3, 1, tzinfo=timezone.utc),
+        )
+
+        outcome = result.outcomes["heart_rate"]
+        assert len(requests) == 2  # the second window was requested and failed
+        assert outcome.rows_written == 1  # the first chunk's row, not zeroed by the failed chunk
+        assert outcome.status is SyncStatus.PARTIAL  # the kept counts and the failure are both reported
+        assert outcome.error_codes == ("RuntimeError",)
 
     def test_get_heart_rate_data_still_flattens_the_chunks(self, data_247: Oura247Data, mocker: MockerFixture) -> None:
         mocker.patch.object(

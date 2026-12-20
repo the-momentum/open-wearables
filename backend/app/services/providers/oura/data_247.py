@@ -43,7 +43,7 @@ from app.services.providers.oura.coverage import (
     SLEEP_INTERVAL_SERIES,
     SLEEP_SCALAR_SERIES,
 )
-from app.services.providers.sync_247_result import Sync247Result
+from app.services.providers.sync_247_result import Sync247Result, Sync247Run
 from app.services.providers.templates.base_247_data import Base247DataTemplate
 from app.services.providers.templates.base_oauth import BaseOAuthTemplate
 from app.services.raw_payload_storage import store_raw_payload
@@ -1107,15 +1107,24 @@ class Oura247Data(Base247DataTemplate):
 
     def save_heart_rate_window(
         self,
+        run: Sync247Run,
         db: DbSession,
         user_id: UUID,
         start_time: datetime,
         end_time: datetime,
-    ) -> WriteCounts:
-        counts = WriteCounts(0, 0)
-        for chunk in self.iter_heart_rate_chunks(db, user_id, start_time, end_time):
-            counts = counts + self.save_heart_rate_data(db, user_id, chunk)
-        return counts
+    ) -> None:
+        """Save the heart rate window one 30-day request at a time, each chunk on its own step.
+
+        Every chunk commits before the next request and adds to the same ``heart_rate`` outcome, so a
+        request that fails later keeps the counts of the chunks already saved instead of zeroing them.
+        """
+        try:
+            for chunk in self.iter_heart_rate_chunks(db, user_id, start_time, end_time):
+                with run.step("heart_rate", accumulate=True) as step:
+                    step.record(self.save_heart_rate_data(db, user_id, chunk))
+        except Exception as error:
+            # The request for a later chunk failed: record it on the same data type, where the earlier counts stay.
+            run.fail("heart_rate", error)
 
     def save_heart_rate_data(
         self,
@@ -1358,7 +1367,6 @@ class Oura247Data(Base247DataTemplate):
                 ),
             ),
             "spo2": lambda: self.save_spo2_data(db, user_id, self.get_spo2_data(db, user_id, start_time, end_time)),
-            "heart_rate": lambda: self.save_heart_rate_window(db, user_id, start_time, end_time),
             "personal_info": lambda: self.save_personal_info(db, user_id, self.get_personal_info(db, user_id)),
             "vo2_max": lambda: self.save_vo2_data(db, user_id, self.get_vo2_data(db, user_id, start_time, end_time)),
         }
@@ -1367,6 +1375,10 @@ class Oura247Data(Base247DataTemplate):
         for data_type, fn in tasks.items():
             with run.step(data_type) as step:
                 step.record(fn())
+
+        # Heart rate is not one request: it walks the window a chunk at a time, so it records one step per
+        # chunk instead of a single step for the whole window.
+        self.save_heart_rate_window(run, db, user_id, start_time, end_time)
 
         run.log_summary()
         return run.result
