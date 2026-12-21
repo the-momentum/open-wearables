@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import type { AppEntitlement } from '$lib/server/app-registration';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import type { AppEntitlement } from '#lib/server/app-registration.ts';
 
 	let { entitlement }: { entitlement: AppEntitlement } = $props();
 

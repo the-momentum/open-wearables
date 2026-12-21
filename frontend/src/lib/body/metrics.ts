@@ -7,10 +7,10 @@ import Scale from '@lucide/svelte/icons/scale';
 import Thermometer from '@lucide/svelte/icons/thermometer';
 import Wind from '@lucide/svelte/icons/wind';
 import type { Component } from 'svelte';
-import { toFieldGroups, type GroupSpec } from '$lib/events/fields';
-import type { FieldGroup } from '$lib/components/ui/FieldGroups.svelte';
-import { formatDateTime } from '$lib/utils/datetime';
-import { DASH, formatDecimal, showDecimal } from '$lib/utils/format';
+import { toFieldGroups, type GroupSpec } from '#lib/events/fields.ts';
+import type { FieldGroup } from '#lib/components/ui/FieldGroups.svelte';
+import { formatDateTime } from '#lib/utils/datetime.ts';
+import { DASH, formatDecimal, showDecimal } from '#lib/utils/format.ts';
 import type { BodySummary } from './types';
 
 const unit = (value: number | null, suffix: string, digits = 1) => {

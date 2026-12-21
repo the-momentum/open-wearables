@@ -1,5 +1,5 @@
-import { humanise } from '$lib/utils/text';
-import type { Provider } from '$lib/server/providers';
+import { humanise } from '#lib/utils/text.ts';
+import type { Provider } from '#lib/server/providers.ts';
 
 /**
  * By the name people read, not the slug: the API orders providers by when they

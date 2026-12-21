@@ -1,5 +1,5 @@
 import type { ClassValue } from 'svelte/elements';
-import { cn } from '$lib/utils/cn';
+import { cn } from '#lib/utils/cn.ts';
 
 /** `danger` only for what deletes or removes data. */
 export type ButtonVariant = 'primary' | 'outline' | 'danger';

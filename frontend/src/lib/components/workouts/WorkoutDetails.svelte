@@ -1,15 +1,15 @@
 <script lang="ts">
-	import EventDetails from '$lib/components/events/EventDetails.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import FieldGroups from '$lib/components/ui/FieldGroups.svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import { formatLocalTime } from '$lib/utils/format';
-	import { detailGroups } from '$lib/workouts/fields';
-	import { WORKOUT_TYPES } from '$lib/timeseries/samples';
-	import type { Workout } from '$lib/workouts/types';
-	import { zoneKinds, zoneRows } from '$lib/workouts/zones';
-	import DistributionBar from '$lib/components/charts/DistributionBar.svelte';
-	import SamplesChart from '$lib/components/charts/SamplesChart.svelte';
+	import EventDetails from '#lib/components/events/EventDetails.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import FieldGroups from '#lib/components/ui/FieldGroups.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
+	import { formatLocalTime } from '#lib/utils/format.ts';
+	import { detailGroups } from '#lib/workouts/fields.ts';
+	import { WORKOUT_TYPES } from '#lib/timeseries/samples.ts';
+	import type { Workout } from '#lib/workouts/types.ts';
+	import { zoneKinds, zoneRows } from '#lib/workouts/zones.ts';
+	import DistributionBar from '#lib/components/charts/DistributionBar.svelte';
+	import SamplesChart from '#lib/components/charts/SamplesChart.svelte';
 
 	let { workout, userId, ondelete }: { workout: Workout; userId: string; ondelete: () => void } =
 		$props();

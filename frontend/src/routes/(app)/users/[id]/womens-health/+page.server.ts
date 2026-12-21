@@ -1,9 +1,9 @@
-import { attempt } from '$lib/server/form';
-import { deleteCycle, fetchCycles } from '$lib/server/cycles';
-import { requireToken } from '$lib/server/guard';
-import { fetchProviders } from '$lib/server/providers';
-import { userActions } from '$lib/server/user-actions';
-import { isPageSize } from '$lib/lists/pagination';
+import { attempt } from '#lib/server/form.ts';
+import { deleteCycle, fetchCycles } from '#lib/server/cycles.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
+import { userActions } from '#lib/server/user-actions.ts';
+import { isPageSize } from '#lib/lists/pagination.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**

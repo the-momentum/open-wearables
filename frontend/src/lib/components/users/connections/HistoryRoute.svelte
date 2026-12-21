@@ -2,9 +2,9 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import History from '@lucide/svelte/icons/history';
 	import { enhance } from '$app/forms';
-	import StatePlate from '$lib/components/ui/StatePlate.svelte';
-	import { SELECT } from '$lib/components/ui/field';
-	import { ICON } from '$lib/components/ui/icon';
+	import StatePlate from '#lib/components/ui/StatePlate.svelte';
+	import { SELECT } from '#lib/components/ui/field.ts';
+	import { ICON } from '#lib/components/ui/icon.ts';
 	import {
 		SDK_DELIVERY,
 		DEFAULT_RANGE,
@@ -12,10 +12,10 @@
 		historyDelivery,
 		historyLimitNote,
 		historyRanges
-	} from '$lib/connections/delivery';
-	import type { Connection } from '$lib/connections/types';
-	import { cn } from '$lib/utils/cn';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
+	} from '#lib/connections/delivery.ts';
+	import type { Connection } from '#lib/connections/types.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
 	import RoutePane from './RoutePane.svelte';
 
 	let {

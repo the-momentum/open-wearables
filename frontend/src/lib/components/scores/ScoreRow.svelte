@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import { categorySpec } from '$lib/scores/categories';
-	import type { CategoryScores } from '$lib/scores/group';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import { categorySpec } from '#lib/scores/categories.ts';
+	import type { CategoryScores } from '#lib/scores/group.ts';
 	import ProviderScore from './ProviderScore.svelte';
 
 	let { scores, labelFor }: { scores: CategoryScores; labelFor: (provider: string) => string } =

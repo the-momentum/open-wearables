@@ -1,11 +1,11 @@
 <script lang="ts">
 	import Utensils from '@lucide/svelte/icons/utensils';
 	import SectionCard from './SectionCard.svelte';
-	import NumberField from '$lib/components/ui/NumberField.svelte';
-	import RangeField from '$lib/components/ui/RangeField.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { LIMITS, type Draft } from '$lib/seed/draft';
-	import { mealSummary } from '$lib/seed/summary';
+	import NumberField from '#lib/components/ui/NumberField.svelte';
+	import RangeField from '#lib/components/ui/RangeField.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { LIMITS, type Draft } from '#lib/seed/draft.ts';
+	import { mealSummary } from '#lib/seed/summary.ts';
 
 	let { meals = $bindable() }: { meals: Draft['meals'] } = $props();
 </script>

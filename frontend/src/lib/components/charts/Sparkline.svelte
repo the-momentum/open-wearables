@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { linePath, SPARK_BOX, type Line } from '$lib/charts/geometry';
+	import { linePath, SPARK_BOX, type Line } from '#lib/charts/geometry.ts';
 
 	let {
 		lines,

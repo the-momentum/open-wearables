@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { slowNavigation } from '$lib/utils/navigation.svelte';
+	import { slowNavigation } from '#lib/utils/navigation.svelte.ts';
 
 	const slow = slowNavigation();
 </script>

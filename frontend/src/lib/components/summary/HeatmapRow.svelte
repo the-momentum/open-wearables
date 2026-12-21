@@ -1,8 +1,8 @@
 <script lang="ts">
-	import ChartRow from '$lib/components/ui/ChartRow.svelte';
-	import { formatNumber } from '$lib/utils/format';
-	import { heatShade } from '$lib/summary/shades';
-	import type { Row } from '$lib/summary/timeline';
+	import ChartRow from '#lib/components/ui/ChartRow.svelte';
+	import { formatNumber } from '#lib/utils/format.ts';
+	import { heatShade } from '#lib/summary/shades.ts';
+	import type { Row } from '#lib/summary/timeline.ts';
 
 	let { row, label, max, unit }: { row: Row; label: string; max: number; unit: string } = $props();
 </script>

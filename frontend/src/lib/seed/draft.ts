@@ -1,7 +1,7 @@
 import { MAX_CONNECTIONS } from './catalogue';
 import type { Range, SeedPreset, SeedProfile, SeedRequest, SleepProfile } from './types';
-import { isoDay } from '$lib/utils/datetime';
-import { isWholeIn } from '$lib/utils/numbers';
+import { isoDay } from '#lib/utils/datetime.ts';
+import { isWholeIn } from '#lib/utils/numbers.ts';
 
 /** One window for all three kinds of data: every preset uses the same one. */
 export type Window = { months: number } | { from: string; to: string };

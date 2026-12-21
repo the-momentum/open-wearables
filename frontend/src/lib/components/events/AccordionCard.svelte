@@ -1,7 +1,7 @@
 <script lang="ts">
-	import ExpandChevron from '$lib/components/ui/ExpandChevron.svelte';
-	import { ICON, ICON_TILE } from '$lib/components/ui/icon';
-	import { cn } from '$lib/utils/cn';
+	import ExpandChevron from '#lib/components/ui/ExpandChevron.svelte';
+	import { ICON, ICON_TILE } from '#lib/components/ui/icon.ts';
+	import { cn } from '#lib/utils/cn.ts';
 	import type { Component, Snippet } from 'svelte';
 	import { togglesCard } from './accordion';
 

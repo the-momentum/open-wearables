@@ -28,12 +28,6 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
-			// The dashboard has always exposed the backend address as
-			// VITE_API_URL, and customers set it in their own deployments. Making
-			// VITE_ the public prefix reuses that variable instead of inventing a
-			// second name for the same value. API_URL matches neither this nor a
-			// private prefix of "", so it stays server-only.
-			env: { publicPrefix: 'VITE_' },
 			// Relative paths made a server redirect read "./login", which use:enhance
 			// resolved against the page it was on: /users/<id>/login.
 			paths: { relative: false }

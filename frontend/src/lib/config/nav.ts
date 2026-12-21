@@ -8,7 +8,7 @@ import Webhook from '@lucide/svelte/icons/webhook';
 import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 import Settings from '@lucide/svelte/icons/settings';
 import FileText from '@lucide/svelte/icons/file-text';
-import { isWithin } from '$lib/utils/url';
+import { isWithin } from '#lib/utils/url.ts';
 
 export type NavItem = {
 	label: string;
@@ -27,12 +27,49 @@ export type NavItem = {
  * "More", and a unit test enforces it.
  */
 export const NAV_ITEMS: NavItem[] = [
-	{ label: 'Dashboard', href: resolve('/dashboard'), icon: House, primary: true },
-	{ label: 'Users', href: resolve('/users'), icon: Users, primary: true },
-	{ label: 'Syncs', href: resolve('/syncs'), icon: RefreshCw, primary: true },
-	{ label: 'Webhooks', href: resolve('/webhooks'), icon: Webhook, primary: true, beta: true },
-	{ label: 'Data Coverage', href: resolve('/coverage'), icon: LayoutGrid, primary: false },
-	{ label: 'Settings', href: resolve('/settings'), icon: Settings, primary: false },
+	{
+		label: 'Dashboard',
+		href: resolve('dashboard'),
+		icon: House,
+		primary: true
+	},
+
+	{
+		label: 'Users',
+		href: resolve('users'),
+		icon: Users,
+		primary: true
+	},
+
+	{
+		label: 'Syncs',
+		href: resolve('syncs'),
+		icon: RefreshCw,
+		primary: true
+	},
+
+	{
+		label: 'Webhooks',
+		href: resolve('webhooks'),
+		icon: Webhook,
+		primary: true,
+		beta: true
+	},
+
+	{
+		label: 'Data Coverage',
+		href: resolve('coverage'),
+		icon: LayoutGrid,
+		primary: false
+	},
+
+	{
+		label: 'Settings',
+		href: resolve('settings'),
+		icon: Settings,
+		primary: false
+	},
+
 	{
 		label: 'Documentation',
 		href: 'https://openwearables.io/docs',

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
-	import ProviderMark from '$lib/components/providers/ProviderMark.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { deviceIcon } from '$lib/providers/devices';
-	import type { SourceMetadata } from '$lib/events/types';
+	import ProviderMark from '#lib/components/providers/ProviderMark.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { deviceIcon } from '#lib/providers/devices.ts';
+	import type { SourceMetadata } from '#lib/events/types.ts';
 	import AccordionCard from './AccordionCard.svelte';
 
 	let {

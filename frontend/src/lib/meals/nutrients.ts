@@ -4,11 +4,11 @@ import Flame from '@lucide/svelte/icons/flame';
 import Gem from '@lucide/svelte/icons/gem';
 import Pill from '@lucide/svelte/icons/pill';
 import type { Component } from 'svelte';
-import type { Part } from '$lib/components/charts/ShareBar.svelte';
-import type { FieldGroup } from '$lib/components/ui/FieldGroups.svelte';
-import { maybe, toFieldGroups, type GroupSpec } from '$lib/events/fields';
-import { DASH, showDecimal } from '$lib/utils/format';
-import { humanise } from '$lib/utils/text';
+import type { Part } from '#lib/components/charts/ShareBar.svelte';
+import type { FieldGroup } from '#lib/components/ui/FieldGroups.svelte';
+import { maybe, toFieldGroups, type GroupSpec } from '#lib/events/fields.ts';
+import { DASH, showDecimal } from '#lib/utils/format.ts';
+import { humanise } from '#lib/utils/text.ts';
 import type { Meal } from './types';
 
 type NutrientGroup = { title: string; icon: Component; keys: readonly string[] };

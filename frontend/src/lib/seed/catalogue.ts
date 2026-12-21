@@ -1,5 +1,5 @@
-import type { Coverage } from '$lib/coverage/types';
-import { grouped } from '$lib/utils/collect';
+import type { Coverage } from '#lib/coverage/types.ts';
+import { grouped } from '#lib/utils/collect.ts';
 import type { SeedPreset } from './types';
 
 /** The ones the generator can fake (backend `PROVIDER_CONFIGS`); no endpoint lists them, a test does. */

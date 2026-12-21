@@ -75,11 +75,8 @@ class AggregateBackfillService:
             BackfillStep("suunto_speed", self._suunto_speed),
             BackfillStep("workout_details", self._workout_details),
             # The last month first: those are the days clients look at, so they come back before the rest.
-            BackfillStep("history_recent", self._history(RECENT)),
             *([BackfillStep("rollup_recent", self._rollup(RECENT))] if history else []),
-            BackfillStep("history_all", self._history(None)),
             *([BackfillStep("rollup_all", self._rollup(None))] if history else []),
-            BackfillStep("garmin_epoch_windows", self._garmin_epoch_windows),
             BackfillStep("archive_days", self._archive_days),
         ]
 
@@ -152,27 +149,6 @@ class AggregateBackfillService:
 
         return self._each_source(db, budget, "workout_details", self.repo.sources_with_workouts, mirror)
 
-    def _history(self, period: timedelta | None) -> Callable[[DbSession, Budget], bool]:
-        """Day and session values stored as samples before the aggregate tables, from the last ``period`` or all."""
-
-        step = "history_recent" if period is not None else "history_all"
-
-        def run(db: DbSession, budget: Budget) -> bool:
-            def copy(source: tuple[UUID, str]) -> bool:
-                source_id, provider = source
-                first = self.samples.earliest_sample(db, source_id)
-                if first is not None and period is not None:
-                    first = max(first, datetime.now(timezone.utc) - period)
-
-                def window(lo: datetime, hi: datetime) -> None:
-                    self.repo.copy_history_values(db, source_id, provider, lo.date(), hi.date())
-
-                return self._each_window(db, budget, step, source_id, first, window)
-
-            return self._each_source(db, budget, step, self.repo.history_sources, copy)
-
-        return run
-
     def _rollup(self, period: timedelta | None) -> Callable[[DbSession, Budget], bool]:
         """Our day and session rows from every source's samples, from the last ``period`` or all, newest days
         first, ROLLUP_CHUNK_DAYS calendar days at a time; a source left halfway goes on from its last finished
@@ -234,27 +210,6 @@ class AggregateBackfillService:
             logger.error("Aggregate backfill: the queued days failed; the backfill goes on", exc_info=exc)
         finally:
             rollup_queue.release_lock(token)
-
-    def _garmin_epoch_windows(self, db: DbSession, budget: Budget) -> bool:
-        # Imported here: the providers package pulls in the Celery tasks, which import this module.
-        from app.services.providers.garmin.coverage import EPOCHS_SERIES
-
-        epoch_types = list(EPOCHS_SERIES.values())
-
-        def widen(source_id: UUID) -> bool:
-            for series_type in epoch_types:
-                after: datetime | None = datetime.min.replace(tzinfo=timezone.utc)
-                while after is not None:
-                    after = self.repo.set_garmin_epoch_windows(db, source_id, series_type, after)
-                    db.commit()
-                    if budget.spent():
-                        return False
-            return True
-
-        def sources(db: DbSession, after: UUID, limit: int) -> list[UUID]:
-            return self.repo.provider_sources(db, ProviderName.GARMIN, after, limit)
-
-        return self._each_source(db, budget, "garmin_epoch_windows", sources, widen)
 
     def _archive_days(self, db: DbSession, budget: Budget) -> bool:
         def copy(source_id: UUID) -> bool:

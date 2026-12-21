@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 
 	let {
 		open = $bindable(false),

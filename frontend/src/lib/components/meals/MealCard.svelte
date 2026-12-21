@@ -1,10 +1,10 @@
 <script lang="ts">
 	import Utensils from '@lucide/svelte/icons/utensils';
-	import EventCard from '$lib/components/events/EventCard.svelte';
-	import { HEADING, MICRO } from '$lib/components/ui/typography';
-	import { mealTitle, mealTypeLabel } from '$lib/meals/meal';
-	import type { Meal } from '$lib/meals/types';
-	import { formatLocalDay, formatLocalTime } from '$lib/utils/format';
+	import EventCard from '#lib/components/events/EventCard.svelte';
+	import { HEADING, MICRO } from '#lib/components/ui/typography.ts';
+	import { mealTitle, mealTypeLabel } from '#lib/meals/meal.ts';
+	import type { Meal } from '#lib/meals/types.ts';
+	import { formatLocalDay, formatLocalTime } from '#lib/utils/format.ts';
 	import MealDetails from './MealDetails.svelte';
 	import MealMetrics from './MealMetrics.svelte';
 

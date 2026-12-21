@@ -1,10 +1,10 @@
 <script lang="ts">
-	import type { ProviderBrand } from '$lib/providers/labels';
-	import { draftFrom, matchingPreset, problems, type Draft } from '$lib/seed/draft';
-	import type { SeriesGroup } from '$lib/seed/catalogue';
-	import { audienceSummary, perUser, windowSummary } from '$lib/seed/summary';
-	import type { SeedPreset, SleepProfile } from '$lib/seed/types';
-	import Alert from '$lib/components/ui/Alert.svelte';
+	import type { ProviderBrand } from '#lib/providers/labels.ts';
+	import { draftFrom, matchingPreset, problems, type Draft } from '#lib/seed/draft.ts';
+	import type { SeriesGroup } from '#lib/seed/catalogue.ts';
+	import { audienceSummary, perUser, windowSummary } from '#lib/seed/summary.ts';
+	import type { SeedPreset, SleepProfile } from '#lib/seed/types.ts';
+	import Alert from '#lib/components/ui/Alert.svelte';
 	import GenerateCard from './GenerateCard.svelte';
 	import MealSection from './MealSection.svelte';
 	import PresetPicker from './PresetPicker.svelte';

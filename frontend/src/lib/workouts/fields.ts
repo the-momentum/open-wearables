@@ -2,16 +2,16 @@ import Clock from '@lucide/svelte/icons/clock';
 import HeartPulse from '@lucide/svelte/icons/heart-pulse';
 import Mountain from '@lucide/svelte/icons/mountain';
 import Zap from '@lucide/svelte/icons/zap';
-import type { FieldGroup } from '$lib/components/ui/FieldGroups.svelte';
-import { maybe, toFieldGroups, type GroupSpec } from '$lib/events/fields';
-import { humanise } from '$lib/utils/text';
+import type { FieldGroup } from '#lib/components/ui/FieldGroups.svelte';
+import { maybe, toFieldGroups, type GroupSpec } from '#lib/events/fields.ts';
+import { humanise } from '#lib/utils/text.ts';
 import {
 	formatDistance,
 	formatDuration,
 	formatLocalTime,
 	formatNumber,
 	formatPace
-} from '$lib/utils/format';
+} from '#lib/utils/format.ts';
 import type { Workout } from './types';
 
 const bpm = (value: number) => formatNumber(value, ' bpm');

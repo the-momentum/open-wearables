@@ -1,6 +1,5 @@
-import { json } from '@sveltejs/kit';
-import { requireToken } from '$lib/server/guard';
-import { listDeliveries } from '$lib/server/webhooks';
+import { requireToken } from '#lib/server/guard.ts';
+import { listDeliveries } from '#lib/server/webhooks.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -11,5 +10,5 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async ({ params, locals }) => {
 	const accessToken = await requireToken(locals);
 
-	return json(await listDeliveries(params.id, accessToken, { limit: 5 }));
+	return Response.json(await listDeliveries(params.id, accessToken, { limit: 5 }));
 };

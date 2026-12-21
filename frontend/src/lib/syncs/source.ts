@@ -6,7 +6,7 @@ import Link2 from '@lucide/svelte/icons/link-2';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Webhook from '@lucide/svelte/icons/webhook';
 import type { Component } from 'svelte';
-import { humanise } from '$lib/utils/text';
+import { humanise } from '#lib/utils/text.ts';
 
 /**
  * Named here rather than derived from the slug: capitalising `sdk` gives "Sdk"

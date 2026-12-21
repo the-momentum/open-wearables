@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Pagination from '$lib/components/ui/Pagination.svelte';
-	import type { cursorHrefs } from '$lib/lists/cursor';
-	import type { PageSize } from '$lib/lists/pagination';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import type { cursorHrefs } from '#lib/lists/cursor.ts';
+	import type { PageSize } from '#lib/lists/pagination.ts';
 
 	let {
 		nav,

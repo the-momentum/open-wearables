@@ -1,7 +1,7 @@
 <script lang="ts">
-	import ShareBar from '$lib/components/charts/ShareBar.svelte';
-	import { stageShade } from '$lib/sleep/stages';
-	import type { Range } from '$lib/seed/types';
+	import ShareBar from '#lib/components/charts/ShareBar.svelte';
+	import { stageShade } from '#lib/sleep/stages.ts';
+	import type { Range } from '#lib/seed/types.ts';
 
 	let { deep, rem, awake }: { deep: Range; rem: Range; awake: Range } = $props();
 

@@ -6,10 +6,10 @@ import type { LayoutServerLoad } from './$types';
  *  short access token exists to make, and it keeps /auth/me off every render. */
 export const load: LayoutServerLoad = async ({ locals }) => {
 	const session = locals.auth.session();
-	if (!session) redirect(303, resolve('/login'));
 
-	if (!(await locals.auth.accessToken())) redirect(303, resolve('/login'));
-	if (session.passwordChange) redirect(303, resolve('/change-password'));
+	if (!session) redirect(303, resolve('login'));
+	if (!(await locals.auth.accessToken())) redirect(303, resolve('login'));
+	if (session.passwordChange) redirect(303, resolve('change-password'));
 
 	return { developer: session.developer };
 };

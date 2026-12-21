@@ -1,11 +1,11 @@
 <script lang="ts">
-	import ExpandChevron from '$lib/components/ui/ExpandChevron.svelte';
-	import StatusCode from '$lib/components/ui/StatusCode.svelte';
-	import { MICRO, MONO } from '$lib/components/ui/typography';
-	import { cn } from '$lib/utils/cn';
-	import { formatLocalTime } from '$lib/utils/format';
-	import { hasContent, statusOf, triggerOf } from '$lib/webhooks/status';
-	import type { Delivery } from '$lib/webhooks/types';
+	import ExpandChevron from '#lib/components/ui/ExpandChevron.svelte';
+	import StatusCode from '#lib/components/ui/StatusCode.svelte';
+	import { MICRO, MONO } from '#lib/components/ui/typography.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { formatLocalTime } from '#lib/utils/format.ts';
+	import { hasContent, statusOf, triggerOf } from '#lib/webhooks/status.ts';
+	import type { Delivery } from '#lib/webhooks/types.ts';
 
 	let { delivery, expandable = false }: { delivery: Delivery; expandable?: boolean } = $props();
 

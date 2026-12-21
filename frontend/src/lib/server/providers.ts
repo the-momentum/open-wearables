@@ -1,6 +1,6 @@
 import { apiGet } from './api';
 import { cached, forget } from './cache';
-import { byName } from '$lib/providers/labels';
+import { byName } from '#lib/providers/labels.ts';
 
 export type Provider = {
 	provider: string;

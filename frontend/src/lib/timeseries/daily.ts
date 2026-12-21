@@ -1,5 +1,5 @@
-import type { Point } from '$lib/charts/geometry';
-import { collect } from '$lib/utils/collect';
+import type { Point } from '#lib/charts/geometry.ts';
+import { collect } from '#lib/utils/collect.ts';
 
 /**
  * One point a day, the mean of that day's readings, anchored at midday.

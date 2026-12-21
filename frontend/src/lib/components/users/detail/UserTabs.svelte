@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import TabStrip from '$lib/components/ui/TabStrip.svelte';
-	import { activeTabSlug, USER_TABS, userTabHref } from '$lib/users/tabs';
-	import type { User } from '$lib/users/types';
+	import TabStrip from '#lib/components/ui/TabStrip.svelte';
+	import { activeTabSlug, USER_TABS, userTabHref } from '#lib/users/tabs.ts';
+	import type { User } from '#lib/users/types.ts';
 
 	let { user }: { user: User } = $props();
 

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import ProviderLogo from '$lib/components/providers/ProviderLogo.svelte';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import type { Capability } from '$lib/coverage/rows';
-	import type { ProviderBrand } from '$lib/providers/labels';
+	import ProviderLogo from '#lib/components/providers/ProviderLogo.svelte';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import type { Capability } from '#lib/coverage/rows.ts';
+	import type { ProviderBrand } from '#lib/providers/labels.ts';
 
 	let {
 		row,

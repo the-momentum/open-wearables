@@ -1,6 +1,6 @@
-import type { Handle } from '@sveltejs/kit';
-import { createAuthContext } from '$lib/server/auth';
-import { parseTheme, THEME_COOKIE, themeClass } from '$lib/theme';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { createAuthContext } from '#lib/server/auth.ts';
+import { parseTheme, THEME_COOKIE, themeClass } from '#lib/theme.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.auth = createAuthContext(event.cookies);

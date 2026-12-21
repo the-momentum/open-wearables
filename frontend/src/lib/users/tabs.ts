@@ -37,9 +37,9 @@ export function tabLabel(slug: string): string {
 }
 
 export const userTabHref = (userId: string, slug: string) =>
-	slug ? resolve(`/users/${userId}/${slug}`) : resolve(`/users/${userId}`);
+	slug ? resolve(`users/${userId}/${slug}`) : resolve(`users/${userId}`);
 
 export function activeTabSlug(pathname: string, userId: string): string {
-	const base = resolve(`/users/${userId}`);
+	const base = resolve(`users/${userId}`);
 	return pathname === base ? '' : pathname.slice(base.length + 1);
 }

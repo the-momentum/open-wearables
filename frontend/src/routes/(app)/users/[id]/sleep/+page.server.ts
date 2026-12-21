@@ -1,13 +1,13 @@
-import { attempt } from '$lib/server/form';
-import { userActions } from '$lib/server/user-actions';
-import { fetchConnections } from '$lib/server/connections';
-import { requireToken } from '$lib/server/guard';
-import { knownProvider } from '$lib/server/events';
-import { fetchProviders } from '$lib/server/providers';
-import { deleteSleep, fetchSleep } from '$lib/server/sleep';
-import { parsePeriod } from '$lib/filters/period';
-import { sessionFilter } from '$lib/sleep/query';
-import { isPageSize } from '$lib/lists/pagination';
+import { attempt } from '#lib/server/form.ts';
+import { userActions } from '#lib/server/user-actions.ts';
+import { fetchConnections } from '#lib/server/connections.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { knownProvider } from '#lib/server/events.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
+import { deleteSleep, fetchSleep } from '#lib/server/sleep.ts';
+import { parsePeriod } from '#lib/filters/period.ts';
+import { sessionFilter } from '#lib/sleep/query.ts';
+import { isPageSize } from '#lib/lists/pagination.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals }) => {

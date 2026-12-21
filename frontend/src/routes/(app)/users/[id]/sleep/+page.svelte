@@ -1,19 +1,19 @@
 <script lang="ts">
 	import Moon from '@lucide/svelte/icons/moon';
 	import { page } from '$app/state';
-	import FilterBar from '$lib/components/filters/FilterBar.svelte';
-	import FilterGroup from '$lib/components/filters/FilterGroup.svelte';
-	import SleepCard from '$lib/components/sleep/SleepCard.svelte';
-	import SleepSummary from '$lib/components/sleep/SleepSummary.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import CursorBar from '$lib/components/events/CursorBar.svelte';
-	import DeleteEventDialog from '$lib/components/events/DeleteEventDialog.svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import { RESULTS } from '$lib/components/ui/table';
-	import { providerLabel } from '$lib/providers/labels';
-	import type { SleepSession } from '$lib/sleep/types';
-	import { cursorHrefs, filterSearch } from '$lib/lists/cursor';
+	import FilterBar from '#lib/components/filters/FilterBar.svelte';
+	import FilterGroup from '#lib/components/filters/FilterGroup.svelte';
+	import SleepCard from '#lib/components/sleep/SleepCard.svelte';
+	import SleepSummary from '#lib/components/sleep/SleepSummary.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import CursorBar from '#lib/components/events/CursorBar.svelte';
+	import DeleteEventDialog from '#lib/components/events/DeleteEventDialog.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
+	import { RESULTS } from '#lib/components/ui/table.ts';
+	import { providerLabel } from '#lib/providers/labels.ts';
+	import type { SleepSession } from '#lib/sleep/types.ts';
+	import { cursorHrefs, filterSearch } from '#lib/lists/cursor.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

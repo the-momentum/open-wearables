@@ -1,10 +1,13 @@
-import type { SubmitFunction } from '@sveltejs/kit';
+import type { SubmitFunction } from '$app/forms';
 import { markChanged } from './resource.svelte';
 
 /**
  * Shared submit behaviour: track submission, and by default never reset -
  * fields are bound to local state, and a failed submit must keep what was
  * typed. `reset` is for the one form where keeping it would be wrong.
+ *
+ * `navigate: false` because `action="?/save"` replaces the query string, and
+ * following it would drop the filters and page the reader has in the URL.
  */
 export function createSubmitFlag(
 	onSuccess?: (data?: Record<string, unknown>) => void,
@@ -20,7 +23,7 @@ export function createSubmitFlag(
 				markChanged();
 				onSuccess?.(result.data);
 			}
-			await update({ reset });
+			await update({ reset, navigate: false });
 		};
 	};
 
@@ -31,6 +34,12 @@ export function createSubmitFlag(
 		enhance
 	};
 }
+
+/** Plain `use:enhance`, minus the navigation that would drop the query string. */
+export const stayOnPage: SubmitFunction =
+	() =>
+	({ update }) =>
+		update({ navigate: false });
 
 /** A dialog form is the same thing, plus closing itself once it succeeds. */
 export const createDialogSubmit = (close: () => void) => createSubmitFlag(close);

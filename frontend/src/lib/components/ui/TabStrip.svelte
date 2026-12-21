@@ -3,7 +3,7 @@
 	import { navigating } from '$app/state';
 	import BetaTag from './BetaTag.svelte';
 	import ScrollFade from './ScrollFade.svelte';
-	import { cn } from '$lib/utils/cn';
+	import { cn } from '#lib/utils/cn.ts';
 	import { ICON } from './icon';
 
 	export type Tab = {

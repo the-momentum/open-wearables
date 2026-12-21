@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
-	import { createCopier } from '$lib/utils/clipboard.svelte';
-	import { cn } from '$lib/utils/cn';
+	import { createCopier } from '#lib/utils/clipboard.svelte.ts';
+	import { cn } from '#lib/utils/cn.ts';
 	import { buttonClass, ICON_BUTTON } from './button';
 	import { ICON } from './icon';
 

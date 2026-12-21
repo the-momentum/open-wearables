@@ -1,6 +1,6 @@
 <script lang="ts">
-	import logotype from '$lib/assets/logotype.svg?raw';
-	import { cn } from '$lib/utils/cn';
+	import logotype from '#lib/assets/logotype.svg?raw';
+	import { cn } from '#lib/utils/cn.ts';
 
 	let { class: className }: { class?: string } = $props();
 </script>
