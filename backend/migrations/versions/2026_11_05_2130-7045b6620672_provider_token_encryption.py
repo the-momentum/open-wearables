@@ -1,7 +1,7 @@
 """provider token encryption
 
 Revision ID: 7045b6620672
-Revises: 3f6b9c2d8e41
+Revises: 67de921ac7cd
 
 Records when this release reached the database and a fingerprint (HMAC) of its SECRET_KEY; seven days later the app
 starts encrypting provider OAuth tokens and webhook secrets (app/utils/token_encryption.py).
@@ -21,7 +21,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 # revision identifiers, used by Alembic.
 revision: str = "7045b6620672"
-down_revision: Union[str, None] = "3f6b9c2d8e41"
+down_revision: Union[str, None] = "67de921ac7cd"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
