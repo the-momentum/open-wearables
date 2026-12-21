@@ -384,7 +384,9 @@ class Settings(BaseSettings):
 
     # SDK BATCH DELIVERY
     # Retries of one SDK upload after a transient failure (database, broker, object storage), with
-    # exponential backoff from sdk_upload_retry_base_seconds, capped at 10 minutes per wait.
+    # exponential backoff from sdk_upload_retry_base_seconds, capped at 10 minutes per wait. Only a
+    # batch whose body is in S3 gets these; an inline one is retried once, right away, because a
+    # waiting retry sits in worker memory with its whole body.
     sdk_upload_max_retries: int = Field(5, ge=0, le=10)
     sdk_upload_retry_base_seconds: int = Field(30, ge=1)
     # How often the sweep runs that requeues offloaded batches nobody finished, and how long a batch

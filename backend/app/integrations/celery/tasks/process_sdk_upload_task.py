@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from botocore.exceptions import ClientError
 from celery import Task, shared_task
 from sqlalchemy.orm import Session
 
@@ -47,6 +48,10 @@ logger = get_logger(__name__)
 
 # The longest wait between two attempts, so a retry never sits in a worker past the broker's visibility timeout.
 MAX_RETRY_COUNTDOWN_SECONDS = 600
+# A batch whose body travels in the message gets one immediate retry only (a deadlock, a dropped
+# connection). Waiting retries are ETA messages the worker keeps in memory, so during an outage
+# they would pull the inline backlog (about 84 KB each) out of Redis into the worker.
+INLINE_MAX_RETRIES = 1
 # Stored on the batch record; a database error's text is reduced by public_error_text first.
 MAX_ERROR_LENGTH = 1000
 
@@ -106,8 +111,9 @@ def _batch_outcomes(
 @shared_task(
     name=CeleryTask.PROCESS_SDK_UPLOAD,
     bind=True,
-    # Acknowledged once the attempt ends, so a worker that dies mid-batch leaves the message to be delivered again.
-    acks_late=True,
+    # Early ack on purpose. sdk_sync runs on a threads pool, so a batch that crashes the worker
+    # would take every queue on it down again on each redelivery, with no delivery limit. A
+    # batch with a stored body that a dead worker never finished is queued again by the sweep.
     max_retries=settings.sdk_upload_max_retries,
 )
 def process_sdk_upload(
@@ -124,9 +130,11 @@ def process_sdk_upload(
     """
     Process SDK data import asynchronously.
 
-    A transient failure (database, Redis, object storage) is retried with backoff; anything
-    else fails the batch, which is recorded on its ``sdk_batch`` row. Replaying a batch is
-    safe: every write path upserts or skips what is already stored.
+    A transient failure (database, Redis, object storage) is retried: with backoff when the
+    body is stored (``payload_ref``), the retry then carries only the reference; once right away
+    when it is inline. A stored batch that runs out of retries stays ``received`` for the
+    requeue sweep. Anything else fails the batch, which is recorded on its ``sdk_batch`` row.
+    Replaying a batch is safe: every write path upserts or skips what is already stored.
 
     Args:
         content: The request content as string (JSON or multipart data). None when the
@@ -135,8 +143,9 @@ def process_sdk_upload(
         user_id: User ID to associate with the data
         provider: Import provider - "apple", "samsung", "health_connect"
         batch_id: Unique batch identifier for tracking (optional for backwards compatibility)
-        payload_ref: ``s3://bucket/key`` of the stored payload. When set (and ``content`` is
-            None) the body is loaded from S3 here, so it never travels through the broker.
+        payload_ref: ``s3://bucket/key`` of the stored payload: the offloaded body, or its raw
+            payload archive. When ``content`` is None the body is loaded from S3 here, so it
+            never travels through the broker.
         sync_session_id: Device-generated id shared by every batch of one historical
             export. Absent on SDK versions that do not send it yet.
         sync_type: Whether this batch belongs to a historical export or to live sync.
@@ -194,14 +203,14 @@ def process_sdk_upload(
         )
     except Exception as exc:
         error = public_error_text(exc)[:MAX_ERROR_LENGTH]
-        can_retry = (
-            is_transient_error(exc)
-            and not self.request.called_directly
-            and self.request.retries < (self.max_retries or 0)
-        )
-        if can_retry:
-            countdown = min(
-                settings.sdk_upload_retry_base_seconds * 2**self.request.retries, MAX_RETRY_COUNTDOWN_SECONDS
+        stored = payload_ref is not None
+        transient = is_transient_error(exc) and not self.request.called_directly
+        retry_limit = (self.max_retries or 0) if stored else min(INLINE_MAX_RETRIES, self.max_retries or 0)
+        if transient and self.request.retries < retry_limit:
+            countdown = (
+                min(settings.sdk_upload_retry_base_seconds * 2**self.request.retries, MAX_RETRY_COUNTDOWN_SECONDS)
+                if stored
+                else 0
             )
             logger.warning(
                 "SDK batch failed transiently; retrying",
@@ -215,7 +224,34 @@ def process_sdk_upload(
             )
             if batch_uuid is not None:
                 _update_batch(batch_uuid, lambda db: sdk_batch_repository.record_retry(db, batch_uuid, error))
-            raise self.retry(exc=exc, countdown=countdown) from exc
+            raise self.retry(
+                exc=exc,
+                countdown=countdown,
+                args=(),
+                kwargs={
+                    "content": None if stored else content,
+                    "content_type": content_type,
+                    "user_id": user_id,
+                    "provider": provider,
+                    "batch_id": batch_id,
+                    "payload_ref": payload_ref,
+                    "sync_session_id": sync_session_id,
+                    "sync_type": sync_type,
+                },
+            ) from exc
+
+        if transient and stored and batch_uuid is not None:
+            # The body is still stored, so the sweep queues the batch again once the outage is over.
+            logger.warning(
+                "SDK batch out of retries; left to the requeue sweep",
+                provider=provider,
+                action="sdk_batch_retries_exhausted",
+                batch_id=batch_id,
+                user_id=user_id,
+                error=error,
+            )
+            _update_batch(batch_uuid, lambda db: sdk_batch_repository.record_retry(db, batch_uuid, error))
+            raise
 
         if batch_uuid is not None:
             _update_batch(batch_uuid, lambda db: sdk_batch_repository.mark_failed(db, batch_uuid, error))
@@ -251,6 +287,25 @@ def _process_batch(
     if content is None and payload_ref:
         try:
             content = get_payload_from_s3(payload_ref)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") not in {"NoSuchKey", "404"}:
+                raise
+            # Usually a duplicate delivery whose first run ingested the batch and deleted the body.
+            if batch_uuid is not None and _batch_status(batch_uuid) == SdkBatchStatus.INGESTED:
+                return {"status": "skipped", "reason": "already_ingested", "batch_id": batch_id}
+            logger.warning(
+                "SDK payload no longer in S3",
+                provider=provider,
+                action="load_payload_ref",
+                batch_id=batch_id,
+                user_id=user_id,
+                payload_ref=payload_ref,
+            )
+            if batch_uuid is not None:
+                _update_batch(
+                    batch_uuid, lambda db: sdk_batch_repository.mark_failed(db, batch_uuid, "missing_payload")
+                )
+            return {"status": "error", "reason": "missing_payload", "batch_id": batch_id}
         except Exception:
             logger.error(
                 "Failed to load SDK payload from S3",
@@ -350,43 +405,55 @@ def _process_batch(
             recorded = batch_uuid is None or _update_batch(
                 batch_uuid, lambda db: sdk_batch_repository.mark_ingested(db, batch_uuid)
             )
-            if items_total:
-                # The SDK sends no day values of its own: its days and summaries are ours, so roll them up now.
-                rollup_queue.roll_up_soon()
-            # Same wording as webhook_push_task; records_saved counts samples submitted.
-            message = f"{provider.capitalize()} batch saved: {records_inserted} new, {records_updated} updated"
-            if dropped_count:
-                message += f" ({dropped_count} record(s) dropped by validation)"
-            emit_sync_completed(
-                user_uuid,
-                provider,
-                run.source,
-                scope=run.scope,
-                run_id=run.run_id,
-                status=SyncStatus.SUCCESS,
-                message=message,
-                items_processed=items_total,
-                metadata={
-                    "batch_id": batch_id,
-                    "records_saved": records_saved,
-                    "inserted": records_inserted,
-                    "updated": records_updated,
-                    "workouts_saved": workouts_saved,
-                    "sleep_saved": sleep_saved,
-                    "types": types,
-                    "dropped_count": dropped_count,
-                },
-            )
-            try_record_data_types(
-                run.run_id,
-                _batch_outcomes(types, response.spans, workouts_saved, sleep_saved, run.scope),
-                scope=run.scope,
-            )
-            if payload_ref and settings.raw_payload_storage == "disabled" and recorded:
-                # Transport-only copy and the data is committed, so drop it. A failed batch
-                # keeps its payload for diagnosis, and so does one whose record still says
-                # received: the sweep would requeue it and find no body.
-                delete_payload_from_s3(payload_ref)
+            # The data is committed, so a failure from here on must not send the batch into a retry:
+            # the retry would find it ingested and skip everything below.
+            try:
+                if items_total:
+                    # The SDK sends no day values of its own: its days and summaries are ours, so roll them up now.
+                    rollup_queue.roll_up_soon()
+                # Same wording as webhook_push_task; records_saved counts samples submitted.
+                message = f"{provider.capitalize()} batch saved: {records_inserted} new, {records_updated} updated"
+                if dropped_count:
+                    message += f" ({dropped_count} record(s) dropped by validation)"
+                emit_sync_completed(
+                    user_uuid,
+                    provider,
+                    run.source,
+                    scope=run.scope,
+                    run_id=run.run_id,
+                    status=SyncStatus.SUCCESS,
+                    message=message,
+                    items_processed=items_total,
+                    metadata={
+                        "batch_id": batch_id,
+                        "records_saved": records_saved,
+                        "inserted": records_inserted,
+                        "updated": records_updated,
+                        "workouts_saved": workouts_saved,
+                        "sleep_saved": sleep_saved,
+                        "types": types,
+                        "dropped_count": dropped_count,
+                    },
+                )
+                try_record_data_types(
+                    run.run_id,
+                    _batch_outcomes(types, response.spans, workouts_saved, sleep_saved, run.scope),
+                    scope=run.scope,
+                )
+                if payload_ref and settings.raw_payload_storage == "disabled" and recorded:
+                    # Transport-only copy and the data is committed, so drop it. A failed batch
+                    # keeps its payload for diagnosis, and so does one whose record still says
+                    # received: the sweep would requeue it and find no body.
+                    delete_payload_from_s3(payload_ref)
+            except Exception as e:
+                logger.error(
+                    "SDK batch ingested, but a follow-up step failed",
+                    exc_info=e,
+                    provider=provider,
+                    action="sdk_batch_post_ingest_failed",
+                    batch_id=batch_id,
+                    user_id=user_id,
+                )
         else:
             if batch_uuid is not None:
                 error = str(result.get("response", "Unknown error"))[:MAX_ERROR_LENGTH]

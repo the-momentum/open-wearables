@@ -156,17 +156,23 @@ With `RAW_PAYLOAD_STORAGE=disabled` the object only exists to carry the payload,
 
 ### What the `202` guarantees
 
-The endpoint records every batch in the `sdk_batch` table before it answers `202`, and the worker marks it `ingested` or `failed`. A transient failure (database, Redis, object storage) is retried with backoff first. Replaying a batch is safe: every write path upserts or skips what is already stored.
+The endpoint records every batch in the `sdk_batch` table before it answers `202`, and the worker marks it `ingested` or `failed`. Replaying a batch is safe: every write path upserts or skips what is already stored.
 
-| | Offload on | Offload off (default) |
+A batch counts as stored when its body is in S3: with `SDK_PAYLOAD_S3_OFFLOAD=true`, or with `RAW_PAYLOAD_STORAGE=s3` when the payload is under the archive size limit.
+
+| | Body stored in S3 | Body only in Redis (default) |
 |---|---|---|
-| Body kept until the batch is ingested | yes, in S3 | only in the Redis message |
-| Lost message (Redis restart or eviction, killed worker) | queued again by a sweep | lost, the record stays `received` |
+| Transient failure (database, Redis, object storage) | retried with backoff, then queued again by the sweep | retried once right away, then `failed` |
+| Lost message (Redis restart or eviction, killed worker) | queued again by the sweep | lost, the record stays `received` |
 | Broker down when the batch arrives | `202`, queued by the sweep later | `500`, the SDK sends it again |
 
-The sweep runs every `SDK_BATCH_SWEEP_INTERVAL_SECONDS` (600) and requeues offloaded batches that nothing touched for `SDK_BATCH_STALE_AFTER_MINUTES` (60), at most `SDK_BATCH_MAX_REQUEUES` (3) times before marking them `failed`. Keep the wait above your worst queue lag, or the sweep queues batches that are still waiting. Ingested records are kept for `SDK_BATCH_INGESTED_RETENTION_HOURS` (24), failed and never finished ones for `SDK_BATCH_FAILED_RETENTION_DAYS` (7). Retries are set with `SDK_UPLOAD_MAX_RETRIES` (5) and `SDK_UPLOAD_RETRY_BASE_SECONDS` (30).
+A batch whose body is only in Redis gets no waiting retries: the worker would hold each waiting one in memory, and during an outage that pulls the whole inline backlog out of Redis into the worker.
 
-Offload stays off by default because it needs a bucket, and startup fails without one. Turn it on if lost batches matter to you.
+`ingested` means the batch's own database transaction committed. Sleep is the exception: when the user's sleep lock is busy, the sleep is handed to a separate task that gives up after a few retries, and live sleep waits in Redis until it is finalized. Neither is covered by the batch record.
+
+The sweep runs every `SDK_BATCH_SWEEP_INTERVAL_SECONDS` (600) and requeues stored batches that nothing touched for `SDK_BATCH_STALE_AFTER_MINUTES` (60), at most `SDK_BATCH_MAX_REQUEUES` (3) times before marking them `failed`. Keep the wait above your worst queue lag, or the sweep queues batches that are still waiting. Ingested records are kept for `SDK_BATCH_INGESTED_RETENTION_HOURS` (24), failed and never finished ones for `SDK_BATCH_FAILED_RETENTION_DAYS` (7). Retries are set with `SDK_UPLOAD_MAX_RETRIES` (5) and `SDK_UPLOAD_RETRY_BASE_SECONDS` (30).
+
+Offload stays off by default because it needs a bucket, and startup fails without one. Turn it on (or archive to S3) if lost batches matter to you.
 
 ## Error Handling
 

@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
-from psycopg.errors import ForeignKeyViolation, NotNullViolation, UniqueViolation
+from psycopg.errors import ForeignKeyViolation, NotNullViolation, QueryCanceled, UniqueViolation
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy.exc import DataError, IntegrityError, OperationalError, StatementError
 
@@ -284,6 +284,8 @@ class TestIsTransientError:
             pytest.param(ConfigurationError("no bucket"), id="configuration"),
             pytest.param(InvalidInputError("bad"), id="client-error"),
             pytest.param(KeyError("x"), id="bug"),
+            pytest.param(OperationalError("SELECT 1", {}, QueryCanceled("timeout")), id="statement-timeout"),
+            pytest.param(QueryCanceled("timeout"), id="statement-timeout-raw"),
         ],
     )
     def test_not_retryable(self, exc: Exception) -> None:

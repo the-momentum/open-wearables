@@ -49,7 +49,7 @@ class TestOffloadDisabled:
     def test_body_is_enqueued_inline(self, client: TestClient, api_v1_prefix: str, mock_task: MagicMock) -> None:
         with (
             patch.object(settings, "sdk_payload_s3_offload", False),
-            patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True) as mock_archive,
+            patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True, return_value=None) as mock_archive,
             patch("app.api.routes.v1.sdk_sync.put_payload_to_s3", autospec=True) as mock_put,
         ):
             response = _sync(client, api_v1_prefix)
@@ -67,7 +67,7 @@ class TestOffloadEnabled:
     def test_only_a_reference_is_enqueued(self, client: TestClient, api_v1_prefix: str, mock_task: MagicMock) -> None:
         with (
             patch.object(settings, "sdk_payload_s3_offload", True),
-            patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True) as mock_archive,
+            patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True, return_value=None) as mock_archive,
             patch("app.api.routes.v1.sdk_sync.put_payload_to_s3", autospec=True, return_value=_REF),
         ):
             response = _sync(client, api_v1_prefix)
@@ -108,7 +108,7 @@ class TestBatchRecord:
     ) -> None:
         with (
             patch.object(settings, "sdk_payload_s3_offload", False),
-            patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True),
+            patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True, return_value=None),
         ):
             response = _sync(client, api_v1_prefix)
 
@@ -118,6 +118,22 @@ class TestBatchRecord:
         assert batch.user_id == UUID(_USER_ID)
         assert batch.provider == "apple"
         assert batch.payload_ref is None
+
+    def test_archived_inline_batch_is_recorded_with_the_archive_reference(
+        self, client: TestClient, api_v1_prefix: str, db: Session, mock_task: MagicMock
+    ) -> None:
+        """RAW_PAYLOAD_STORAGE=s3 already stores the body, so retries and the sweep can load it from there."""
+        with (
+            patch.object(settings, "sdk_payload_s3_offload", False),
+            patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True, return_value=_REF),
+        ):
+            response = _sync(client, api_v1_prefix)
+
+        assert response.status_code == 202
+        assert self._batch(db, mock_task).payload_ref == _REF
+        kwargs = mock_task.delay.call_args.kwargs
+        assert kwargs["payload_ref"] == _REF
+        assert '"provider": "apple"' in kwargs["content"]
 
     def test_offloaded_batch_is_recorded_with_its_reference(
         self, client: TestClient, api_v1_prefix: str, db: Session, mock_task: MagicMock
@@ -165,7 +181,7 @@ class TestBatchRecord:
         mock_task.delay.side_effect = ConnectionError("broker down")
         with (
             patch.object(settings, "sdk_payload_s3_offload", False),
-            patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True),
+            patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True, return_value=None),
             pytest.raises(ConnectionError),
         ):
             _sync(client, api_v1_prefix)

@@ -13,8 +13,12 @@ class SdkBatch(BaseDbModel):
     """One SDK upload batch the API accepted with 202, kept until it is ingested or given up on.
 
     Written before the 202 goes out, so a batch the worker never finished stays visible here.
-    Only a batch with a payload_ref (SDK_PAYLOAD_S3_OFFLOAD) can be requeued: an inline body
-    lives in the broker message alone.
+    Only a batch with a payload_ref (SDK_PAYLOAD_S3_OFFLOAD, or RAW_PAYLOAD_STORAGE=s3) can be
+    requeued: an inline body lives in the broker message alone.
+
+    Ingested means the batch's own transaction committed. Sleep the importer could not save
+    because the user's sleep lock was busy is handed to a separate task and can still be lost
+    after that, as can live sleep that waits in Redis for finalization.
     """
 
     __tablename__ = "sdk_batch"
@@ -30,7 +34,7 @@ class SdkBatch(BaseDbModel):
     user_id: Mapped[FKUser]
     provider: Mapped[str_64]
     status: Mapped[SdkBatchStatus]
-    # s3://bucket/key of the stored body; NULL when the body travelled inline in the broker.
+    # s3://bucket/key of the stored body (offloaded or archived); NULL when only the broker message holds it.
     payload_ref: Mapped[str | None]
     sync_session_id: Mapped[str | None]
     sync_type: Mapped[str_32 | None]

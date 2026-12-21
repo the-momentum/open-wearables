@@ -66,9 +66,10 @@ def sync_sdk_data(
         auth: SDK authentication (Bearer token or API key)
 
     The 202 is sent once the batch is recorded in ``sdk_batch``. With
-    ``SDK_PAYLOAD_S3_OFFLOAD`` the body is in object storage by then too, so a batch the worker
-    loses is queued again by a sweep. Without it the body lives only in the broker message: the
-    record shows the batch was never ingested, but nothing can replay it.
+    ``SDK_PAYLOAD_S3_OFFLOAD`` (or ``RAW_PAYLOAD_STORAGE=s3``) the body is in object storage by
+    then too, so a batch the worker loses is queued again by a sweep. Otherwise the body lives
+    only in the broker message: the record shows the batch was never ingested, but nothing can
+    replay it.
 
     Returns:
         UploadDataResponse with 202 status and task queued message
@@ -101,6 +102,8 @@ def sync_sdk_data(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found") from None
     # The batch record references the user, and a batch for nobody cannot be ingested anyway.
     user_service.get(db, user_uuid, raise_404=True)
+    # End the read transaction so the connection is not held idle through the S3 upload below.
+    db.commit()
 
     # Generate unique batch ID for tracking
     batch_uuid = uuid.uuid4()
@@ -140,7 +143,10 @@ def sync_sdk_data(
             source="sdk", provider=provider, payload=content_str, user_id=user_id, trace_id=batch_id
         )
     else:
-        store_raw_payload(source="sdk", provider=provider, payload=content_str, user_id=user_id, trace_id=batch_id)
+        # An archived copy lets the batch be retried and requeued from S3 like an offloaded one.
+        payload_ref = store_raw_payload(
+            source="sdk", provider=provider, payload=content_str, user_id=user_id, trace_id=batch_id
+        )
 
     if offload and payload_ref is None:
         # Fail loudly: falling back to an inline body is what fills the broker until Redis

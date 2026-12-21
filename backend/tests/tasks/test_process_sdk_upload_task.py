@@ -5,24 +5,29 @@ Tests Apple Health data import processing with user validation.
 """
 
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from botocore.exceptions import ClientError
 from celery.exceptions import Retry
+from psycopg.errors import QueryCanceled
 from pytest_mock import MockerFixture
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.integrations.celery.tasks.process_sdk_upload_task import (
+    INLINE_MAX_RETRIES,
     MAX_RETRY_COUNTDOWN_SECONDS,
     _batch_outcomes,
     process_sdk_upload,
 )
 from app.models import SdkBatch
+from app.repositories.sdk_batch_repository import sdk_batch_repository
 from app.schemas.enums import SdkBatchStatus
 from app.schemas.responses.upload import UploadDataResponse
 from app.schemas.sync_status import DataTypeKind, SyncScope, SyncStatus
@@ -173,6 +178,7 @@ class TestProcessSDKUploadTask:
 
 _MODULE = "app.integrations.celery.tasks.process_sdk_upload_task"
 _PAYLOAD_REF = "s3://bucket/raw/apple/sdk/2026-08-26/user/x.json"
+_NO_SUCH_KEY = ClientError({"Error": {"Code": "NoSuchKey"}, "ResponseMetadata": {"HTTPStatusCode": 404}}, "GetObject")
 
 
 class TestOffloadedPayload:
@@ -422,26 +428,74 @@ class TestBatchRecord:
 
         mock_delete.assert_not_called()
 
+    def test_a_missing_payload_of_an_ingested_batch_is_skipped(self, mocker: MockerFixture, worker_db: Session) -> None:
+        """A duplicate that read the status before the first run deleted the body."""
+        batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
+        mocker.patch(
+            f"{_MODULE}._batch_status", autospec=True, side_effect=[SdkBatchStatus.RECEIVED, SdkBatchStatus.INGESTED]
+        )
+        mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True, side_effect=_NO_SUCH_KEY)
+        mock_failed = mocker.patch(f"{_MODULE}.emit_sync_failed", autospec=True)
 
-class TestRetries:
-    def test_a_transient_failure_is_retried_with_backoff(
+        result = _run(batch, content=None, payload_ref=_PAYLOAD_REF)
+
+        assert result["reason"] == "already_ingested"
+        mock_failed.assert_not_called()
+
+    def test_a_missing_payload_marks_the_batch_failed_quietly(self, mocker: MockerFixture, worker_db: Session) -> None:
+        batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
+        mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True, side_effect=_NO_SUCH_KEY)
+        mock_failed = mocker.patch(f"{_MODULE}.emit_sync_failed", autospec=True)
+
+        result = _run(batch, content=None, payload_ref=_PAYLOAD_REF)
+
+        assert result["reason"] == "missing_payload"
+        mock_failed.assert_not_called()
+        worker_db.refresh(batch)
+        assert batch.status == SdkBatchStatus.FAILED
+        assert batch.error == "missing_payload"
+
+    def test_a_failure_after_ingest_is_not_retried(
         self, mocker: MockerFixture, worker_db: Session, worker_request: None
     ) -> None:
+        """The retry would find the batch ingested and skip the rest, so it would recover nothing."""
         batch = _add_batch(worker_db, UserFactory())
+        mock_import = mocker.patch(f"{_MODULE}.sdk_import_service", autospec=True)
+        mock_import.import_data_from_request.return_value = UploadDataResponse(
+            status_code=200, response="ok", records_saved=5
+        )
+        mocker.patch(f"{_MODULE}.rollup_queue.roll_up_soon", side_effect=RedisConnectionError("down"))
+        mock_retry = mocker.patch.object(process_sdk_upload, "retry", autospec=True)
+
+        _run(batch)
+
+        mock_retry.assert_not_called()
+        worker_db.refresh(batch)
+        assert batch.status == SdkBatchStatus.INGESTED
+
+
+class TestRetries:
+    def test_a_stored_batch_is_retried_with_backoff_carrying_only_its_reference(
+        self, mocker: MockerFixture, worker_db: Session, worker_request: None
+    ) -> None:
+        batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
         mock_import = mocker.patch(f"{_MODULE}.sdk_import_service", autospec=True)
         mock_import.import_data_from_request.side_effect = OperationalError("SELECT 1", {}, Exception("gone"))
         mock_retry = mocker.patch.object(process_sdk_upload, "retry", autospec=True, side_effect=Retry())
 
         with pytest.raises(Retry):
-            _run(batch)
+            # Archived inline batch: the body came in the message, the retry loads it from S3.
+            _run(batch, content="{}", payload_ref=_PAYLOAD_REF)
 
         assert mock_retry.call_args.kwargs["countdown"] == settings.sdk_upload_retry_base_seconds
+        assert mock_retry.call_args.kwargs["kwargs"]["content"] is None
+        assert mock_retry.call_args.kwargs["kwargs"]["payload_ref"] == _PAYLOAD_REF
         worker_db.refresh(batch)
         assert batch.status == SdkBatchStatus.RECEIVED
         assert batch.error == "Exception"
 
     def test_backoff_is_capped(self, mocker: MockerFixture, worker_db: Session) -> None:
-        batch = _add_batch(worker_db, UserFactory())
+        batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
         mock_import = mocker.patch(f"{_MODULE}.sdk_import_service", autospec=True)
         mock_import.import_data_from_request.side_effect = OperationalError("SELECT 1", {}, Exception("gone"))
         mock_retry = mocker.patch.object(process_sdk_upload, "retry", autospec=True, side_effect=Retry())
@@ -450,19 +504,35 @@ class TestRetries:
         process_sdk_upload.push_request(called_directly=False, retries=8)
         try:
             with pytest.raises(Retry):
-                _run(batch)
+                _run(batch, payload_ref=_PAYLOAD_REF)
         finally:
             process_sdk_upload.pop_request()
 
         assert mock_retry.call_args.kwargs["countdown"] == MAX_RETRY_COUNTDOWN_SECONDS
 
-    def test_the_last_attempt_marks_the_batch_failed(self, mocker: MockerFixture, worker_db: Session) -> None:
+    def test_an_inline_batch_is_retried_once_right_away(
+        self, mocker: MockerFixture, worker_db: Session, worker_request: None
+    ) -> None:
+        """A waiting retry would keep the whole body in worker memory as an ETA message."""
+        batch = _add_batch(worker_db, UserFactory())
+        mock_import = mocker.patch(f"{_MODULE}.sdk_import_service", autospec=True)
+        mock_import.import_data_from_request.side_effect = OperationalError("SELECT 1", {}, Exception("gone"))
+        mock_retry = mocker.patch.object(process_sdk_upload, "retry", autospec=True, side_effect=Retry())
+
+        with pytest.raises(Retry):
+            _run(batch, content='{"x": 1}')
+
+        assert mock_retry.call_args.kwargs["countdown"] == 0
+        assert mock_retry.call_args.kwargs["kwargs"]["content"] == '{"x": 1}'
+
+    def test_an_inline_batch_fails_after_its_one_retry(self, mocker: MockerFixture, worker_db: Session) -> None:
         batch = _add_batch(worker_db, UserFactory())
         mock_import = mocker.patch(f"{_MODULE}.sdk_import_service", autospec=True)
         mock_import.import_data_from_request.side_effect = OperationalError("SELECT 1", {}, Exception("gone"))
         mock_retry = mocker.patch.object(process_sdk_upload, "retry", autospec=True)
+        mock_failed = mocker.patch(f"{_MODULE}.emit_sync_failed", autospec=True)
 
-        process_sdk_upload.push_request(called_directly=False, retries=process_sdk_upload.max_retries)
+        process_sdk_upload.push_request(called_directly=False, retries=INLINE_MAX_RETRIES)
         try:
             with pytest.raises(OperationalError):
                 _run(batch)
@@ -470,8 +540,58 @@ class TestRetries:
             process_sdk_upload.pop_request()
 
         mock_retry.assert_not_called()
+        mock_failed.assert_called_once()
         worker_db.refresh(batch)
         assert batch.status == SdkBatchStatus.FAILED
+
+    def test_a_stored_batch_out_of_retries_is_left_to_the_sweep(
+        self, mocker: MockerFixture, worker_db: Session
+    ) -> None:
+        """An outage longer than the retry schedule must not fail a batch whose body is still in S3."""
+        batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
+        mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True, return_value="{}")
+        mock_import = mocker.patch(f"{_MODULE}.sdk_import_service", autospec=True)
+        mock_import.import_data_from_request.side_effect = OperationalError("SELECT 1", {}, Exception("gone"))
+        mock_retry = mocker.patch.object(process_sdk_upload, "retry", autospec=True)
+        mock_failed = mocker.patch(f"{_MODULE}.emit_sync_failed", autospec=True)
+
+        process_sdk_upload.push_request(called_directly=False, retries=process_sdk_upload.max_retries)
+        try:
+            with pytest.raises(OperationalError):
+                _run(batch, content=None, payload_ref=_PAYLOAD_REF)
+        finally:
+            process_sdk_upload.pop_request()
+
+        mock_retry.assert_not_called()
+        mock_failed.assert_not_called()
+        worker_db.refresh(batch)
+        assert batch.status == SdkBatchStatus.RECEIVED
+        claimed = sdk_batch_repository.claim_stale(
+            worker_db, datetime.now(timezone.utc) + timedelta(minutes=1), limit=10, max_requeues=3
+        )
+        assert [c.batch_id for c in claimed] == [batch.id]
+
+    def test_a_statement_timeout_is_not_retried(
+        self, mocker: MockerFixture, worker_db: Session, worker_request: None
+    ) -> None:
+        batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
+        mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True, return_value="{}")
+        mock_import = mocker.patch(f"{_MODULE}.sdk_import_service", autospec=True)
+        mock_import.import_data_from_request.side_effect = OperationalError(
+            "SELECT 1", {}, QueryCanceled("canceling statement due to statement timeout")
+        )
+        mock_retry = mocker.patch.object(process_sdk_upload, "retry", autospec=True)
+
+        with pytest.raises(OperationalError):
+            _run(batch, content=None, payload_ref=_PAYLOAD_REF)
+
+        mock_retry.assert_not_called()
+        worker_db.refresh(batch)
+        assert batch.status == SdkBatchStatus.FAILED
+
+    def test_the_task_acks_early(self) -> None:
+        """sdk_sync runs on a threads pool: a late ack would redeliver a worker-killing batch with no limit."""
+        assert not process_sdk_upload.acks_late
 
     def test_a_bug_is_not_retried(self, mocker: MockerFixture, worker_db: Session, worker_request: None) -> None:
         """The same input fails the same way on every attempt."""

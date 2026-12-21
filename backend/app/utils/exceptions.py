@@ -8,7 +8,13 @@ from fastapi import status
 from fastapi.exceptions import RequestValidationError
 from psycopg import Error as PsycopgError
 from psycopg import OperationalError as PsycopgOperationalError
-from psycopg.errors import ForeignKeyViolation, UniqueViolation
+from psycopg.errors import (
+    ForeignKeyViolation,
+    ProgramLimitExceeded,
+    QueryCanceled,
+    StatementTooComplex,
+    UniqueViolation,
+)
 from psycopg.errors import IntegrityError as PsycopgIntegrityError
 from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import TimeoutError as RedisTimeoutError
@@ -398,10 +404,18 @@ TRANSIENT_ERRORS = (
     HTTPClientError,
 )
 
+# psycopg files these under OperationalError too, but the same statement hits them again: a
+# statement timeout on an oversized batch, or a query past a server limit.
+DETERMINISTIC_DATABASE_ERRORS = (QueryCanceled, ProgramLimitExceeded, StatementTooComplex)
+
 
 def is_transient_error(exc: BaseException) -> bool:
     """Whether the same work can succeed on a later attempt. A client error, a constraint violation or a missing
     setting fails the same way every time."""
+    if isinstance(exc, DETERMINISTIC_DATABASE_ERRORS) or isinstance(
+        getattr(exc, "orig", None), DETERMINISTIC_DATABASE_ERRORS
+    ):
+        return False
     if isinstance(exc, TRANSIENT_ERRORS):
         return True
     if isinstance(exc, DBAPIError):

@@ -78,7 +78,7 @@ def store_raw_payload(
     payload: Any,
     user_id: str | None = None,
     trace_id: str | None = None,
-) -> None:
+) -> str | None:
     """Store a raw payload for debugging. No-op when disabled.
 
     Args:
@@ -87,9 +87,12 @@ def store_raw_payload(
         payload: Raw data (dict, list, or pre-serialized string)
         user_id: Optional user identifier for correlation
         trace_id: Optional trace/batch ID for correlation with processed data
+
+    Returns:
+        The ``s3://bucket/key`` reference when the payload went to S3, else None.
     """
     if _storage_backend == "disabled":
-        return
+        return None
 
     payload_str = payload if isinstance(payload, str) else json.dumps(payload, default=json_serial)
 
@@ -103,7 +106,7 @@ def store_raw_payload(
             size_bytes=size,
             max_size_bytes=_max_size_bytes,
         )
-        return
+        return None
 
     ref = None
     if _storage_backend == "log":
@@ -114,7 +117,7 @@ def store_raw_payload(
         )
 
     if _storage_backend == "s3" and ref is None:
-        return  # upload failed - there is nothing to point at
+        return None  # upload failed - there is nothing to point at
 
     # Point any Sentry error later in this request/task at the stored payload - the
     # reference only, never the content.
@@ -123,6 +126,7 @@ def store_raw_payload(
         message=f"Raw payload stored ({_storage_backend})",
         data={"ref": ref, "source": source, "provider": provider, "trace_id": trace_id, "size_bytes": size},
     )
+    return ref
 
 
 def get_payload_from_s3(ref: str) -> str:
