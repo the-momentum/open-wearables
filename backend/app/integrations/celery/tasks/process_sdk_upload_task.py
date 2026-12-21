@@ -1,9 +1,11 @@
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from celery import shared_task
+from celery import Task, shared_task
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.constants.celery_tasks import CeleryTask
@@ -12,7 +14,9 @@ from app.constants.series_types.sdk.reproductive_health import SDK_TYPE_TO_REPRO
 from app.database import SessionLocal
 from app.integrations import rollup_queue
 from app.models import User
+from app.repositories.sdk_batch_repository import sdk_batch_repository
 from app.repositories.user_repository import UserRepository
+from app.schemas.enums import SdkBatchStatus
 from app.schemas.sync_status import (
     DataTypeKind,
     DataTypeOutcome,
@@ -36,9 +40,15 @@ from app.services.sync_status_service import (
 )
 from app.services.user_connection_service import user_connection_service
 from app.utils.context import sync_run_context
+from app.utils.exceptions import is_transient_error, public_error_text
 from app.utils.structured_logging import get_logger
 
 logger = get_logger(__name__)
+
+# The longest wait between two attempts, so a retry never sits in a worker past the broker's visibility timeout.
+MAX_RETRY_COUNTDOWN_SECONDS = 600
+# Stored on the batch record; a database error's text is reduced by public_error_text first.
+MAX_ERROR_LENGTH = 1000
 
 
 def _get_import_service(provider: str) -> SDKImportService:
@@ -93,8 +103,15 @@ def _batch_outcomes(
     return outcomes
 
 
-@shared_task(name=CeleryTask.PROCESS_SDK_UPLOAD)
+@shared_task(
+    name=CeleryTask.PROCESS_SDK_UPLOAD,
+    bind=True,
+    # Acknowledged once the attempt ends, so a worker that dies mid-batch leaves the message to be delivered again.
+    acks_late=True,
+    max_retries=settings.sdk_upload_max_retries,
+)
 def process_sdk_upload(
+    self: Task,
     content: str | None,
     content_type: str,
     user_id: str,
@@ -106,6 +123,10 @@ def process_sdk_upload(
 ) -> dict[str, Any]:
     """
     Process SDK data import asynchronously.
+
+    A transient failure (database, Redis, object storage) is retried with backoff; anything
+    else fails the batch, which is recorded on its ``sdk_batch`` row. Replaying a batch is
+    safe: every write path upserts or skips what is already stored.
 
     Args:
         content: The request content as string (JSON or multipart data). None when the
@@ -127,9 +148,106 @@ def process_sdk_upload(
     if not batch_id:
         batch_id = str(uuid.uuid4())
 
+    # Validate user_id format
+    try:
+        user_uuid = UUID(user_id)
+    except ValueError:
+        logger.warning(
+            "Invalid user_id format",
+            provider=provider,
+            action="validate_user_id",
+            batch_id=batch_id,
+            user_id=user_id,
+        )
+        return {"status": "error", "reason": "invalid_user_id", "batch_id": batch_id}
+
+    batch_uuid = _as_uuid(batch_id)
+    if batch_uuid is not None and _batch_status(batch_uuid) == SdkBatchStatus.INGESTED:
+        # A redelivery, or a sweep requeue that raced the first attempt. Its payload may already be gone.
+        logger.info(
+            "SDK batch already ingested; skipping",
+            provider=provider,
+            action="sdk_batch_already_ingested",
+            batch_id=batch_id,
+            user_id=user_id,
+        )
+        return {"status": "skipped", "reason": "already_ingested", "batch_id": batch_id}
+
+    # A historical export spans many batches, so its run is keyed by the device's session
+    # id. Without one the batch is its own run, which is why live syncs are not persisted.
+    scope = SyncScope.HISTORICAL if sync_type == SyncScope.HISTORICAL and sync_session_id else SyncScope.LIVE
+    run_id = f"sdk_{sync_session_id}" if scope == SyncScope.HISTORICAL else batch_id
+    run = SyncRunContext(run_id=run_id, source=SyncSource.SDK, scope=scope)
+
+    try:
+        return _process_batch(
+            content,
+            content_type,
+            user_id,
+            user_uuid,
+            provider,
+            batch_id,
+            batch_uuid,
+            payload_ref,
+            run,
+            first_attempt=self.request.retries == 0,
+        )
+    except Exception as exc:
+        error = public_error_text(exc)[:MAX_ERROR_LENGTH]
+        can_retry = (
+            is_transient_error(exc)
+            and not self.request.called_directly
+            and self.request.retries < (self.max_retries or 0)
+        )
+        if can_retry:
+            countdown = min(
+                settings.sdk_upload_retry_base_seconds * 2**self.request.retries, MAX_RETRY_COUNTDOWN_SECONDS
+            )
+            logger.warning(
+                "SDK batch failed transiently; retrying",
+                provider=provider,
+                action="sdk_batch_retry",
+                batch_id=batch_id,
+                user_id=user_id,
+                attempt=self.request.retries + 1,
+                countdown=countdown,
+                error=error,
+            )
+            if batch_uuid is not None:
+                _update_batch(batch_uuid, lambda db: sdk_batch_repository.record_retry(db, batch_uuid, error))
+            raise self.retry(exc=exc, countdown=countdown) from exc
+
+        if batch_uuid is not None:
+            _update_batch(batch_uuid, lambda db: sdk_batch_repository.mark_failed(db, batch_uuid, error))
+        emit_sync_failed(
+            user_uuid,
+            provider,
+            run.source,
+            scope=run.scope,
+            run_id=run.run_id,
+            error=error,
+            message=f"{provider.capitalize()} batch failed",
+            metadata={"batch_id": batch_id},
+        )
+        raise
+
+
+def _process_batch(
+    content: str | None,
+    content_type: str,
+    user_id: str,
+    user_uuid: UUID,
+    provider: str,
+    batch_id: str,
+    batch_uuid: UUID | None,
+    payload_ref: str | None,
+    run: SyncRunContext,
+    *,
+    first_attempt: bool,
+) -> dict[str, Any]:
     # Payload was offloaded to S3, so the body never travelled through the broker. A read
-    # failure propagates: boto3 has already retried the transient cases, and CeleryIntegration
-    # reports the exception to Sentry.
+    # failure propagates: boto3 has already retried the transient cases, and the task
+    # retries what is left of them.
     if content is None and payload_ref:
         try:
             content = get_payload_from_s3(payload_ref)
@@ -152,26 +270,9 @@ def process_sdk_upload(
             batch_id=batch_id,
             user_id=user_id,
         )
+        if batch_uuid is not None:
+            _update_batch(batch_uuid, lambda db: sdk_batch_repository.mark_failed(db, batch_uuid, "missing_payload"))
         return {"status": "error", "reason": "missing_payload", "batch_id": batch_id}
-
-    # A historical export spans many batches, so its run is keyed by the device's session
-    # id. Without one the batch is its own run, which is why live syncs are not persisted.
-    scope = SyncScope.HISTORICAL if sync_type == SyncScope.HISTORICAL and sync_session_id else SyncScope.LIVE
-    run_id = f"sdk_{sync_session_id}" if scope == SyncScope.HISTORICAL else batch_id
-    run = SyncRunContext(run_id=run_id, source=SyncSource.SDK, scope=scope)
-
-    # Validate user_id format
-    try:
-        user_uuid = UUID(user_id)
-    except ValueError:
-        logger.warning(
-            "Invalid user_id format",
-            provider=provider,
-            action="validate_user_id",
-            batch_id=batch_id,
-            user_id=user_id,
-        )
-        return {"status": "error", "reason": "invalid_user_id", "batch_id": batch_id}
 
     # Validate user exists before processing
     with SessionLocal() as db:
@@ -195,15 +296,16 @@ def process_sdk_upload(
         provider=provider,
     )
 
-    emit_sync_started(
-        user_uuid,
-        provider,
-        run.source,
-        scope=run.scope,
-        run_id=run.run_id,
-        message=f"Processing {provider} SDK batch",
-        metadata={"batch_id": batch_id},
-    )
+    if first_attempt:
+        emit_sync_started(
+            user_uuid,
+            provider,
+            run.source,
+            scope=run.scope,
+            run_id=run.run_id,
+            message=f"Processing {provider} SDK batch",
+            metadata={"batch_id": batch_id},
+        )
 
     with (
         sync_run_context(run),
@@ -245,6 +347,9 @@ def process_sdk_upload(
         items_total = records_saved + workouts_saved + sleep_saved
 
         if isinstance(status_code, int) and 200 <= status_code < 300:
+            recorded = batch_uuid is None or _update_batch(
+                batch_uuid, lambda db: sdk_batch_repository.mark_ingested(db, batch_uuid)
+            )
             if items_total:
                 # The SDK sends no day values of its own: its days and summaries are ours, so roll them up now.
                 rollup_queue.roll_up_soon()
@@ -277,11 +382,15 @@ def process_sdk_upload(
                 _batch_outcomes(types, response.spans, workouts_saved, sleep_saved, run.scope),
                 scope=run.scope,
             )
-            if payload_ref and settings.raw_payload_storage == "disabled":
+            if payload_ref and settings.raw_payload_storage == "disabled" and recorded:
                 # Transport-only copy and the data is committed, so drop it. A failed batch
-                # keeps its payload for diagnosis.
+                # keeps its payload for diagnosis, and so does one whose record still says
+                # received: the sweep would requeue it and find no body.
                 delete_payload_from_s3(payload_ref)
         else:
+            if batch_uuid is not None:
+                error = str(result.get("response", "Unknown error"))[:MAX_ERROR_LENGTH]
+                _update_batch(batch_uuid, lambda db: sdk_batch_repository.mark_failed(db, batch_uuid, error))
             emit_sync_failed(
                 user_uuid,
                 provider,
@@ -294,3 +403,31 @@ def process_sdk_upload(
             )
 
         return {**result, "batch_id": batch_id}
+
+
+def _as_uuid(value: str) -> UUID | None:
+    try:
+        return UUID(value)
+    except ValueError:
+        return None
+
+
+def _batch_status(batch_uuid: UUID) -> SdkBatchStatus | None:
+    """None also when the batch has no record: queued before records existed, or the lookup failed."""
+    try:
+        with SessionLocal() as db:
+            return sdk_batch_repository.get_status(db, batch_uuid)
+    except Exception as e:
+        logger.warning("Could not read SDK batch record", exc_info=e, batch_id=str(batch_uuid))
+        return None
+
+
+def _update_batch(batch_uuid: UUID, change: Callable[[Session], None]) -> bool:
+    """Best-effort: a batch record that could not be updated must not turn an outcome into a different one."""
+    try:
+        with SessionLocal() as db:
+            change(db)
+        return True
+    except Exception as e:
+        logger.warning("Could not update SDK batch record", exc_info=e, batch_id=str(batch_uuid))
+        return False

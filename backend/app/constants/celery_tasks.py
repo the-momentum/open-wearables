@@ -27,6 +27,7 @@ class CeleryTask(StrEnum):
     PROCESS_AWS_UPLOAD = f"{_PREFIX}.process_aws_upload_task.process_aws_upload"
     COMPLETE_AND_PROCESS_AWS_UPLOAD = f"{_PREFIX}.process_aws_upload_task.complete_and_process_aws_upload"
     PROCESS_SDK_UPLOAD = f"{_PREFIX}.process_sdk_upload_task.process_sdk_upload"
+    REQUEUE_SDK_BATCHES = f"{_PREFIX}.requeue_sdk_batches_task.requeue_sdk_batches"
     SAVE_SDK_SLEEP = f"{_PREFIX}.save_sdk_sleep_task.save_sdk_sleep"
     PROCESS_XML_UPLOAD = f"{_PREFIX}.process_xml_upload_task.process_xml_upload"
     APPLY_PROVIDER_TOKEN_ENCRYPTION = f"{_PREFIX}.provider_token_encryption_task.apply_provider_token_encryption"

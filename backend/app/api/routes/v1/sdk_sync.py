@@ -9,6 +9,7 @@ from app.config import settings
 from app.constants.sdk_providers import SDK_PROVIDERS, normalize_sdk_provider
 from app.database import DbSession
 from app.integrations.celery.tasks.process_sdk_upload_task import process_sdk_upload
+from app.repositories.sdk_batch_repository import sdk_batch_repository
 from app.schemas.providers.mobile_sdk import SDKSyncState, SyncRequest
 from app.schemas.responses.upload import UploadDataResponse
 from app.services import user_service
@@ -41,6 +42,7 @@ def sync_sdk_data(
     body: dict,
     auth: SDKAuthDep,
     request: Request,
+    db: DbSession,
 ) -> UploadDataResponse:
     """Import health data from SDK provider asynchronously via Celery.
 
@@ -63,12 +65,17 @@ def sync_sdk_data(
         body: Health data payload
         auth: SDK authentication (Bearer token or API key)
 
+    The 202 is sent once the batch is recorded in ``sdk_batch``. With
+    ``SDK_PAYLOAD_S3_OFFLOAD`` the body is in object storage by then too, so a batch the worker
+    loses is queued again by a sweep. Without it the body lives only in the broker message: the
+    record shows the batch was never ingested, but nothing can replay it.
+
     Returns:
         UploadDataResponse with 202 status and task queued message
 
     Raises:
-        HTTPException: 403 if token doesn't match user_id, 400 if provider unsupported.
-        Payload validation runs async in the worker, not here.
+        HTTPException: 403 if token doesn't match user_id, 400 if provider unsupported,
+        404 if the user does not exist. Payload validation runs async in the worker, not here.
     """
     if auth.auth_type == "sdk_token" and (not auth.user_id or str(auth.user_id) != user_id):
         raise HTTPException(
@@ -88,8 +95,16 @@ def sync_sdk_data(
     # canonical slug has to replace the alias here rather than travel alongside it.
     body["provider"] = provider
 
+    try:
+        user_uuid = UUID(user_id)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found") from None
+    # The batch record references the user, and a batch for nobody cannot be ingested anyway.
+    user_service.get(db, user_uuid, raise_404=True)
+
     # Generate unique batch ID for tracking
-    batch_id = str(uuid.uuid4())
+    batch_uuid = uuid.uuid4()
+    batch_id = str(batch_uuid)
 
     # Extract and count data types from payload (best-effort; structure not yet validated)
     raw_data = body.get("data")
@@ -144,17 +159,44 @@ def sync_sdk_data(
         )
         raise exc
 
-    process_sdk_upload.delay(
-        content=None if offload else content_str,
-        content_type="application/json",
-        user_id=user_id,
+    # SDK versions that do not send these yet have no session, so the batch is live.
+    sync_session_id = body.get("syncSessionId")
+    sync_type = body.get("syncType")
+    # Committed before the task is queued, so the worker always finds the record it updates.
+    sdk_batch_repository.create(
+        db,
+        batch_id=batch_uuid,
+        user_id=user_uuid,
         provider=provider,
-        batch_id=batch_id,
         payload_ref=payload_ref,
-        # SDK versions that do not send these yet have no session, so the batch is live.
-        sync_session_id=body.get("syncSessionId"),
-        sync_type=body.get("syncType"),
+        sync_session_id=str(sync_session_id) if sync_session_id is not None else None,
+        sync_type=str(sync_type)[:32] if sync_type is not None else None,
     )
+
+    try:
+        process_sdk_upload.delay(
+            content=None if offload else content_str,
+            content_type="application/json",
+            user_id=user_id,
+            provider=provider,
+            batch_id=batch_id,
+            payload_ref=payload_ref,
+            sync_session_id=sync_session_id,
+            sync_type=sync_type,
+        )
+    except Exception as exc:
+        if payload_ref is None:
+            sdk_batch_repository.mark_failed(db, batch_uuid, "Could not queue the batch")
+            raise
+        # The body and its record are stored, so the sweep queues it once the broker is back.
+        logger.error(
+            "Failed to queue SDK batch; left to the requeue sweep",
+            exc_info=exc,
+            action="sdk_batch_enqueue_failed",
+            batch_id=batch_id,
+            user_id=user_id,
+            provider=provider,
+        )
 
     return UploadDataResponse(status_code=202, response="Import task queued successfully", user_id=user_id)
 

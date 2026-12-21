@@ -57,6 +57,7 @@ from app.schemas.responses.upload import UploadDataResponse
 from app.services.event_record_service import event_record_service
 from app.services.timeseries_service import timeseries_service
 from app.utils.dates import window_seconds
+from app.utils.exceptions import is_transient_error
 from app.utils.structured_logging import get_logger
 from app.utils.units import BloodGlucoseUnit, EnergyUnit, UnitConverter, VolumeUnit
 
@@ -991,6 +992,10 @@ class ImportService:
             )
 
         except Exception as e:
+            if is_transient_error(e):
+                # A later attempt can get past it, so the task retries instead of failing the batch for good.
+                db_session.rollback()
+                raise
             logger.error(
                 "SDK import failed",
                 exc_info=e,

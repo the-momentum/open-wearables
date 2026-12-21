@@ -2,12 +2,18 @@ from collections.abc import Iterable
 from typing import Any, ClassVar
 from uuid import UUID
 
+from botocore.exceptions import ClientError, HTTPClientError
+from botocore.exceptions import ConnectionError as BotoConnectionError
 from fastapi import status
 from fastapi.exceptions import RequestValidationError
 from psycopg import Error as PsycopgError
+from psycopg import OperationalError as PsycopgOperationalError
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 from psycopg.errors import IntegrityError as PsycopgIntegrityError
-from sqlalchemy.exc import IntegrityError, StatementError
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
+from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, OperationalError, StatementError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 # ORM writes raise SQLAlchemy's wrapper; writes on the raw psycopg connection (COPY) raise psycopg's own
 INTEGRITY_ERRORS = (IntegrityError, PsycopgIntegrityError)
@@ -377,6 +383,38 @@ def public_error_text(exc: BaseException) -> str:
     if isinstance(exc, PsycopgError):
         return type(exc).__name__
     return str(exc)
+
+
+# Failures of a dependency that a later attempt can get past: a dropped or exhausted database connection, a
+# deadlock or lock timeout (both OperationalError), Redis or object storage unreachable.
+TRANSIENT_ERRORS = (
+    OperationalError,
+    InterfaceError,
+    PoolTimeoutError,
+    PsycopgOperationalError,
+    RedisConnectionError,
+    RedisTimeoutError,
+    BotoConnectionError,
+    HTTPClientError,
+)
+
+
+def is_transient_error(exc: BaseException) -> bool:
+    """Whether the same work can succeed on a later attempt. A client error, a constraint violation or a missing
+    setting fails the same way every time."""
+    if isinstance(exc, TRANSIENT_ERRORS):
+        return True
+    if isinstance(exc, DBAPIError):
+        return exc.connection_invalidated
+    if isinstance(exc, ClientError):
+        error = exc.response.get("Error", {})
+        status_code = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") or 0
+        return status_code >= 500 or error.get("Code") in {"SlowDown", "Throttling", "RequestTimeout"}
+    if isinstance(exc, ConfigurationError):
+        return False
+    if isinstance(exc, AppError):
+        return exc.status_code >= 500
+    return False
 
 
 def app_error_from_integrity_error(exc: IntegrityError | PsycopgIntegrityError) -> AppError | None:

@@ -154,6 +154,20 @@ With `RAW_PAYLOAD_STORAGE=disabled` the object only exists to carry the payload,
   S3 is now on the critical path. Keep any lifecycle expiry above your worst queue lag, and expect `503` from the endpoint when the upload fails.
 </Warning>
 
+### What the `202` guarantees
+
+The endpoint records every batch in the `sdk_batch` table before it answers `202`, and the worker marks it `ingested` or `failed`. A transient failure (database, Redis, object storage) is retried with backoff first. Replaying a batch is safe: every write path upserts or skips what is already stored.
+
+| | Offload on | Offload off (default) |
+|---|---|---|
+| Body kept until the batch is ingested | yes, in S3 | only in the Redis message |
+| Lost message (Redis restart or eviction, killed worker) | queued again by a sweep | lost, the record stays `received` |
+| Broker down when the batch arrives | `202`, queued by the sweep later | `500`, the SDK sends it again |
+
+The sweep runs every `SDK_BATCH_SWEEP_INTERVAL_SECONDS` (600) and requeues offloaded batches that nothing touched for `SDK_BATCH_STALE_AFTER_MINUTES` (60), at most `SDK_BATCH_MAX_REQUEUES` (3) times before marking them `failed`. Keep the wait above your worst queue lag, or the sweep queues batches that are still waiting. Ingested records are kept for `SDK_BATCH_INGESTED_RETENTION_HOURS` (24), failed and never finished ones for `SDK_BATCH_FAILED_RETENTION_DAYS` (7). Retries are set with `SDK_UPLOAD_MAX_RETRIES` (5) and `SDK_UPLOAD_RETRY_BASE_SECONDS` (30).
+
+Offload stays off by default because it needs a bucket, and startup fails without one. Turn it on if lost batches matter to you.
+
 ## Error Handling
 
 Raw payloads storage is designed to never break your data ingestion pipeline:

@@ -8,8 +8,10 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+from botocore.exceptions import ClientError, EndpointConnectionError
 from psycopg.errors import ForeignKeyViolation, NotNullViolation, UniqueViolation
-from sqlalchemy.exc import DataError, IntegrityError, StatementError
+from redis.exceptions import ConnectionError as RedisConnectionError
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError, StatementError
 
 from app.utils.exceptions import (
     STATUS_CODE_NAMES,
@@ -30,6 +32,7 @@ from app.utils.exceptions import (
     UpstreamError,
     app_error_from_integrity_error,
     is_provider_state_error,
+    is_transient_error,
     public_error_text,
 )
 from app.utils.problem import status_code_name
@@ -245,3 +248,43 @@ class TestErrorCodes:
 
         assert specific - documented == set()
         assert documented - specific - {"VALIDATION_ERROR", "INTERNAL_ERROR"} == set()
+
+
+class TestIsTransientError:
+    """Decides whether a task retries: only a failure a later attempt can get past."""
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            pytest.param(OperationalError("SELECT 1", {}, Exception("deadlock detected")), id="database-operational"),
+            pytest.param(RedisConnectionError("refused"), id="redis-down"),
+            pytest.param(EndpointConnectionError(endpoint_url="http://s3"), id="s3-unreachable"),
+            pytest.param(
+                ClientError({"Error": {"Code": "InternalError"}, "ResponseMetadata": {"HTTPStatusCode": 500}}, "Get"),
+                id="s3-5xx",
+            ),
+            pytest.param(
+                ClientError({"Error": {"Code": "SlowDown"}, "ResponseMetadata": {"HTTPStatusCode": 503}}, "Put"),
+                id="s3-throttled",
+            ),
+            pytest.param(ServiceUnavailableError("busy"), id="app-503"),
+        ],
+    )
+    def test_retryable(self, exc: Exception) -> None:
+        assert is_transient_error(exc) is True
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            pytest.param(IntegrityError("INSERT", {}, Exception("dup")), id="constraint"),
+            pytest.param(
+                ClientError({"Error": {"Code": "NoSuchKey"}, "ResponseMetadata": {"HTTPStatusCode": 404}}, "Get"),
+                id="s3-missing-object",
+            ),
+            pytest.param(ConfigurationError("no bucket"), id="configuration"),
+            pytest.param(InvalidInputError("bad"), id="client-error"),
+            pytest.param(KeyError("x"), id="bug"),
+        ],
+    )
+    def test_not_retryable(self, exc: Exception) -> None:
+        assert is_transient_error(exc) is False

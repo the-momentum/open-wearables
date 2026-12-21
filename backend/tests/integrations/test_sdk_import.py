@@ -15,6 +15,7 @@ import pytest
 import redis
 from celery import Celery
 from pytest_mock import MockerFixture
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.constants.celery_tasks import CeleryTask
@@ -463,6 +464,64 @@ class TestAppleSDKImport:
 
         assert response.types == [SeriesType.steps.value]
         assert response.model_dump()["types"] == [SeriesType.steps.value]
+
+    def test_replaying_a_batch_stores_nothing_twice(
+        self,
+        db: Session,
+        import_service: ImportService,
+        sample_sdk_payload: dict[str, Any],
+    ) -> None:
+        """A retried or requeued batch runs the whole import again, so every write path has to tolerate it."""
+        user = UserFactory()
+        content = json.dumps(sample_sdk_payload)
+
+        def stored() -> tuple[int, int]:
+            records = db.query(EventRecord).count()
+            samples = db.query(SeriesSample).count()
+            return records, samples
+
+        first = import_service.import_data_from_request(db, content, "application/json", str(user.id))
+        after_first = stored()
+        again = import_service.import_data_from_request(db, content, "application/json", str(user.id))
+
+        assert (first.status_code, again.status_code) == (200, 200)
+        assert after_first[0] > 0
+        assert after_first[1] > 0
+        assert stored() == after_first
+
+    def test_a_transient_failure_reaches_the_task(
+        self,
+        db: Session,
+        import_service: ImportService,
+        sample_sdk_payload: dict[str, Any],
+        mocker: MockerFixture,
+    ) -> None:
+        """Turned into a 400 it would fail the batch for good; raised, the task retries it."""
+        user = UserFactory()
+        mocker.patch.object(
+            import_service, "load_data", side_effect=OperationalError("SELECT 1", {}, Exception("deadlock"))
+        )
+
+        with pytest.raises(OperationalError):
+            import_service.import_data_from_request(
+                db, json.dumps(sample_sdk_payload), "application/json", str(user.id)
+            )
+
+    def test_any_other_failure_rejects_the_batch(
+        self,
+        db: Session,
+        import_service: ImportService,
+        sample_sdk_payload: dict[str, Any],
+        mocker: MockerFixture,
+    ) -> None:
+        user = UserFactory()
+        mocker.patch.object(import_service, "load_data", side_effect=KeyError("x"))
+
+        response = import_service.import_data_from_request(
+            db, json.dumps(sample_sdk_payload), "application/json", str(user.id)
+        )
+
+        assert response.status_code == 400
 
     def test_insert_update_split_reaches_the_response(
         self,

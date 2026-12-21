@@ -34,6 +34,7 @@ from .reproductive_health import (
     OvulationTestResult,
     ReproductiveHealthType,
 )
+from .sdk_batch_status import SdkBatchStatus
 from .sdk_connection_outcome import SdkConnectionOutcome
 from .series_types import (
     SERIES_TYPE_DEFINITIONS,
@@ -90,6 +91,7 @@ __all__ = [
     "HormoneTestResult",
     "ContraceptiveMethod",
     "MenopausalState",
+    "SdkBatchStatus",
     "SdkConnectionOutcome",
     "SourceSelection",
     "TimelineBucket",
