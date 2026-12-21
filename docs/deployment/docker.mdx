@@ -214,9 +214,7 @@ By default every mobile SDK sync payload is queued in Redis. That's fine for ong
 
 In practice you will put the API and frontend behind a reverse proxy with TLS instead of exposing the container ports directly.
 
-To add Flower, run another backend container with `command: scripts/start/flower.sh` and publish port `5555`. To enable outgoing webhooks, add a `svix-server` service and a `svix` database; the development `docker-compose.yml` shows the wiring. `SVIX_DB_DSN` takes the database port from `SVIX_DB_PORT` (default 5432) instead of `DB_PORT`; override it only when your Postgres listens on another port, the bundled database included. The rest of the DSN keeps its defaults: `DB_HOST` names the server, `DB_USER` and `DB_PASSWORD` carry the credentials, so an external Postgres on another port only needs `SVIX_DB_PORT` set next to those.
-
-Upgrading a deployment that pointed `DB_PORT` at an external Postgres on a non-default port: set `SVIX_DB_PORT` to that same port before the upgrade, otherwise `svix-server` connects to 5432 and the webhooks stop. `DB_PORT` still controls the host port the bundled `db` service publishes.
+To add Flower, run another backend container with `command: scripts/start/flower.sh` and publish port `5555`. To enable outgoing webhooks, add a `svix-server` service and a `svix` database; the development `docker-compose.yml` shows the wiring. `SVIX_DB_DSN` takes its port from `SVIX_DB_PORT` (default 5432), not from `DB_PORT`, which only sets the host port of the bundled `db`. If your Postgres listens on another port, set `SVIX_DB_PORT` to it, also when upgrading a deployment that used `DB_PORT` for this.
 
 ## Logs
 
