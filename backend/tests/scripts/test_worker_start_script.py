@@ -287,10 +287,10 @@ def test_extension_worker_runs_the_extension_queues(run_worker_script: Callable)
 @pytest.mark.parametrize(
     ("env", "concurrency", "prefetch"),
     [
-        ({}, "16", "1"),
+        ({}, "16", "4"),
         ({"IO_WORKER_CONCURRENCY": "4", "IO_WORKER_PREFETCH_MULTIPLIER": "2"}, "4", "2"),
         # Celery takes 0 as "one thread per CPU", its own default
-        ({"IO_WORKER_CONCURRENCY": "0"}, "0", "1"),
+        ({"IO_WORKER_CONCURRENCY": "0"}, "0", "4"),
     ],
     ids=["defaults", "configured", "cpu_count"],
 )
@@ -304,6 +304,18 @@ def test_io_worker_concurrency_and_prefetch(
     assert "--pool=threads" in args
     assert f"--concurrency={concurrency} " in args
     assert f"--prefetch-multiplier={prefetch} " in args
+
+
+# Celery takes a prefetch multiplier of 0 as no limit, so one worker would take the whole queue
+@pytest.mark.parametrize("prefetch", ["0", "-1", "two"])
+def test_io_worker_refuses_a_prefetch_multiplier_below_one(
+    run_worker_script: Callable, tmp_path: Path, prefetch: str
+) -> None:
+    process, events_log = run_worker_script(IO_WORKER_PREFETCH_MULTIPLIER=prefetch)
+
+    assert process.wait(timeout=_TIMEOUT_S) == 1
+    assert not [event for event in _events(events_log) if event.startswith("io ")]
+    assert "IO_WORKER_PREFETCH_MULTIPLIER must be 1 or higher" in (tmp_path / "container.log").read_text()
 
 
 def test_worker_roles_start_only_the_named_workers(run_worker_script: Callable, tmp_path: Path) -> None:
