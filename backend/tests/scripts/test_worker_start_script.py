@@ -284,6 +284,28 @@ def test_extension_worker_runs_the_extension_queues(run_worker_script: Callable)
     assert "--disable-prefetch" in args
 
 
+@pytest.mark.parametrize(
+    ("env", "concurrency", "prefetch"),
+    [
+        ({}, "16", "1"),
+        ({"IO_WORKER_CONCURRENCY": "4", "IO_WORKER_PREFETCH_MULTIPLIER": "2"}, "4", "2"),
+        # Celery takes 0 as "one thread per CPU", its own default
+        ({"IO_WORKER_CONCURRENCY": "0"}, "0", "1"),
+    ],
+    ids=["defaults", "configured", "cpu_count"],
+)
+def test_io_worker_concurrency_and_prefetch(
+    run_worker_script: Callable, env: dict[str, str], concurrency: str, prefetch: str
+) -> None:
+    process, events_log = run_worker_script(**env)
+    _wait_for(events_log, "io started", "cpu started")
+
+    [args] = [event for event in _events(events_log) if event.startswith("io args ")]
+    assert "--pool=threads" in args
+    assert f"--concurrency={concurrency} " in args
+    assert f"--prefetch-multiplier={prefetch} " in args
+
+
 def test_worker_roles_start_only_the_named_workers(run_worker_script: Callable, tmp_path: Path) -> None:
     exit_gate = tmp_path / "exit"
     process, events_log = run_worker_script(

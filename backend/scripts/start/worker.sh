@@ -29,7 +29,12 @@ fi
 
 if [[ "$roles" == *,io,* ]]; then
     echo "Starting I/O worker..."
-    uv run celery -A app.main:celery_app worker --loglevel=info --pool=threads -Q default,sdk_sync,garmin_sync,webhook_sync -n io@%h &
+    # Celery's default concurrency is the host's CPU count, which ignores container CPU limits, so the same
+    # image would run, e.g., 2 threads on a small VM and 64 on a large node. 0 still selects that default.
+    # A prefetch multiplier of 1 reserves one message per thread, so short tasks don't wait for the broker,
+    # while the rest stays in the queue for other workers instead of being held here (and redelivered only
+    # after the visibility timeout if this worker is killed).
+    uv run celery -A app.main:celery_app worker --loglevel=info --pool=threads --concurrency="${IO_WORKER_CONCURRENCY:-16}" --prefetch-multiplier="${IO_WORKER_PREFETCH_MULTIPLIER:-1}" -Q default,sdk_sync,garmin_sync,webhook_sync -n io@%h &
     io_pid=$!
 fi
 
