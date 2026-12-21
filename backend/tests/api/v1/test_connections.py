@@ -9,19 +9,20 @@ Tests the /api/v1/users/{user_id}/connections endpoint including:
 - Error cases
 """
 
-from collections.abc import Generator
 from datetime import datetime, timezone
-from unittest.mock import MagicMock, patch
 from uuid import UUID
 
 import httpx
 import pytest
+import respx
+from dirty_equals import IsDatetime, IsPartialDict
 from fastapi.testclient import TestClient
+from pytest_mock import MockerFixture
 from sqlalchemy.orm import Session
 
 from app.models import DataSource, EventRecord, HealthScore, SeriesSample, User, UserConnection, WorkoutDetails
 from app.schemas.auth import ConnectionStatus
-from app.services.sdk_token_service import create_sdk_user_token
+from app.utils.security import create_access_token
 from tests.factories import (
     ApiKeyFactory,
     DataPointSeriesFactory,
@@ -35,12 +36,16 @@ from tests.factories import (
 )
 from tests.utils import api_key_headers, developer_auth_headers
 
+GARMIN_REGISTRATION_URL = "https://apis.garmin.com/partner-gateway/rest/user/registration"
+GARMIN_TOKEN_URL = "https://diauth.garmin.com/di-oauth2-service/oauth/token"
+POLAR_USERS_URL = "https://www.polaraccesslink.com/v3/users/"
+
 
 @pytest.fixture
-def mock_deregistration() -> Generator[MagicMock, None, None]:
-    """Disconnect calls the provider's deregistration endpoint; keep it off the network."""
-    with patch("httpx.delete") as mock:
-        yield mock
+def mock_deregistration(respx_mock: respx.MockRouter) -> None:
+    """Disconnect calls the provider's deregistration endpoint; answer it for Garmin and Polar."""
+    respx_mock.delete(GARMIN_REGISTRATION_URL).respond(204)
+    respx_mock.delete(url__startswith=POLAR_USERS_URL).respond(204)
 
 
 class TestConnectionsEndpoints:
@@ -184,23 +189,17 @@ class TestConnectionsEndpoints:
         assert len(data) == 1
         connection_data = data[0]
 
-        # Verify essential fields are present
-        assert "id" in connection_data
-        assert "user_id" in connection_data
-        assert "provider" in connection_data
-        assert "provider_user_id" in connection_data
-        assert "provider_username" in connection_data
-        assert "status" in connection_data
-        assert "created_at" in connection_data
-        assert "updated_at" in connection_data
-        assert "icon_url" in connection_data
-
-        # Verify values
-        assert connection_data["id"] == str(connection.id)
-        assert connection_data["user_id"] == str(user.id)
-        assert connection_data["provider"] == "garmin"
-        assert connection_data["status"] == ConnectionStatus.ACTIVE.value
-        assert connection_data["icon_url"] == "/static/provider-icons/garmin.svg"
+        assert connection_data == IsPartialDict(
+            id=str(connection.id),
+            user_id=str(user.id),
+            provider="garmin",
+            provider_user_id="test_user_123",
+            provider_username="test_user",
+            status=ConnectionStatus.ACTIVE.value,
+            created_at=IsDatetime(iso_string=True),
+            updated_at=IsDatetime(iso_string=True),
+            icon_url="/static/provider-icons/garmin.svg",
+        )
 
     def test_get_connections_missing_api_key(self, client: TestClient, db: Session) -> None:
         """Test that request without API key is rejected."""
@@ -490,12 +489,13 @@ class TestDisconnectEndpoint:
 
 def sdk_token_headers(user_id: UUID, app_id: str = "app_123") -> dict[str, str]:
     """Bearer headers for an SDK user token scoped to user_id."""
-    return {"Authorization": f"Bearer {create_sdk_user_token(app_id, str(user_id))}"}
+    token = create_access_token(subject=str(user_id), scope="sdk", app_id=app_id)
+    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.mark.usefixtures("mock_deregistration")
 class TestDisconnectWithSDKToken:
-    """SDK sign-out: DELETE /users/{user_id}/connections/{provider} with an SDK user token."""
+    """DELETE /users/{user_id}/connections/{provider} with an SDK user token."""
 
     def test_sdk_token_disconnects_own_sdk_connection(self, client: TestClient, db: Session) -> None:
         """An SDK token revokes its own user's SDK-fed connection."""
@@ -538,37 +538,55 @@ class TestDisconnectWithSDKToken:
         conn = db.query(UserConnection).filter_by(user_id=user2.id, provider="apple").one()
         assert conn.status == ConnectionStatus.ACTIVE
 
-    def test_sdk_token_cannot_disconnect_oauth_only_provider(self, client: TestClient, db: Session) -> None:
-        """An SDK token cannot revoke a provider that never arrives over the SDK."""
-        # Arrange - tokens are already cleared, so only the capability check can catch this
+    def test_sdk_token_disconnects_own_cloud_connection(
+        self, respx_mock: respx.MockRouter, client: TestClient, db: Session
+    ) -> None:
+        """The user disconnects their own cloud account: tokens cleared, provider deregistered."""
+        # Arrange
+        deregistration = respx_mock.delete(GARMIN_REGISTRATION_URL).respond(204)
         user = UserFactory()
-        UserConnectionFactory(
-            user=user,
-            provider="garmin",
-            status=ConnectionStatus.ACTIVE,
-            access_token=None,
-            refresh_token=None,
-        )
+        UserConnectionFactory(user=user, provider="garmin", status=ConnectionStatus.ACTIVE)
 
         # Act
         response = client.delete(f"/api/v1/users/{user.id}/connections/garmin", headers=sdk_token_headers(user.id))
 
         # Assert
-        assert response.status_code == 403
+        assert response.status_code == 204
+        assert deregistration.call_count == 1
         conn = db.query(UserConnection).filter_by(user_id=user.id, provider="garmin").one()
-        assert conn.status == ConnectionStatus.ACTIVE
+        assert conn.status == ConnectionStatus.REVOKED
+        assert conn.access_token is None
+        assert conn.refresh_token is None
 
-    def test_sdk_token_cannot_disconnect_cloud_connection(self, client: TestClient, db: Session) -> None:
-        """Google Health is cloud-only: its OAuth-fed row stays out of the SDK's reach."""
+    def test_sdk_token_cannot_disconnect_another_users_cloud_connection(
+        self, respx_mock: respx.MockRouter, client: TestClient, db: Session
+    ) -> None:
+        """An SDK token scoped to user1 neither revokes nor deregisters user2's cloud account."""
+        # Arrange
+        deregistration = respx_mock.delete(GARMIN_REGISTRATION_URL).respond(204)
+        user1 = UserFactory()
+        user2 = UserFactory()
+        UserConnectionFactory(user=user1, provider="garmin", status=ConnectionStatus.ACTIVE)
+        UserConnectionFactory(user=user2, provider="garmin", status=ConnectionStatus.ACTIVE)
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user2.id}/connections/garmin", headers=sdk_token_headers(user1.id))
+
+        # Assert
+        assert response.status_code == 403
+        assert deregistration.call_count == 0
+        connections = db.query(UserConnection).filter_by(provider="garmin").all()
+        assert [conn.status for conn in connections] == [ConnectionStatus.ACTIVE, ConnectionStatus.ACTIVE]
+        assert all(conn.access_token for conn in connections)
+
+    def test_sdk_token_cloud_disconnect_reason(self, mocker: MockerFixture, client: TestClient, db: Session) -> None:
+        """Google Health is cloud-only: its disconnect is the user's choice, not an SDK sign-out."""
+        mock_disconnect = mocker.patch(
+            "app.api.routes.v1.connections.user_connection_service.disconnect", autospec=True
+        )
         # Arrange
         user = UserFactory()
-        UserConnectionFactory(
-            user=user,
-            provider="google_health",
-            status=ConnectionStatus.ACTIVE,
-            access_token="secret_access",
-            refresh_token="secret_refresh",
-        )
+        UserConnectionFactory(user=user, provider="google_health", status=ConnectionStatus.ACTIVE)
 
         # Act
         response = client.delete(
@@ -576,10 +594,9 @@ class TestDisconnectWithSDKToken:
         )
 
         # Assert
-        assert response.status_code == 403
-        conn = db.query(UserConnection).filter_by(user_id=user.id, provider="google_health").one()
-        assert conn.status == ConnectionStatus.ACTIVE
-        assert conn.access_token == "secret_access"
+        assert response.status_code == 204
+        assert mock_disconnect.call_args.kwargs["oauth"] is not None
+        assert mock_disconnect.call_args.kwargs["reason"] == "app_disconnect"
 
     def test_sdk_token_disconnects_sdk_fed_connection(self, client: TestClient, db: Session) -> None:
         """Health Connect is SDK-fed and may be revoked."""
@@ -603,6 +620,93 @@ class TestDisconnectWithSDKToken:
         conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
         assert conn.status == ConnectionStatus.REVOKED
 
+    def test_sdk_token_disconnects_health_connect_via_legacy_google_alias(
+        self, client: TestClient, db: Session
+    ) -> None:
+        """Deployed Android SDKs send 'google' for Health Connect; revoke only health_connect."""
+        # Arrange
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="health_connect",
+            status=ConnectionStatus.ACTIVE,
+            access_token=None,
+            refresh_token=None,
+        )
+        UserConnectionFactory(
+            user=user,
+            provider="google_health",
+            status=ConnectionStatus.ACTIVE,
+            access_token="secret_access",
+            refresh_token="secret_refresh",
+        )
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user.id}/connections/google", headers=sdk_token_headers(user.id))
+
+        # Assert
+        assert response.status_code == 204
+        hc_conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
+        gh_conn = db.query(UserConnection).filter_by(user_id=user.id, provider="google_health").one()
+        assert hc_conn.status == ConnectionStatus.REVOKED
+        assert gh_conn.status == ConnectionStatus.ACTIVE
+        assert gh_conn.access_token == "secret_access"
+
+    def test_sdk_token_disconnects_legacy_google_alias_case_insensitive(self, client: TestClient, db: Session) -> None:
+        """SDK legacy alias matching is case-insensitive like normalize_sdk_provider."""
+        # Arrange
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="health_connect",
+            status=ConnectionStatus.ACTIVE,
+            access_token=None,
+            refresh_token=None,
+        )
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user.id}/connections/GOOGLE", headers=sdk_token_headers(user.id))
+
+        # Assert
+        assert response.status_code == 204
+        conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
+        assert conn.status == ConnectionStatus.REVOKED
+
+    def test_sdk_token_invalid_provider_returns_422(self, client: TestClient, db: Session) -> None:
+        """An unknown provider slug still returns a 422 validation error for SDK tokens."""
+        # Arrange
+        user = UserFactory()
+
+        # Act
+        response = client.delete(
+            f"/api/v1/users/{user.id}/connections/not_a_provider", headers=sdk_token_headers(user.id)
+        )
+
+        # Assert
+        assert response.status_code == 422
+
+    def test_api_key_rejects_legacy_google_alias(self, client: TestClient, db: Session) -> None:
+        """Non-SDK callers do not get the 'google' -> 'health_connect' alias."""
+        # Arrange
+        user = UserFactory()
+        UserConnectionFactory(
+            user=user,
+            provider="health_connect",
+            status=ConnectionStatus.ACTIVE,
+            access_token=None,
+            refresh_token=None,
+        )
+        api_key = ApiKeyFactory()
+        headers = api_key_headers(api_key.plain_key)
+
+        # Act
+        response = client.delete(f"/api/v1/users/{user.id}/connections/google", headers=headers)
+
+        # Assert
+        assert response.status_code == 422
+        conn = db.query(UserConnection).filter_by(user_id=user.id, provider="health_connect").one()
+        assert conn.status == ConnectionStatus.ACTIVE
+
     def test_sdk_token_on_nonexistent_connection_returns_404(self, client: TestClient, db: Session) -> None:
         """Nothing to revoke is still a 404, not a 403."""
         # Arrange
@@ -614,11 +718,13 @@ class TestDisconnectWithSDKToken:
         # Assert
         assert response.status_code == 404
 
-    @patch("app.api.routes.v1.connections.user_connection_service.disconnect")
     def test_sdk_path_skips_provider_deregistration(
-        self, mock_disconnect: MagicMock, client: TestClient, db: Session
+        self, mocker: MockerFixture, client: TestClient, db: Session
     ) -> None:
         """Signing out of an app must not deregister the user from the provider's API."""
+        mock_disconnect = mocker.patch(
+            "app.api.routes.v1.connections.user_connection_service.disconnect", autospec=True
+        )
         # Arrange
         user = UserFactory()
         UserConnectionFactory(
@@ -793,15 +899,12 @@ class TestDeleteProviderDataEndpoint:
 class TestDisconnectDeregistration:
     """Test suite for provider deregistration during disconnect."""
 
-    @patch("httpx.delete")
     def test_disconnect_calls_garmin_deregistration(
-        self, mock_httpx_delete: MagicMock, client: TestClient, db: Session
+        self, respx_mock: respx.MockRouter, client: TestClient, db: Session
     ) -> None:
         """Test that disconnecting Garmin calls the deregistration API before revoking."""
         # Arrange
-        mock_response = MagicMock()
-        mock_response.raise_for_status.return_value = None
-        mock_httpx_delete.return_value = mock_response
+        deregister = respx_mock.delete(GARMIN_REGISTRATION_URL).respond(204)
 
         user = UserFactory()
         UserConnectionFactory(
@@ -818,22 +921,19 @@ class TestDisconnectDeregistration:
 
         # Assert
         assert response.status_code == 204
-        mock_httpx_delete.assert_called_once_with(
-            "https://apis.garmin.com/partner-gateway/rest/user/registration",
-            headers={"Authorization": "Bearer garmin_access_token"},
-            timeout=30.0,
-        )
+        assert deregister.call_count == 1
+        assert deregister.calls.last.request.headers["Authorization"] == "Bearer garmin_access_token"
+        assert deregister.calls.last.request.extensions["timeout"]["read"] == 30.0
         conn = db.query(UserConnection).filter_by(user_id=user.id, provider="garmin").one()
         assert conn.status == ConnectionStatus.REVOKED
         assert conn.access_token is None
 
-    @patch("httpx.delete")
     def test_disconnect_succeeds_when_deregistration_fails(
-        self, mock_httpx_delete: MagicMock, client: TestClient, db: Session
+        self, respx_mock: respx.MockRouter, client: TestClient, db: Session
     ) -> None:
         """Test that disconnect still works when the provider deregistration API fails."""
         # Arrange
-        mock_httpx_delete.side_effect = Exception("Network error")
+        deregister = respx_mock.delete(GARMIN_REGISTRATION_URL).mock(side_effect=httpx.ConnectError("Network error"))
 
         user = UserFactory()
         UserConnectionFactory(
@@ -850,15 +950,16 @@ class TestDisconnectDeregistration:
 
         # Assert - disconnect still succeeds
         assert response.status_code == 204
+        assert deregister.call_count == 1
         conn = db.query(UserConnection).filter_by(user_id=user.id, provider="garmin").one()
         assert conn.status == ConnectionStatus.REVOKED
 
-    @patch("httpx.delete")
     def test_disconnect_skips_deregistration_when_no_token(
-        self, mock_httpx_delete: MagicMock, client: TestClient, db: Session
+        self, respx_mock: respx.MockRouter, client: TestClient, db: Session
     ) -> None:
         """Test that deregistration is skipped when connection has no access token."""
         # Arrange
+        deregister = respx_mock.delete(GARMIN_REGISTRATION_URL).respond(204)
         user = UserFactory()
         UserConnectionFactory(
             user=user,
@@ -874,20 +975,22 @@ class TestDisconnectDeregistration:
 
         # Assert
         assert response.status_code == 204
-        mock_httpx_delete.assert_not_called()
+        assert not deregister.called
 
-    @patch("httpx.post")
-    @patch("httpx.delete")
     def test_disconnect_refreshes_expired_token_before_deregistration(
-        self, mock_httpx_delete: MagicMock, mock_httpx_post: MagicMock, client: TestClient, db: Session
+        self, respx_mock: respx.MockRouter, client: TestClient, db: Session
     ) -> None:
         """An expired access token is refreshed so Garmin accepts the deregistration call."""
-        mock_httpx_post.return_value.json.return_value = {
-            "access_token": "fresh_token",
-            "refresh_token": "fresh_refresh",
-            "token_type": "Bearer",
-            "expires_in": 86400,
-        }
+        refresh = respx_mock.post(GARMIN_TOKEN_URL).respond(
+            200,
+            json={
+                "access_token": "fresh_token",
+                "refresh_token": "fresh_refresh",
+                "token_type": "Bearer",
+                "expires_in": 86400,
+            },
+        )
+        deregister = respx_mock.delete(GARMIN_REGISTRATION_URL).respond(204)
         user = UserFactory()
         UserConnectionFactory(
             user=user,
@@ -901,20 +1004,19 @@ class TestDisconnectDeregistration:
         response = client.delete(f"/api/v1/users/{user.id}/connections/garmin", headers=headers)
 
         assert response.status_code == 204
-        assert mock_httpx_delete.call_args.kwargs["headers"] == {"Authorization": "Bearer fresh_token"}
+        assert refresh.call_count == 1
+        assert deregister.call_count == 1
+        assert deregister.calls.last.request.headers["Authorization"] == "Bearer fresh_token"
         conn = db.query(UserConnection).filter_by(user_id=user.id, provider="garmin").one()
         assert conn.status == ConnectionStatus.REVOKED
         assert conn.access_token is None
 
-    @patch("httpx.post")
-    @patch("httpx.delete")
     def test_disconnect_clears_tokens_when_refresh_is_rejected(
-        self, mock_httpx_delete: MagicMock, mock_httpx_post: MagicMock, client: TestClient, db: Session
+        self, respx_mock: respx.MockRouter, client: TestClient, db: Session
     ) -> None:
         """A rejected refresh revokes the connection; disconnect must still clear its tokens."""
-        mock_httpx_post.return_value.raise_for_status.side_effect = httpx.HTTPStatusError(
-            "401", request=MagicMock(), response=MagicMock(status_code=401, text="invalid_grant")
-        )
+        refresh = respx_mock.post(GARMIN_TOKEN_URL).respond(401, text="invalid_grant")
+        deregister = respx_mock.delete(GARMIN_REGISTRATION_URL).respond(204)
         user = UserFactory()
         UserConnectionFactory(
             user=user,
@@ -927,7 +1029,8 @@ class TestDisconnectDeregistration:
         response = client.delete(f"/api/v1/users/{user.id}/connections/garmin", headers=headers)
 
         assert response.status_code == 204
-        mock_httpx_delete.assert_not_called()
+        assert refresh.call_count == 1
+        assert not deregister.called
         conn = db.query(UserConnection).filter_by(user_id=user.id, provider="garmin").one()
         assert conn.status == ConnectionStatus.REVOKED
         assert conn.access_token is None

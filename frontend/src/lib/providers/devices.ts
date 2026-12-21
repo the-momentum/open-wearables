@@ -17,7 +17,7 @@ import Thermometer from '@lucide/svelte/icons/thermometer';
 import Vibrate from '@lucide/svelte/icons/vibrate';
 import Watch from '@lucide/svelte/icons/watch';
 import type { Component } from 'svelte';
-import { humanise } from '$lib/utils/text';
+import { humanise } from '#lib/utils/text.ts';
 
 const DEVICES: Record<string, { icon: Component; label: string }> = {
 	watch: { icon: Watch, label: 'Watch' },

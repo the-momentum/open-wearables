@@ -25,10 +25,11 @@ that app, which lives on only in git history.
 - **No new environment variables.** Customers set them in their deployments, so a new
   name breaks compatibility. The only ones are `VITE_API_URL`
   (required; browser-facing, also the server's fallback) and `API_URL` (optional
-  server-side shortcut). Both are read via `$env/dynamic/*`, so one
+  server-side shortcut). Both are declared in `src/env.ts` and read via `$app/env/*` at startup, so one
   image fits any backend.
 - **No dependency before the code that needs it.** Say what it buys over the
-  platform. `bits-ui`, `shadcn-svelte` and `svelte-query` are deliberately absent.
+  platform. `bits-ui` is for the date pickers only (typed segments and a calendar
+  the platform lacks); `shadcn-svelte` and `svelte-query` are deliberately absent.
 - **Backend changes only when the task asks for them**, and never migrations
   unless asked. Remote databases (Railway, Hetzner, client prod) are read-only.
 - **The owner commits.** Propose a conventional commit name; do not commit, push,
@@ -54,7 +55,7 @@ browser --cookie ow_session (HttpOnly)--> SvelteKit server --Bearer--> FastAPI
 **The portal is stateless.** The session (tokens and developer profile) lives in
 one `HttpOnly` cookie (`server/session.ts`), so no script on the page can read it.
 Nothing needs Redis or a database, and **no new environment variable may be
-required** to run it. Anything in `$lib/server` cannot be imported by client code,
+required** to run it. Anything in `#lib/server` cannot be imported by client code,
 and the build enforces that: never re-export around it.
 
 - The backend **rotates refresh tokens and revokes the old one on first use**.
@@ -70,12 +71,15 @@ and the build enforces that: never re-export around it.
 
 | Need                    | Mechanism                                                                                                                               |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Page data               | server `load` calling `$lib/server/<domain>.ts` (`apiGet`/`apiPost`)                                                                    |
+| Page data               | server `load` calling `#lib/server/<domain>.ts` (`apiGet`/`apiPost`)                                                                    |
 | Filters, paging, period | **URL state**, parsed defensively, defaults omitted from the URL                                                                        |
 | Mutations               | form actions + `use:enhance`; `attempt()`/`describe()` in `server/form.ts`; `createSubmitFlag`/`messageFrom` in `utils/forms.svelte.ts` |
 | Slow secondary figures  | own `+server.ts` (`totals/`, `samples/`, `trends/`) fetched with `resource()`, so the page does not wait                                |
 | Optional sections       | `optional(work, fallback)`: one failing part must not take down the page                                                                |
 | Instance features       | `/config` → `fetchFeatures` in the settings layout → `data.features` (missing flag = on)                                                |
+
+An `?/action` that stays on the page never gets a bare `use:enhance`: it navigates to the
+action's URL and drops the filters. Use `createSubmitFlag` or `stayOnPage`.
 
 Routes: `(app)/` is behind the guard in `(app)/+layout.server.ts`. The public pages
 are `login`, `logout`, `accept-invite` (its path and `?token=` are fixed by the
@@ -111,16 +115,24 @@ heavy aggregate runs only on the tab that shows it.
 - Tailwind v4 with semantic tokens only (`bg-surface`, `text-muted-foreground`),
   never raw colours. Tokens are `light-dark()` pairs in `app.css`, and the theme follows
   the OS or the theme cookie.
-- Palette, fonts (Switzer 400/500, Fragment Mono), 1px Lucide stroke and 200ms
-  motion come from the Open Wearables design system. **Its 1px corners were rejected**:
-  keep our radius scale.
+- Palette, fonts (Switzer 400/500, Fragment Mono), radius scale (6/10/14), 1px Lucide
+  stroke and 200ms motion come from the Open Wearables design system in Figma.
+- **The design covers light mode only.** Dark keeps its own palette: the dark half of a
+  new token reuses a colour that palette already has. Where the design's light colour
+  fails WCAG AA as text, the token is darkened and says so in a comment.
+- Icon sizes come from `ICON` in `ui/icon.ts` (the design's scale); no other sizes.
 - Shared class strings live in `ui/button.ts`, `chip.ts`, `field.ts`, `tone.ts`,
-  `typography.ts` (`CAPTION`, `HEADING`, `NOTE`, `MICRO`, `INLINE_LINK`). Reuse them;
-  do not paste class strings.
+  `table.ts` (`LIST_FRAME`, `LIST_ROW`, `TABLE_HEAD`, ...), `typography.ts` (`CAPTION`,
+  `HEADING`, `TITLE`, `STAT`, `NOTE`, `MICRO`, `INLINE_LINK`). Reuse them; do not paste
+  class strings.
 - Component `<style>` is scoped. `app.css` holds only tokens and base element
   styles.
-- Numbers have no thousands separator (`formatNumber`). `formatCompact` is for
-  estimates only.
+- Pickers: a select's open list is styled in `app.css` (`base-select`, Chromium only;
+  elsewhere the system list). Dates use `DateField` / `DateRangeField`: bits-ui
+  segments and a drawn calendar under a fine pointer, the native input on touch.
+  Their classes live in `ui/calendar.ts`.
+- Whole numbers go through `formatNumber` (rounded, en-GB grouping). `formatCompact`
+  is for estimates, or a count squeezed onto a tile with the exact one behind it.
 
 ## Tests
 

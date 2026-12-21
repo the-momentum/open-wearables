@@ -8,8 +8,8 @@ import Shield from '@lucide/svelte/icons/shield';
 import Trophy from '@lucide/svelte/icons/trophy';
 import Zap from '@lucide/svelte/icons/zap';
 import type { Component } from 'svelte';
-import { DASH, formatDecimal, showDecimal } from '$lib/utils/format';
-import { humanise } from '$lib/utils/text';
+import { DASH, formatDecimal, showDecimal } from '#lib/utils/format.ts';
+import { humanise } from '#lib/utils/text.ts';
 import type { HealthScore } from './types';
 
 export type CategorySpec = {
@@ -17,7 +17,7 @@ export type CategorySpec = {
 	icon: Component;
 	/**
 	 * Where the readable score lives, when `value` is not it. Only resilience
-	 * needs this: `fill_missing_resilience_scores_task` stores the HRV
+	 * needs this: the resilience scores OW computed up to version 0.11 store the HRV
 	 * coefficient of variation in `value` and the 0-100 score beside it.
 	 */
 	scoreComponent?: string;
@@ -32,6 +32,7 @@ const CATEGORIES: Record<string, CategorySpec> = {
 	recovery: { label: 'Recovery', icon: HeartPulse },
 	readiness: { label: 'Readiness', icon: Zap },
 	activity: { label: 'Activity', icon: Activity },
+	previous_day_activity: { label: 'Previous day activity', icon: Activity },
 	stress: { label: 'Stress', icon: Flame },
 	body_battery: { label: 'Body battery', icon: BatteryCharging },
 	strain: { label: 'Strain', icon: Dumbbell },

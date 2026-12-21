@@ -3,14 +3,14 @@
 	import RotateCw from '@lucide/svelte/icons/rotate-cw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { enhance } from '$app/forms';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import CopyButton from '$lib/components/ui/CopyButton.svelte';
-	import IconButton from '$lib/components/ui/IconButton.svelte';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
-	import { formatDate } from '$lib/utils/datetime';
-	import { invitationTone, inviteLink } from '$lib/settings/invitations';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import CopyButton from '#lib/components/ui/CopyButton.svelte';
+	import IconButton from '#lib/components/ui/IconButton.svelte';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
+	import { formatDate } from '#lib/utils/datetime.ts';
+	import { invitationTone, inviteLink } from '#lib/settings/invitations.ts';
 	import SettingRow from '../SettingRow.svelte';
-	import type { Invitation } from '$lib/settings/types';
+	import type { Invitation } from '#lib/settings/types.ts';
 
 	let {
 		invitation,
@@ -24,16 +24,18 @@
 	const resend = createSubmitFlag();
 </script>
 
-<SettingRow>
+<SettingRow below>
 	{#snippet title()}
 		<span class="truncate text-sm font-medium text-foreground">{invitation.email}</span>
-		<Badge tone={invitationTone(invitation.status)}>{invitation.status}</Badge>
+		<Badge tone={invitationTone(invitation.status)} class="max-sm:ml-auto">
+			{invitation.status}
+		</Badge>
 	{/snippet}
 
 	{#snippet meta()}
 		<span>
 			{emailEnabled ? 'Sent' : 'Created'}
-			{formatDate(invitation.created_at)} · expires {formatDate(invitation.expires_at)}
+			{formatDate(invitation.created_at)}, expires {formatDate(invitation.expires_at)}
 		</span>
 	{/snippet}
 

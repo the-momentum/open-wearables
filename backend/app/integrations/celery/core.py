@@ -1,4 +1,5 @@
 import logging
+import socket
 import ssl
 import sys
 from logging import Formatter, LogRecord, StreamHandler, getLogger
@@ -12,7 +13,13 @@ from celery.schedules import crontab
 
 from app.config import settings
 from app.constants.celery_tasks import CeleryQueue, CeleryTask
-from app.extensions import collect_beat_schedule, collect_event_handlers, events, get_active_extensions
+from app.extensions import (
+    collect_beat_schedule,
+    collect_celery_queues,
+    collect_event_handlers,
+    events,
+    get_active_extensions,
+)
 from app.integrations.otel import init_otel, shutdown_otel
 from app.services import raw_payload_storage
 from app.utils.config_utils import LogFormat
@@ -80,7 +87,7 @@ _worker_service_name = "open-wearables-worker"
 
 
 def _worker_service_name_for(hostname: str | None) -> str:
-    # scripts/start/worker.sh names its workers io@%h and cpu@%h.
+    # scripts/start/worker.sh names its workers io@%h, cpu@%h and ext@%h.
     prefix = (hostname or "").split("@", 1)[0]
     return f"open-wearables-worker-{prefix}" if prefix and prefix != "celery" else "open-wearables-worker"
 
@@ -161,6 +168,22 @@ def init_raw_payload_storage(**kwargs) -> None:
     )
 
 
+def _tcp_keepalive_options() -> dict[int, int]:
+    """Broker keepalive timings, keyed by this platform's TCP socket-option numbers.
+
+    The numbers differ per OS: Linux has TCP_KEEPIDLE=4, TCP_KEEPINTVL=5, TCP_KEEPCNT=6,
+    while macOS calls the idle option TCP_KEEPALIVE and numbers them 0x10, 0x101, 0x102,
+    so the numbers come from the socket module and options it lacks are left out.
+    """
+    idle = getattr(socket, "TCP_KEEPIDLE", getattr(socket, "TCP_KEEPALIVE", None))
+    timings = (
+        (idle, 60),  # 60s idle before probing
+        (getattr(socket, "TCP_KEEPINTVL", None), 10),  # 10s between probes
+        (getattr(socket, "TCP_KEEPCNT", None), 3),  # 3 failed probes -> drop
+    )
+    return {option: value for option, value in timings if option is not None}
+
+
 def create_celery() -> Celery:
     celery_app = cast(Celery, current_celery_app)
     celery_app.conf.update(
@@ -173,9 +196,7 @@ def create_celery() -> Celery:
         # dead socket so the connection is recycled instead of blocking indefinitely.
         broker_transport_options={
             "socket_keepalive": True,
-            # Linux TCP socket-option ints: 4=TCP_KEEPIDLE (60s idle before probing),
-            # 5=TCP_KEEPINTVL (10s between probes), 6=TCP_KEEPCNT (3 failed probes -> drop).
-            "socket_keepalive_options": {4: 60, 5: 10, 6: 3},
+            "socket_keepalive_options": _tcp_keepalive_options(),
             # redis-py periodic health check: PING idle pooled connections so a dead one is
             # replaced rather than handed to the next publish/consume.
             "health_check_interval": 30,
@@ -191,7 +212,7 @@ def create_celery() -> Celery:
         result_expires=3600,
         control_queue_ttl=300,
         control_queue_expires=300,
-        task_queues={queue: {} for queue in CeleryQueue},
+        task_queues={queue: {} for queue in (*CeleryQueue, *collect_celery_queues())},
         task_routes={
             CeleryTask.PROCESS_SDK_UPLOAD: {"queue": CeleryQueue.SDK_SYNC},
             CeleryTask.SAVE_SDK_SLEEP: {"queue": CeleryQueue.SDK_SYNC},
@@ -288,20 +309,6 @@ def create_celery() -> Celery:
         celery_app.conf.beat_schedule["run-daily-archival"] = {
             "task": CeleryTask.RUN_DAILY_ARCHIVAL,
             "schedule": crontab(hour=3, minute=0),  # Daily at 03:00 UTC
-            "args": (),
-            "kwargs": {},
-        }
-
-    if settings.ow_scores_enabled:
-        celery_app.conf.beat_schedule["fill-missing-sleep-scores"] = {
-            "task": CeleryTask.FILL_MISSING_SLEEP_SCORES,
-            "schedule": float(settings.sleep_score_interval_seconds),
-            "args": (),
-            "kwargs": {},
-        }
-        celery_app.conf.beat_schedule["fill-missing-resilience-scores"] = {
-            "task": CeleryTask.FILL_MISSING_RESILIENCE_SCORES,
-            "schedule": float(settings.resilience_score_interval_seconds),
             "args": (),
             "kwargs": {},
         }

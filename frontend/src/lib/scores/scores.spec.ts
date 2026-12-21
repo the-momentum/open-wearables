@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localDayKey } from '$lib/utils/format';
+import { localDayKey } from '#lib/utils/format.ts';
 import { byCategory, componentsOf, knownCategory, rawReading, scoreOf } from './categories';
 import { detailSections, hasDetail } from './details';
 import { groupByDay } from './group';
@@ -236,6 +236,15 @@ describe('byCategory', () => {
 			'sleep',
 			'readiness',
 			'strain'
+		]);
+	});
+
+	it('knows previous_day_activity and puts it right after activity', () => {
+		expect(knownCategory('previous_day_activity')).toBe(true);
+		expect(['stress', 'previous_day_activity', 'activity'].sort(byCategory)).toEqual([
+			'activity',
+			'previous_day_activity',
+			'stress'
 		]);
 	});
 

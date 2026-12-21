@@ -1,4 +1,4 @@
-import type { Paginated } from '$lib/lists/types';
+import type { Paginated } from '#lib/lists/types.ts';
 
 export type ConnectionStatus = 'active' | 'revoked' | 'expired';
 

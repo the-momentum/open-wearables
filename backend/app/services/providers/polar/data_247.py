@@ -36,6 +36,7 @@ from app.schemas.providers.polar import (
     ContinuousHeartRateJSON,
     DailyActivityJSON,
     NightlyRechargeJSON,
+    PhysicalInfoJSON,
     PolarWebhookEventType,
     SleepJSON,
 )
@@ -165,10 +166,40 @@ class Polar247Data(Base247DataTemplate):
     # Sleep - GET /v3/users/sleep, GET /v3/users/sleep/{date} and GET /v3/users/sleep/available
     # -------------------------------------------------------------------------
 
-    def _get_available_sleep_dates(self, db: DbSession, user_id: UUID) -> set[date]:
+    @staticmethod
+    def _night_window(night: dict[str, Any]) -> tuple[datetime, datetime] | None:
+        try:
+            start, end = datetime.fromisoformat(night["start_time"]), datetime.fromisoformat(night["end_time"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return (start, end) if start.tzinfo and end.tzinfo else None
+
+    def _get_available_sleep(self, db: DbSession, user_id: UUID) -> dict[date, tuple[datetime, datetime] | None]:
+        """Dates with sleep in the last 28 days, with the night's start and end when Polar gives them."""
         response = self._make_api_request(db, user_id, "/v3/users/sleep/available")
         nights = (response or {}).get("available", [])
-        return {date.fromisoformat(night["date"]) for night in nights if night.get("date")}
+        return {date.fromisoformat(night["date"]): self._night_window(night) for night in nights if night.get("date")}
+
+    @staticmethod
+    def _unstored_late_nights(
+        db: DbSession, user_id: UUID, late: dict[date, tuple[datetime, datetime] | None]
+    ) -> set[date]:
+        """Late nights with no stored Polar sleep by id or, as after a merge with the next night, by overlap."""
+        stored_ids = event_record_service.crud.get_by_external_ids(
+            db, user_id, [f"sleep-{d}" for d in late], provider=ProviderName.POLAR
+        )
+        late = {d: window for d, window in late.items() if f"sleep-{d}" not in stored_ids}
+        windows = [window for window in late.values() if window]
+        if not windows:
+            return set(late)
+        stored = event_record_service.crud.sleep_windows(
+            db, user_id, min(s for s, _ in windows), max(e for _, e in windows), ProviderName.POLAR
+        )
+        return {
+            d
+            for d, window in late.items()
+            if window is None or not any(s < window[1] and e > window[0] for s, e in stored)
+        }
 
     def get_sleep_data(
         self,
@@ -180,9 +211,12 @@ class Polar247Data(Base247DataTemplate):
         date_range = {
             start_time.date() + timedelta(days=i) for i in range((end_time.date() - start_time.date()).days + 1)
         }
-        available_dates = self._get_available_sleep_dates(db, user_id)
+        available = self._get_available_sleep(db, user_id)
+        # Nights show up in /sleep/available after the watch syncs, often after their date left the window
+        late = {d: window for d, window in available.items() if d not in date_range}
+        late_dates = self._unstored_late_nights(db, user_id, late) if late else set()
         sleep_data = []
-        for d in date_range.intersection(available_dates):
+        for d in sorted(date_range.intersection(available) | late_dates):
             response = self._make_api_request(db, user_id, f"/v3/users/sleep/{d.isoformat()}")
             if response:
                 sleep_data.append(response)
@@ -223,7 +257,6 @@ class Polar247Data(Base247DataTemplate):
     ) -> list[TimeSeriesSampleCreate]:
         return [
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user_id,
                 provider=ProviderName.POLAR,
                 source=ProviderName.POLAR,
@@ -385,7 +418,6 @@ class Polar247Data(Base247DataTemplate):
                     continue
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -431,7 +463,6 @@ class Polar247Data(Base247DataTemplate):
             counts = dict(points)
         return [
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user_id,
                 provider=ProviderName.POLAR,
                 source=ProviderName.POLAR,
@@ -481,7 +512,6 @@ class Polar247Data(Base247DataTemplate):
             samples_dict = {s.sample_time: s.heart_rate for s in parsed.heart_rate_samples if s.sample_time}
             samples.extend(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     provider=ProviderName.POLAR,
                     source=ProviderName.POLAR,
@@ -608,7 +638,6 @@ class Polar247Data(Base247DataTemplate):
                 if sleep_start is not None and night_samples:
                     samples.extend(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             provider=ProviderName.POLAR,
                             source=ProviderName.POLAR,
@@ -622,7 +651,6 @@ class Polar247Data(Base247DataTemplate):
                 if value is not None:
                     samples.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             provider=ProviderName.POLAR,
                             source=ProviderName.POLAR,
@@ -774,7 +802,32 @@ class Polar247Data(Base247DataTemplate):
         return scores
 
     # -------------------------------------------------------------------------
-    # Elixir — Body Temperature: GET /v3/users/body-temperature
+    # Elixir biosensing: GET /v3/users/biosensing/*
+    # -------------------------------------------------------------------------
+
+    def _get_biosensing(
+        self,
+        db: DbSession,
+        user_id: UUID,
+        endpoint: str,
+        start_time: datetime,
+        end_time: datetime,
+    ) -> list[dict[str, Any]]:
+        """Fetch a biosensing list endpoint; Polar enforces a max 28-day window per request."""
+        # Polar takes dates, both ends inclusive, so the chunks advance by date: advancing by
+        # datetime would skip the last day when the window ends earlier in the day than it starts.
+        results: list[dict[str, Any]] = []
+        chunk_start = start_time.date()
+        last_day = end_time.date()
+        while chunk_start <= last_day:
+            chunk_end = min(chunk_start + timedelta(days=27), last_day)
+            params = {"from": chunk_start.isoformat(), "to": chunk_end.isoformat()}
+            results.extend(self._make_api_request(db, user_id, endpoint, params=params) or [])
+            chunk_start = chunk_end + timedelta(days=1)
+        return results
+
+    # -------------------------------------------------------------------------
+    # Elixir — Body Temperature: GET /v3/users/biosensing/bodytemperature
     # -------------------------------------------------------------------------
 
     def get_body_temperature_data(
@@ -784,9 +837,7 @@ class Polar247Data(Base247DataTemplate):
         start_time: datetime,
         end_time: datetime,
     ) -> list[dict[str, Any]]:
-        params = {"from": start_time.date().isoformat(), "to": end_time.date().isoformat()}
-        response = self._make_api_request(db, user_id, "/v3/users/body-temperature", params=params)
-        return response or []
+        return self._get_biosensing(db, user_id, "/v3/users/biosensing/bodytemperature", start_time, end_time)
 
     def normalize_body_temperature(
         self,
@@ -805,7 +856,6 @@ class Polar247Data(Base247DataTemplate):
             anchor = datetime.fromisoformat(parsed.start_time)
             samples.extend(
                 TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user_id,
                     provider=ProviderName.POLAR,
                     source=ProviderName.POLAR,
@@ -819,7 +869,7 @@ class Polar247Data(Base247DataTemplate):
         return samples
 
     # -------------------------------------------------------------------------
-    # Elixir — Sleep Skin Temperature: GET /v3/users/sleep-skin-temperature
+    # Elixir — Sleep Skin Temperature: GET /v3/users/biosensing/skintemperature
     # -------------------------------------------------------------------------
 
     def get_sleep_skin_temperature_data(
@@ -829,9 +879,7 @@ class Polar247Data(Base247DataTemplate):
         start_time: datetime,
         end_time: datetime,
     ) -> list[dict[str, Any]]:
-        params = {"from": start_time.date().isoformat(), "to": end_time.date().isoformat()}
-        response = self._make_api_request(db, user_id, "/v3/users/sleep-skin-temperature", params=params)
-        return response or []
+        return self._get_biosensing(db, user_id, "/v3/users/biosensing/skintemperature", start_time, end_time)
 
     def normalize_sleep_skin_temperature(
         self,
@@ -844,11 +892,11 @@ class Polar247Data(Base247DataTemplate):
                 continue
             if not parsed.sleep_date:
                 continue
-            recorded_at = datetime.fromisoformat(parsed.sleep_date)
+            # A bare date, anchored to UTC midnight like the Nightly Recharge night.
+            recorded_at = datetime.fromisoformat(parsed.sleep_date).replace(tzinfo=timezone.utc)
             if parsed.sleep_time_skin_temperature_celsius is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -861,7 +909,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.deviation_from_baseline_celsius is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -874,7 +921,7 @@ class Polar247Data(Base247DataTemplate):
         return samples
 
     # -------------------------------------------------------------------------
-    # Elixir — SpO2: GET /v3/users/spo2
+    # Elixir — SpO2: GET /v3/users/biosensing/spo2
     # -------------------------------------------------------------------------
 
     def get_spo2_data(
@@ -884,9 +931,7 @@ class Polar247Data(Base247DataTemplate):
         start_time: datetime,
         end_time: datetime,
     ) -> list[dict[str, Any]]:
-        params = {"from": start_time.date().isoformat(), "to": end_time.date().isoformat()}
-        response = self._make_api_request(db, user_id, "/v3/users/spo2", params=params)
-        return response or []
+        return self._get_biosensing(db, user_id, "/v3/users/biosensing/spo2", start_time, end_time)
 
     def normalize_spo2(
         self,
@@ -903,7 +948,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.blood_oxygen_percent is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -915,7 +959,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.heart_rate_variability_ms is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -927,7 +970,7 @@ class Polar247Data(Base247DataTemplate):
         return samples
 
     # -------------------------------------------------------------------------
-    # Elixir — Wrist ECG: GET /v3/users/wrist-ecg
+    # Elixir — Wrist ECG: GET /v3/users/biosensing/ecg
     # -------------------------------------------------------------------------
 
     def get_wrist_ecg_data(
@@ -937,9 +980,7 @@ class Polar247Data(Base247DataTemplate):
         start_time: datetime,
         end_time: datetime,
     ) -> list[dict[str, Any]]:
-        params = {"from": start_time.date().isoformat(), "to": end_time.date().isoformat()}
-        response = self._make_api_request(db, user_id, "/v3/users/wrist-ecg", params=params)
-        return response or []
+        return self._get_biosensing(db, user_id, "/v3/users/biosensing/ecg", start_time, end_time)
 
     def normalize_wrist_ecg(
         self,
@@ -956,7 +997,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.heart_rate_variability_ms is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -968,7 +1008,6 @@ class Polar247Data(Base247DataTemplate):
             if parsed.average_heart_rate_bpm is not None:
                 samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         provider=ProviderName.POLAR,
                         source=ProviderName.POLAR,
@@ -980,21 +1019,53 @@ class Polar247Data(Base247DataTemplate):
         return samples
 
     # -------------------------------------------------------------------------
-    # Persistence helpers
+    # Physical info: GET /v3/users/physical-info
     # -------------------------------------------------------------------------
 
-    @staticmethod
-    def _claim_night_stored_without_id(db: DbSession, user_id: UUID, record: EventRecordCreate) -> None:
-        """Give the record's id to the Polar night stored without one that it overlaps, so the save replaces it.
+    def get_physical_info(self, db: DbSession, user_id: UUID) -> dict[str, Any] | None:
+        response = self._make_api_request(db, user_id, "/v3/users/physical-info")
+        return response if isinstance(response, dict) else None
 
-        Polar keeps one sleep per date, so an overlapping night is this one, moved or not. Nights stored before
-        Polar sleep carried an id, by an old pod during a deploy, or without stages by dedupe_polar_sleep have none.
+    def normalize_physical_info(
+        self,
+        raw: dict[str, Any] | None,
+        user_id: UUID,
+    ) -> list[TimeSeriesSampleCreate]:
+        """Weight and VO2max, stamped when the user's physical settings last changed.
+
+        The endpoint returns current values only, so the change time keeps a value that
+        did not change at the same timestamp on every sync.
         """
-        stored = event_record_service.find_adjacent_sleep_record(
-            db, user_id, record.start_datetime, record.end_datetime, 0, source=record.source, provider=record.provider
+        if raw is None:
+            return []
+        if (parsed := self._parse(raw, PhysicalInfoJSON, user_id, "physical_info")) is None:
+            return []
+        stamp = parsed.modified or parsed.created
+        if not stamp:
+            return []
+        recorded_at = datetime.fromisoformat(stamp)
+        if recorded_at.tzinfo is None:
+            recorded_at = recorded_at.replace(tzinfo=timezone.utc)
+        values = (
+            (SeriesType.weight, parsed.weight),
+            (SeriesType.vo2_max, parsed.vo2_max),
         )
-        if stored is not None and stored.external_id is None:
-            stored.external_id = record.external_id
+        return [
+            TimeSeriesSampleCreate(
+                user_id=user_id,
+                provider=ProviderName.POLAR,
+                source=ProviderName.POLAR,
+                recorded_at=recorded_at,
+                value=value,
+                series_type=series_type,
+            )
+            for series_type, value in values
+            if value is not None and value > 0
+        ]
+
+    # -------------------------------------------------------------------------
+    # Persistence helpers
+    # -------------------------------------------------------------------------
 
     def _save_timeseries(self, db: DbSession, samples: list[TimeSeriesSampleCreate]) -> WriteCounts:
         counts = WriteCounts(0, 0)
@@ -1024,9 +1095,9 @@ class Polar247Data(Base247DataTemplate):
             case PolarWebhookEventType.SLEEP:
                 count = 0
                 for record, detail, score, hr_samples in self.normalize_sleep([raw], user_id):
-                    self._claim_night_stored_without_id(db, user_id, record)
+                    event_record_service.claim_sleep_stored_without_id(db, user_id, record)
                     stored = event_record_service.create_or_merge_sleep(
-                        db, user_id, record, detail, settings.sleep_end_gap_minutes
+                        db, user_id, record, detail, settings.sleep_end_gap_minutes, merge_adjacent=False
                     )
                     count += 1
                     if score:
@@ -1046,6 +1117,9 @@ class Polar247Data(Base247DataTemplate):
 
             case PolarWebhookEventType.SLEEP_WISE_CIRCADIAN_BEDTIME:
                 return {"circadian_bedtime": self._save_scores(db, self.normalize_circadian_bedtime([raw], user_id))}
+
+            case PolarWebhookEventType.PHYSICAL_INFORMATION:
+                return {"physical_info": self._save_timeseries(db, self.normalize_physical_info(raw, user_id))}
 
             case _:
                 logger.warning(
@@ -1116,9 +1190,9 @@ class Polar247Data(Base247DataTemplate):
             if sleep_starts is not None and record.external_id:
                 sleep_starts[record.external_id.removeprefix("sleep-")] = record.start_datetime
             try:
-                self._claim_night_stored_without_id(db, user_id, record)
+                event_record_service.claim_sleep_stored_without_id(db, user_id, record)
                 stored = event_record_service.create_or_merge_sleep(
-                    db, user_id, record, detail, settings.sleep_end_gap_minutes
+                    db, user_id, record, detail, settings.sleep_end_gap_minutes, merge_adjacent=False
                 )
                 count += 1
                 # A re-sync keeps the stored night, not the id normalize_sleep drew for it
@@ -1195,6 +1269,9 @@ class Polar247Data(Base247DataTemplate):
             ),
             "wrist_ecg": lambda: self._save_timeseries(
                 db, self.normalize_wrist_ecg(self.get_wrist_ecg_data(db, user_id, start_time, end_time), user_id)
+            ),
+            "physical_info": lambda: self._save_timeseries(
+                db, self.normalize_physical_info(self.get_physical_info(db, user_id), user_id)
             ),
         }
 

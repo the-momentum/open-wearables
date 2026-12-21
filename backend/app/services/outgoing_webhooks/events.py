@@ -8,10 +8,12 @@ happens in the worker process.
 from __future__ import annotations
 
 import re
+from hashlib import sha256
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from celery import current_app as celery_app
+from kombu.exceptions import EncodeError
 
 from app.constants.celery_tasks import CeleryTask
 from app.constants.devices_map import resolve_device_name
@@ -32,6 +34,7 @@ SVIX_MAX_SAMPLES_PER_EVENT = 2500
 # Svix eventId must match [a-zA-Z0-9\-_.] — colons, plus-signs, and other
 # characters in ISO 8601 timestamps are not allowed.
 _SVIX_ID_SAFE = re.compile(r"[^a-zA-Z0-9\-_.]")
+_SVIX_ID_MAX = 256  # Svix answers 422 for a longer eventId
 
 
 def _safe_key(raw: str) -> str:
@@ -60,6 +63,9 @@ def _dispatch(
             args=[event_type, payload],
             kwargs={"channels": channels, "idempotency_key": idempotency_key},
         )
+    except EncodeError as e:
+        # A bug in the emitter, not an outage
+        logger.error("Webhook event payload can't be serialized", event_type=event_type, exc_info=e)
     except Exception as e:
         logger.warning("Could not enqueue webhook event", event_type=event_type, exc_info=e)
 
@@ -189,6 +195,47 @@ def on_menstrual_cycle_created(
             },
         },
         idempotency_key=f"menstrual_cycle.created.{record_id}",
+        channels=[f"user.{user_id}"],
+    )
+
+
+def on_reproductive_health_created(
+    *,
+    record_id: UUID,
+    user_id: UUID,
+    provider: str,
+    device: str | None,
+    entry_type: str | None,
+    start_time: str,
+    end_time: str | None,
+    zone_offset: str | None,
+    value: str | None = None,
+    cycle_start: bool | None = None,
+    protection_used: bool | None = None,
+    cervical_mucus_sensation: str | None = None,
+    sync: dict[str, str] | None = None,
+) -> None:
+    """Dispatch the reproductive_health.created webhook for a newly saved entry."""
+    _dispatch(
+        WebhookEventType.REPRODUCTIVE_HEALTH_CREATED,
+        {
+            "type": WebhookEventType.REPRODUCTIVE_HEALTH_CREATED,
+            "data": {
+                "id": str(record_id),
+                "user_id": str(user_id),
+                "type": entry_type,
+                "start_time": start_time,
+                "end_time": end_time,
+                "zone_offset": zone_offset,
+                "source": {"provider": provider, "device": device},
+                "value": value,
+                "cycle_start": cycle_start,
+                "protection_used": protection_used,
+                "cervical_mucus_sensation": cervical_mucus_sensation,
+                "sync": sync,
+            },
+        },
+        idempotency_key=f"reproductive_health.created.{record_id}",
         channels=[f"user.{user_id}"],
     )
 
@@ -428,7 +475,10 @@ def on_sync_completed(
     message: str | None = None,
     items_processed: int | None = None,
     metadata: dict[str, Any] | None = None,
+    window_start: str | None = None,
+    window_end: str | None = None,
 ) -> None:
+    """Announce that a run finished, with the range it covered when it knows one."""
     _dispatch(
         WebhookEventType.SYNC_COMPLETED,
         {
@@ -442,6 +492,7 @@ def on_sync_completed(
                 "message": message,
                 "items_processed": items_processed,
                 "metadata": metadata or {},
+                "window": {"start": window_start, "end": window_end} if window_end else None,
             },
         },
         idempotency_key=f"sync.completed.{run_id}",
@@ -535,4 +586,23 @@ def on_sync_data_type_finished(
         },
         idempotency_key=_safe_key(f"{event_type}.{run_id}.{data_type}"),
         channels=[f"user.{user_id}"],
+    )
+
+
+def on_extension_event(
+    event_type: str, data: dict[str, Any], *, user_id: UUID | None, idempotency_key: str | None
+) -> None:
+    """An extension's own event; app.extensions.webhooks.emit checks that the extension declares it."""
+    # Set before enqueueing: a retry re-sends to every developer, and only the same event id stops a second delivery.
+    key = idempotency_key or uuid4().hex
+    # A type has no "-", so no other type and key give the same id.
+    event_id = f"{event_type}-{key}"
+    if _SVIX_ID_SAFE.search(key) or len(event_id) > _SVIX_ID_MAX:
+        # Not _safe_key: rec:1 and rec/1 would share an id, and Svix would drop the second event as a duplicate.
+        event_id = sha256(event_id.encode()).hexdigest()
+    _dispatch(
+        event_type,
+        {"type": event_type, "data": {**data, "user_id": str(user_id)} if user_id else data},
+        channels=[f"user.{user_id}"] if user_id else None,
+        idempotency_key=event_id,
     )

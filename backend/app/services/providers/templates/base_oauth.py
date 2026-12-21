@@ -72,6 +72,7 @@ class BaseOAuthTemplate(ABC):
 
     use_pkce: bool = False
     auth_method: AuthenticationMethod = AuthenticationMethod.BASIC_AUTH
+    use_token_scope_fallback: bool = True
 
     def get_authorization_url(self, user_id: UUID, redirect_uri: str | None = None) -> tuple[str, str]:
         """Generates the provider's authorization URL.
@@ -258,6 +259,19 @@ class BaseOAuthTemplate(ABC):
 
         return code_verifier, code_challenge
 
+    def peek_state(self, state: str) -> OAuthState | None:
+        """The stored state without consuming it, to know where to send the user if the flow fails."""
+        state_data = self.redis_client.get(f"oauth_state:{state}")
+        if not state_data:
+            return None
+        state_dict = json.loads(state_data.decode("utf-8") if isinstance(state_data, bytes) else str(state_data))
+        state_dict.pop("code_verifier", None)
+        return OAuthState.model_validate(state_dict)
+
+    def discard_state(self, state: str) -> None:
+        """Drop a state the provider ended with an error; it can never complete."""
+        self.redis_client.delete(f"oauth_state:{state}")
+
     def _validate_state(self, state: str) -> tuple[OAuthState, str | None]:
         """Validates and consumes the OAuth state from Redis."""
         redis_key = f"oauth_state:{state}"
@@ -369,6 +383,15 @@ class BaseOAuthTemplate(ABC):
             action="deregister_user",
         )
 
+    def _is_valid_stored_scope(self, scope: str) -> bool:
+        """Return whether a previously stored connection scope is valid for this provider.
+
+        Providers whose stored ``scope`` uses a different vocabulary from OAuth token
+        scopes (e.g. Garmin API permissions) override this so reconnecting when the
+        permissions fetch fails clears stale OAuth token scopes instead of keeping them.
+        """
+        return True
+
     def _get_provider_user_info(self, token_response: OAuthTokenResponse, user_id: str) -> dict[str, str | None]:
         """Extracts provider user info. Default implementation returns None."""
         return {"user_id": None, "username": None}
@@ -385,7 +408,7 @@ class BaseOAuthTemplate(ABC):
         provider_user_id = user_info.get("user_id")
         provider_username = user_info.get("username")
 
-        scope = user_info.get("scope") or token_response.scope
+        scope = user_info.get("scope") or (token_response.scope if self.use_token_scope_fallback else None)
 
         token_expires_at = datetime.now(timezone.utc) + timedelta(seconds=token_response.expires_in)
 
@@ -397,6 +420,11 @@ class BaseOAuthTemplate(ABC):
 
         if existing_connection:
             was_inactive = existing_connection.status != ConnectionStatus.ACTIVE
+            clear_scope = (
+                scope is None
+                and existing_connection.scope is not None
+                and not self._is_valid_stored_scope(existing_connection.scope)
+            )
             # Update tokens, user info, and scope
             self.connection_repo.update_connection_info(
                 db,
@@ -407,6 +435,7 @@ class BaseOAuthTemplate(ABC):
                 provider_user_id=provider_user_id,
                 provider_username=provider_username,
                 scope=scope,
+                clear_scope=clear_scope,
             )
             if was_inactive:
                 on_connection_created(

@@ -3,9 +3,9 @@
 	import Flame from '@lucide/svelte/icons/flame';
 	import Route from '@lucide/svelte/icons/route';
 	import Timer from '@lucide/svelte/icons/timer';
-	import EventTotals from '$lib/components/events/EventTotals.svelte';
-	import { DASH, formatDistance, formatDuration, formatNumber } from '$lib/utils/format';
-	import type { WorkoutTotals } from '$lib/workouts/totals';
+	import EventTotals from '#lib/components/events/EventTotals.svelte';
+	import { DASH, formatDistance, formatDuration, formatNumber } from '#lib/utils/format.ts';
+	import type { WorkoutTotals } from '#lib/workouts/totals.ts';
 
 	let { userId, search }: { userId: string; search: string } = $props();
 </script>

@@ -1,17 +1,27 @@
 <script lang="ts">
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import { ICON } from '#lib/components/ui/icon.ts';
 	import { enhance } from '$app/forms';
-	import type { Provider } from '$lib/server/providers';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
-	import ProviderLogo from '$lib/components/providers/ProviderLogo.svelte';
+	import type { Provider } from '#lib/server/providers.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
+	import ProviderLogo from '#lib/components/providers/ProviderLogo.svelte';
 
-	let { provider, returnUrl }: { provider: Provider; returnUrl: string | null } = $props();
+	let {
+		provider,
+		returnUrl,
+		token
+	}: { provider: Provider; returnUrl: string | null; token: string } = $props();
 
 	const submit = createSubmitFlag();
 </script>
 
-<form method="POST" action="?/connect" use:enhance={submit.enhance}>
+<!-- The token rides in the action URL so a no-JS post lands back on a page that still has it. -->
+<form
+	method="POST"
+	action="?/connect&{new URLSearchParams({ t: token })}"
+	use:enhance={submit.enhance}
+>
 	<input type="hidden" name="provider" value={provider.provider} />
 	{#if returnUrl}
 		<input type="hidden" name="return_url" value={returnUrl} />
@@ -32,9 +42,9 @@
 		</span>
 
 		{#if submit.submitting}
-			<LoaderCircle size={18} aria-hidden="true" class="shrink-0 animate-spin text-primary" />
+			<LoaderCircle size={ICON.md} aria-hidden="true" class="shrink-0 animate-spin text-primary" />
 		{:else}
-			<ChevronRight size={18} aria-hidden="true" class="shrink-0 text-muted-foreground" />
+			<ChevronRight size={ICON.md} aria-hidden="true" class="shrink-0 text-muted-foreground" />
 		{/if}
 	</button>
 </form>

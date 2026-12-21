@@ -3,8 +3,9 @@
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
 	import { page } from '$app/state';
-	import { applyTheme, type Theme } from '$lib/theme';
-	import { cn } from '$lib/utils/cn';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { applyTheme, type Theme } from '#lib/theme.ts';
+	import { cn } from '#lib/utils/cn.ts';
 
 	const OPTIONS = [
 		{ value: 'system', label: 'Auto', icon: Monitor },
@@ -46,7 +47,7 @@
 				active ? 'text-inverted-foreground' : 'text-muted-foreground hover:text-foreground'
 			)}
 		>
-			<option.icon size={14} aria-hidden="true" />
+			<option.icon size={ICON.xs} aria-hidden="true" />
 		</button>
 	{/each}
 </div>

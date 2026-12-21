@@ -63,6 +63,8 @@ class SDKMetricType(StrEnum):
     ANDROID_BASAL_METABOLIC_RATE = "BASAL_METABOLIC_RATE"
     APPLE_STAND_TIME = "HKQuantityTypeIdentifierAppleStandTime"
     APPLE_EXERCISE_TIME = "HKQuantityTypeIdentifierAppleExerciseTime"
+    ANDROID_ACTIVITY_INTENSITY_MODERATE = "ACTIVITY_INTENSITY_MODERATE"
+    ANDROID_ACTIVITY_INTENSITY_VIGOROUS = "ACTIVITY_INTENSITY_VIGOROUS"
     FLIGHTS_CLIMBED = "HKQuantityTypeIdentifierFlightsClimbed"
     ANDROID_FLOORS_CLIMBED = "FLOORS_CLIMBED"
 
@@ -118,11 +120,13 @@ class SDKMetricType(StrEnum):
     FORCED_VITAL_CAPACITY = "HKQuantityTypeIdentifierForcedVitalCapacity"
     FORCED_EXPIRATORY_VOLUME_1 = "HKQuantityTypeIdentifierForcedExpiratoryVolume1"
     PEAK_EXPIRATORY_FLOW_RATE = "HKQuantityTypeIdentifierPeakExpiratoryFlowRate"
-    BASAL_BODY_TEMPERATURE = "HKQuantityTypeIdentifierBasalBodyTemperature"
+    APPLE_BASAL_BODY_TEMPERATURE = "HKQuantityTypeIdentifierBasalBodyTemperature"
+    ANDROID_BASAL_BODY_TEMPERATURE = "BASAL_BODY_TEMPERATURE"
     SLEEPING_BREATHING_DISTURBANCES = "HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances"
 
     # Body Metrics - Extended
     WAIST_CIRCUMFERENCE = "HKQuantityTypeIdentifierWaistCircumference"
+    HIP_CIRCUMFERENCE = "HKQuantityTypeIdentifierHipCircumference"
     INSULIN_DELIVERY = "HKQuantityTypeIdentifierInsulinDelivery"
 
     # Behavioral
@@ -257,6 +261,11 @@ class SDKMetricType(StrEnum):
     ANDROID_DIETARY_FOLIC_ACID = "DIETARY_FOLIC_ACID"
 
 
+# Health Connect's ActivityIntensityRecord has no value of its own: its minutes are the record's length.
+INTERVAL_MINUTE_METRIC_TYPES: frozenset[SDKMetricType] = frozenset(
+    {SDKMetricType.ANDROID_ACTIVITY_INTENSITY_MODERATE, SDKMetricType.ANDROID_ACTIVITY_INTENSITY_VIGOROUS}
+)
+
 METRIC_TYPE_TO_SERIES_TYPE: dict[SDKMetricType, SeriesType] = {
     # Heart & Cardiovascular
     SDKMetricType.APPLE_HEART_RATE: SeriesType.heart_rate,
@@ -279,7 +288,8 @@ METRIC_TYPE_TO_SERIES_TYPE: dict[SDKMetricType, SeriesType] = {
     SDKMetricType.ANDROID_BLOOD_PRESSURE_DIASTOLIC: SeriesType.blood_pressure_diastolic,
     SDKMetricType.APPLE_RESPIRATORY_RATE: SeriesType.respiratory_rate,
     SDKMetricType.ANDROID_RESPIRATORY_RATE: SeriesType.respiratory_rate,
-    SDKMetricType.BASAL_BODY_TEMPERATURE: SeriesType.body_temperature,
+    SDKMetricType.APPLE_BASAL_BODY_TEMPERATURE: SeriesType.basal_body_temperature,
+    SDKMetricType.ANDROID_BASAL_BODY_TEMPERATURE: SeriesType.basal_body_temperature,
     SDKMetricType.SLEEPING_BREATHING_DISTURBANCES: SeriesType.sleeping_breathing_disturbances,
     # Blood & Respiratory - Extended
     SDKMetricType.BLOOD_ALCOHOL_CONTENT: SeriesType.blood_alcohol_content,
@@ -304,6 +314,7 @@ METRIC_TYPE_TO_SERIES_TYPE: dict[SDKMetricType, SeriesType] = {
     SDKMetricType.ANDROID_BODY_TEMPERATURE: SeriesType.body_temperature,
     # Body Composition - Extended
     SDKMetricType.WAIST_CIRCUMFERENCE: SeriesType.waist_circumference,
+    SDKMetricType.HIP_CIRCUMFERENCE: SeriesType.hip_circumference,
     # Fitness Metrics
     SDKMetricType.APPLE_VO2_MAX: SeriesType.vo2_max,
     SDKMetricType.ANDROID_VO2_MAX: SeriesType.vo2_max,
@@ -317,6 +328,8 @@ METRIC_TYPE_TO_SERIES_TYPE: dict[SDKMetricType, SeriesType] = {
     SDKMetricType.ANDROID_BASAL_METABOLIC_RATE: SeriesType.basal_energy,
     SDKMetricType.APPLE_STAND_TIME: SeriesType.stand_time,
     SDKMetricType.APPLE_EXERCISE_TIME: SeriesType.exercise_time,
+    SDKMetricType.ANDROID_ACTIVITY_INTENSITY_MODERATE: SeriesType.exercise_time,
+    SDKMetricType.ANDROID_ACTIVITY_INTENSITY_VIGOROUS: SeriesType.exercise_time,
     SDKMetricType.FLIGHTS_CLIMBED: SeriesType.flights_climbed,
     SDKMetricType.ANDROID_FLOORS_CLIMBED: SeriesType.flights_climbed,
     SDKMetricType.PHYSICAL_EFFORT: SeriesType.physical_effort,

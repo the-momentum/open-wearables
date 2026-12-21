@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import DialogActions from '$lib/components/ui/DialogActions.svelte';
-	import PasswordField from '$lib/components/ui/PasswordField.svelte';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { MIN_PASSWORD_LENGTH } from '$lib/settings/password';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import DialogActions from '#lib/components/ui/DialogActions.svelte';
+	import PasswordField from '#lib/components/ui/PasswordField.svelte';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
 
 	let {
 		open = $bindable(false),
@@ -39,12 +38,7 @@
 			label="Current password"
 			autocomplete="current-password"
 		/>
-		<PasswordField
-			name="new_password"
-			label="New password"
-			autocomplete="new-password"
-			placeholder="At least {MIN_PASSWORD_LENGTH} characters"
-		/>
+		<PasswordField name="new_password" label="New password" autocomplete="new-password" />
 		<PasswordField
 			name="confirm_password"
 			label="Confirm new password"

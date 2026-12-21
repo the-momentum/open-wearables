@@ -2,9 +2,9 @@ import Flame from '@lucide/svelte/icons/flame';
 import Footprints from '@lucide/svelte/icons/footprints';
 import HeartPulse from '@lucide/svelte/icons/heart-pulse';
 import Mountain from '@lucide/svelte/icons/mountain';
-import { maybe, toFieldGroups, type GroupSpec } from '$lib/events/fields';
-import type { FieldGroup } from '$lib/components/ui/FieldGroups.svelte';
-import { formatDistance, formatDuration, formatNumber } from '$lib/utils/format';
+import { maybe, toFieldGroups, type GroupSpec } from '#lib/events/fields.ts';
+import type { FieldGroup } from '#lib/components/ui/FieldGroups.svelte';
+import { formatDistance, formatDuration, formatNumber } from '#lib/utils/format.ts';
 import type { ActivityDay } from './types';
 
 const minutes = (value: number | null | undefined) =>

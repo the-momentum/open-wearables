@@ -1,4 +1,4 @@
-import { humanise } from '$lib/utils/text';
+import { humanise } from '#lib/utils/text.ts';
 import type { Meal } from './types';
 
 /** Providers send the type lower or upper case (`BEFORE_DINNER` from Google). */

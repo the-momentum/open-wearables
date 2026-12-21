@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { slowNavigation } from '$lib/utils/navigation.svelte';
-	import { isWithin } from '$lib/utils/url';
+	import { slowNavigation } from '#lib/utils/navigation.svelte.ts';
+	import { isWithin } from '#lib/utils/url.ts';
 	import TabSkeleton from './TabSkeleton.svelte';
 
 	let { within, children }: { within: string; children: Snippet } = $props();
@@ -17,8 +17,11 @@
 {#if switching}
 	<TabSkeleton />
 {:else}
+	<!-- Stacks a tab's sections, so no tab needs a wrapper of its own. -->
 	<div
-		class="transition-opacity duration-150 {refreshing ? 'pointer-events-none opacity-60' : ''}"
+		class="flex flex-col gap-4 transition-opacity duration-150 {refreshing
+			? 'pointer-events-none opacity-60'
+			: ''}"
 		aria-busy={refreshing}
 	>
 		{@render children()}

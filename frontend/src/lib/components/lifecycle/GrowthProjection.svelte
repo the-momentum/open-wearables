@@ -1,10 +1,10 @@
 <script lang="ts">
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import { TONE_COLOUR } from '$lib/components/ui/tone';
-	import { FOOTNOTE, MICRO } from '$lib/components/ui/typography';
-	import { GROWTH } from '$lib/lifecycle/growth';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import { TONE_COLOUR } from '#lib/components/ui/tone.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { GROWTH } from '#lib/lifecycle/growth.ts';
 	import {
 		dailyIngest,
 		growthOf,
@@ -12,9 +12,9 @@
 		project,
 		PROJECTION_MONTHS,
 		ROLLUP_RATIO_LABEL
-	} from '$lib/lifecycle/projection';
-	import type { Policy, StorageEstimate } from '$lib/lifecycle/types';
-	import { formatBytes } from '$lib/utils/format';
+	} from '#lib/lifecycle/projection.ts';
+	import type { Policy, StorageEstimate } from '#lib/lifecycle/types.ts';
+	import { formatBytes } from '#lib/utils/format.ts';
 	import ProjectionChart from './ProjectionChart.svelte';
 
 	let { storage, policy }: { storage: StorageEstimate; policy: Policy } = $props();
@@ -30,7 +30,7 @@
 
 <Card icon={TrendingUp} title="Growth projection" description={growth.description}>
 	{#snippet action()}
-		<Badge tone={growth.tone} class="font-mono">{growth.label}</Badge>
+		<Badge tone={growth.tone}>{growth.label}</Badge>
 	{/snippet}
 
 	<div class="flex flex-col gap-4">
@@ -49,12 +49,12 @@
 
 		<ProjectionChart {points} {colour} />
 
-		<div class="flex flex-col gap-1 {FOOTNOTE}">
+		<div class="flex flex-col gap-1 {MICRO}">
 			{#if storage.live_row_count > 0}
 				<p>
-					Daily ingest ≈ <strong class="font-medium text-muted-foreground"
-						>{formatBytes(dailyIngest(storage))}/day</strong
-					>
+					Daily ingest ≈ <strong class="font-medium">
+						{formatBytes(dailyIngest(storage))}/day
+					</strong>
 					- the live table ({formatBytes(liveBytes(storage))}) over the {Math.max(
 						storage.live_data_span_days,
 						1

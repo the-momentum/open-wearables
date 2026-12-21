@@ -604,7 +604,6 @@ class Whoop247Data(Base247DataTemplate):
                 if latest_height is None or abs(latest_height - height_cm) > Decimal("0.01"):
                     samples_to_create.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=recorded_at,
@@ -631,7 +630,6 @@ class Whoop247Data(Base247DataTemplate):
                 if latest_weight is None or abs(latest_weight - weight) > Decimal("0.01"):
                     samples_to_create.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=recorded_at,
@@ -789,7 +787,6 @@ class Whoop247Data(Base247DataTemplate):
                 try:
                     samples_to_create.append(
                         TimeSeriesSampleCreate(
-                            id=uuid4(),
                             user_id=user_id,
                             source=self.provider_name,
                             recorded_at=timestamp,
@@ -1034,7 +1031,6 @@ class Whoop247Data(Base247DataTemplate):
 
         daily_samples = [
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user_id,
                 source=self.provider_name,
                 recorded_at=recorded_at,

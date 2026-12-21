@@ -37,7 +37,10 @@ keywords: ["android health connect troubleshooting", "health connect permissions
     4. **Check min SDK:**
        Your app's `minSdk` must be 29 or higher.
 
-    5. **Check Health Connect package query:**
+    5. **Check the activity aliases:**
+       Health Connect needs two [activity aliases](/sdk/android#android-configuration) in your app's manifest.
+
+    6. **Check Health Connect package query:**
        The SDK declares this in its manifest, but verify it merged correctly:
        ```xml
        <queries>
@@ -120,7 +123,7 @@ keywords: ["android health connect troubleshooting", "health connect permissions
        WorkManager handles background scheduling. Verify it's not constrained:
        ```kotlin
        val workInfos = WorkManager.getInstance(context)
-           .getWorkInfosByTag("health_sync")
+           .getWorkInfosForUniqueWork("health_sync_periodic")
            .get()
        for (info in workInfos) {
            Log.d("SDK", "Work state: ${info.state}")
@@ -142,12 +145,12 @@ keywords: ["android health connect troubleshooting", "health connect permissions
   </Accordion>
 
   <Accordion title="Sign-in fails">
-    **Symptoms:** Exception when calling `signIn()`.
+    **Symptoms:** `isSessionValid()` is still `false` after `signIn()`. The SDK logs an error instead of throwing.
 
     **Solutions:**
 
     1. **Check credentials:**
-       Ensure you provide either (`accessToken` + optional `refreshToken`) or `apiKey`:
+       Ensure you provide either `accessToken` and `refreshToken`, or `apiKey`:
        ```kotlin
        // Token-based (recommended)
        sdk.signIn(
@@ -174,8 +177,8 @@ keywords: ["android health connect troubleshooting", "health connect permissions
 
     4. **Listen for auth errors:**
        ```kotlin
-       sdk.authErrorListener = { error ->
-           Log.e("SDK", "Auth error: $error")
+       sdk.authErrorListener = { statusCode, message ->
+           Log.e("SDK", "Auth error $statusCode: $message")
        }
        ```
   </Accordion>
@@ -203,9 +206,13 @@ keywords: ["android health connect troubleshooting", "health connect permissions
 
     4. **Reset anchors for full sync:**
        ```kotlin
+       val sdk = OpenWearablesHealthSDK.getInstance()
+
        sdk.stopBackgroundSync()
        sdk.resetAnchors()
-       sdk.startBackgroundSync()
+       // Throws IllegalStateException if the user isn't signed in
+       sdk.startBackgroundSync(syncDaysBack = 0)
+       Log.d("SDK", "Sync active: ${sdk.isSyncActive()}") // Expected: true
        ```
 
     5. **Check permissions:**
@@ -324,8 +331,8 @@ sdk.logListener = { message ->
     Log.d("HealthSDK", message)
 }
 
-sdk.authErrorListener = { error ->
-    Log.e("HealthSDK", "Auth error: $error")
+sdk.authErrorListener = { statusCode, message ->
+    Log.e("HealthSDK", "Auth error $statusCode: $message")
 }
 ```
 

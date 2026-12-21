@@ -2,14 +2,28 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
-from app.constants.series_types.sdk import SDKMetricType, SleepPhase, WorkoutStatisticType
+from app.constants.series_types.sdk import (
+    INTERVAL_MINUTE_METRIC_TYPES,
+    SDKMetricType,
+    SleepPhase,
+    WorkoutStatisticType,
+)
 from app.constants.workout_types import SDKWorkoutType
 from app.schemas.sync_status import SyncScope
 
@@ -78,8 +92,14 @@ class MetricRecord(BaseModel):
     endDate: datetime
     zoneOffset: str | None = None
     source: SourceInfo | None = None
-    value: Decimal
-    unit: str | None
+    value: Decimal = Field(
+        description="Ignored for ACTIVITY_INTENSITY_MODERATE and ACTIVITY_INTENSITY_VIGOROUS: "
+        "their minutes are computed from startDate and endDate."
+    )
+    unit: str | None = Field(
+        description="Ignored for ACTIVITY_INTENSITY_MODERATE and ACTIVITY_INTENSITY_VIGOROUS: "
+        "their minutes are computed from startDate and endDate."
+    )
     count: int | None = Field(
         None,
         description=(
@@ -87,6 +107,12 @@ class MetricRecord(BaseModel):
         ),
     )
     metadata: list[dict[str, Any]] | dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _interval_holds_minutes(self) -> MetricRecord:
+        if self.type in INTERVAL_MINUTE_METRIC_TYPES and self.endDate <= self.startDate:
+            raise ValueError("endDate must be after startDate for a record whose minutes are its length")
+        return self
 
 
 class SleepRecord(BaseModel):
@@ -203,6 +229,23 @@ class Workout(BaseModel):
     metadata: list[dict[str, Any]] | dict[str, Any] | None = None
 
 
+MAX_REPLACE_RANGE = timedelta(days=1)
+
+
+class ReplaceRange(BaseModel):
+    """A range of one type whose stored samples the batch replaces, sent for a day the device deleted from."""
+
+    type: str
+    start: AwareDatetime
+    end: AwareDatetime
+
+    @model_validator(mode="after")
+    def _bounded(self) -> ReplaceRange:
+        if not self.start < self.end <= self.start + MAX_REPLACE_RANGE:
+            raise ValueError("end must be after start and at most one day later")
+        return self
+
+
 class SyncRequestData(BaseModel):
     """Inner data structure for Apple HealthKit sync request.
 
@@ -220,6 +263,14 @@ class SyncRequestData(BaseModel):
     workouts: list[Workout] = Field(
         default_factory=list,
         description="Exercise/workout sessions with optional statistics (distance, heart rate, calories, etc.)",
+    )
+    replaceRanges: list[ReplaceRange] = Field(
+        default_factory=list,
+        description=(
+            "Ranges of one record type whose stored samples are deleted before this batch is written, so the batch "
+            "replaces them. Sent with every sample of the range the device still holds. Ignored for food, water, "
+            "series several record types share, and a type the batch lost a record of to validation."
+        ),
     )
 
 

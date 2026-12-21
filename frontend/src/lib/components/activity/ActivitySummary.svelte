@@ -2,9 +2,9 @@
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
 	import Footprints from '@lucide/svelte/icons/footprints';
 	import Route from '@lucide/svelte/icons/route';
-	import type { ActivityTotals } from '$lib/activity/totals';
-	import EventTotals from '$lib/components/events/EventTotals.svelte';
-	import { DASH, formatDistance, formatNumber } from '$lib/utils/format';
+	import type { ActivityTotals } from '#lib/activity/totals.ts';
+	import EventTotals from '#lib/components/events/EventTotals.svelte';
+	import { DASH, formatDistance, formatNumber } from '#lib/utils/format.ts';
 
 	let { userId, search }: { userId: string; search: string } = $props();
 </script>

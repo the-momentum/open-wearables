@@ -98,7 +98,10 @@ class Settings(BaseSettings):
     secret_key: str = ""
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+    developer_refresh_token_expire_days: int = 30
     token_lifetime: int = 3600
+    login_max_failed_attempts: int = 10
+    login_lockout_seconds: int = 900
 
     # VALIDATION SETTINGS
     min_password_length: int = 8
@@ -164,14 +167,10 @@ class Settings(BaseSettings):
     default_data_granularity: DataGranularity = DataGranularity.RAW
 
     # SCORE SETTINGS
-    # Compute OW's own (provider="internal") sleep and resilience scores. Device-reported scores
-    # from providers are stored regardless. The fill tasks are idempotent, so re-enabling backfills the gap.
-    ow_scores_enabled: bool = True
-    score_backfill_days: int = 30  # How far back the missing-score query looks
-    sleep_score_interval_seconds: int = 600  # How often to run the fill-missing-scores task (default: 10 min)
-    resilience_score_interval_seconds: int = (
-        600  # How often to run the fill-missing-resilience-scores task (default: 10 min)
-    )
+    # Open Wearables no longer computes scores of its own; provider-reported scores are stored as before.
+    # ow_scores_enabled does nothing in the core; it stays for extensions that still read it.
+    ow_scores_enabled: bool = False
+    score_backfill_days: int = 30  # How far back the extension's missing-score queries look
 
     # SYNC RUN TRACKING
     sync_run_tracking_enabled: bool = True
@@ -203,6 +202,8 @@ class Settings(BaseSettings):
     garmin_client_secret: SecretStr | None = None
     garmin_redirect_uri: str | None = None  # Deprecated: use API_BASE_URL
     garmin_default_scope: str = ""  # Scope is managed at app creation in Garmin Developer Portal
+    # TODO: default to False in a later release, then drop: tokenless webhook URLs stay open until then.
+    garmin_accept_webhooks_without_token: bool = True
 
     # POLAR OAUTH SETTINGS
     polar_client_id: str | None = None
@@ -301,6 +302,25 @@ class Settings(BaseSettings):
 
     # SDK INVITATION CODE SETTINGS
     user_invitation_code_expire_days: int = 7
+    # An 8-character code carries 40 bits, so validate and redeem are limited per client IP.
+    # Behind a reverse proxy, set FORWARDED_ALLOW_IPS so the client IP is not the proxy's; without it
+    # the whole instance shares one limit, so the default leaves room for onboarding a group at once.
+    invitation_code_rate_limit_per_minute: int = 60
+    # Page that opens the Open Wearables Connect app; the server and code ride in the URL fragment.
+    connect_app_link_base: str = "https://connect.openwearables.io/i"
+    # License server of the Open Wearables Connect app. Contacted only after an administrator
+    # registers the instance in Settings > Mobile app.
+    license_server_url: str = "https://licenses.openwearables.io"
+    # Version of the Connect app free plan terms the administrator accepts when registering.
+    connect_app_terms_version: str = "2026-10"
+    # Shows Settings > Mobile app in the developer portal: the Connect app registration, the
+    # organisation and its legal documents. Off by default; the app's own endpoints answer either way.
+    mobile_app_enabled: bool = False
+
+    # Lifetime of the token a shareable pairing link carries.
+    connect_token_expire_days: int = 7
+    # Extra OAuth redirect_uri targets, comma-separated; FRONTEND_URL and CORS_ORIGINS are always allowed.
+    oauth_redirect_allowlist: str = "openwearables://oauth/callback"
 
     # AWS SETTINGS
     aws_bucket_name: str | None = None

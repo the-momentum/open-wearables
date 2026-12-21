@@ -1,4 +1,4 @@
-import type { Tone } from '$lib/components/ui/tone';
+import type { Tone } from '#lib/components/ui/tone.ts';
 import { ROLLUP_RATIO_LABEL, type Growth } from './projection';
 
 /** How each growth class reads: the old dashboard's three, in the theme's tones. */

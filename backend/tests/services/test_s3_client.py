@@ -22,12 +22,12 @@ def _with_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.usefixtures("_with_credentials")
 class TestCreateS3Client:
     def test_endpoint_url_enables_path_style_and_sigv4(self) -> None:
-        """A custom endpoint (MinIO) must use path-style addressing + SigV4."""
-        with patch("boto3.client") as mock_client:
-            create_s3_client("http://minio:9000")
+        """A custom endpoint must use path-style addressing + SigV4."""
+        with patch("boto3.client", autospec=True) as mock_client:
+            create_s3_client("http://storage:9000")
 
         _, kwargs = mock_client.call_args
-        assert kwargs["endpoint_url"] == "http://minio:9000"
+        assert kwargs["endpoint_url"] == "http://storage:9000"
         assert kwargs["region_name"] == "eu-north-1"
         assert kwargs["aws_access_key_id"] == "test-key"
         assert kwargs["aws_secret_access_key"] == "test-secret"
@@ -37,7 +37,7 @@ class TestCreateS3Client:
 
     def test_no_endpoint_uses_defaults(self) -> None:
         """Against AWS S3 (no endpoint), no path-style override is applied."""
-        with patch("boto3.client") as mock_client:
+        with patch("boto3.client", autospec=True) as mock_client:
             create_s3_client()
 
         _, kwargs = mock_client.call_args
@@ -45,26 +45,26 @@ class TestCreateS3Client:
         assert "config" not in kwargs
 
     def test_shared_endpoint_is_used_when_no_override_is_passed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "aws_endpoint_url", "http://minio:9000")
+        monkeypatch.setattr(settings, "aws_endpoint_url", "http://storage:9000")
 
-        with patch("boto3.client") as mock_client:
+        with patch("boto3.client", autospec=True) as mock_client:
             create_s3_client()
 
         _, kwargs = mock_client.call_args
-        assert kwargs["endpoint_url"] == "http://minio:9000"
+        assert kwargs["endpoint_url"] == "http://storage:9000"
         assert kwargs["config"].s3["addressing_style"] == "path"
 
     def test_explicit_endpoint_overrides_shared_endpoint(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "aws_endpoint_url", "http://minio:9000")
+        monkeypatch.setattr(settings, "aws_endpoint_url", "http://storage:9000")
 
-        with patch("boto3.client") as mock_client:
+        with patch("boto3.client", autospec=True) as mock_client:
             create_s3_client("http://other-storage:9000")
 
         _, kwargs = mock_client.call_args
         assert kwargs["endpoint_url"] == "http://other-storage:9000"
 
     def test_returns_none_on_no_credentials_error(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch("boto3.client", side_effect=NoCredentialsError()):
+        with patch("boto3.client", autospec=True, side_effect=NoCredentialsError()):
             assert create_s3_client() is None
 
         log_entry = json.loads(capsys.readouterr().out)
@@ -73,7 +73,7 @@ class TestCreateS3Client:
         assert log_entry["error_type"] == "NoCredentialsError"
 
     def test_returns_none_on_invalid_endpoint(self, capsys: pytest.CaptureFixture[str]) -> None:
-        with patch("boto3.client", side_effect=ValueError("Invalid endpoint: not-a-url")):
+        with patch("boto3.client", autospec=True, side_effect=ValueError("Invalid endpoint: not-a-url")):
             assert create_s3_client("not-a-url") is None
 
         log_entry = json.loads(capsys.readouterr().out)
@@ -88,7 +88,7 @@ class TestCreateS3ClientWithoutCredentials:
         monkeypatch.setattr(settings, "aws_access_key_id", None)
         monkeypatch.setattr(settings, "aws_secret_access_key", None)
 
-        with patch("boto3.client") as mock_client:
+        with patch("boto3.client", autospec=True) as mock_client:
             create_s3_client()
 
         _, kwargs = mock_client.call_args

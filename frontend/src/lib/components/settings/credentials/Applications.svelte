@@ -3,16 +3,17 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import Button from '$lib/components/ui/Button.svelte';
-	import IconButton from '$lib/components/ui/IconButton.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
-	import CopyableId from '$lib/components/ui/CopyableId.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import IconButton from '#lib/components/ui/IconButton.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
+	import CopyableId from '#lib/components/ui/CopyableId.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
 	import NameDialog from '../NameDialog.svelte';
 	import CredentialRow from './CredentialRow.svelte';
 	import SecretReveal from './SecretReveal.svelte';
-	import type { Application } from '$lib/settings/types';
+	import type { Application } from '#lib/settings/types.ts';
 
 	let {
 		applications,
@@ -33,11 +34,13 @@
 <Card
 	icon={Smartphone}
 	title="SDK applications"
+	stack
+	bodyClass="max-sm:py-2"
 	description="Credentials for mobile apps that push health data through the SDK. Keep the app secret on your own backend."
 >
 	{#snippet action()}
 		<Button size="sm" onclick={() => (createOpen = true)}>
-			<Plus size={14} aria-hidden="true" />
+			<Plus size={ICON.xs} aria-hidden="true" />
 			New application
 		</Button>
 	{/snippet}

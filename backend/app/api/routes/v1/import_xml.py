@@ -69,7 +69,7 @@ def create_multipart_upload(
     db: DbSession,
     _api_key: ApiKeyDep,
 ) -> MultipartCreateResponse:
-    """Start a multipart upload for a (potentially very large) XML file to S3/MinIO."""
+    """Start a multipart upload for a (potentially very large) XML file to S3-compatible storage."""
     user_service.get(db, user_id, raise_404=True)
     return multipart_upload_service.create_upload(
         user_id=str(user_id),

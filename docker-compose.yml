@@ -87,6 +87,8 @@ services:
         - action: sync
           path: ./backend/scripts
           target: /root_project/scripts
+    # worker.sh exits when the core schema isn't ready in time or a worker stops
+    restart: on-failure
 
   celery-beat:
     container_name: celery-beat__open-wearables
@@ -175,13 +177,18 @@ services:
       - |
         : "$${SVIX_JWT_SECRET:=$$SECRET_KEY}"
         export SVIX_JWT_SECRET
+        # Svix's Sentry SDK falls back to SENTRY_DSN from the app's env file: report only when the app does
+        case "$$(printf %s "$${SENTRY_ENABLED:-}" | tr '[:upper:]' '[:lower:]')" in
+          1|t|true|y|yes|on) ;;
+          *) unset SENTRY_DSN ;;
+        esac
         exec svix-server "$$@"
       - --
     command: ["--run-migrations"]
     env_file:
       - ./backend/config/.env
     environment:
-      SVIX_DB_DSN: "postgresql://${DB_USER:-open-wearables}:${DB_PASSWORD:-open-wearables}@${DB_HOST:-db}:${DB_PORT:-5432}/svix"
+      SVIX_DB_DSN: "postgresql://${DB_USER:-open-wearables}:${DB_PASSWORD:-open-wearables}@${DB_HOST:-db}:${SVIX_DB_PORT:-5432}/svix"
       SVIX_QUEUE_TYPE: "redis"
       SVIX_REDIS_DSN: "redis://redis:6379/1"
       SVIX_CACHE_TYPE: "redis"
@@ -236,6 +243,27 @@ services:
           path: ./frontend/vite.config.ts
     restart: on-failure
 
+  # Optional S3-compatible storage for local development, off by default:
+  # docker compose --profile storage up -d
+  # See docs/dev-guides/raw-payload-storage.mdx
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55
+    container_name: seaweedfs__open-wearables
+    profiles: [storage]
+    command: mini -dir=/data
+    environment:
+      AWS_ACCESS_KEY_ID: seaweedfs
+      AWS_SECRET_ACCESS_KEY: seaweedfs
+      S3_BUCKET: open-wearables
+    ports:
+      # The file browser on 8888 has no login, so keep both on localhost
+      - "127.0.0.1:${S3_PORT:-8333}:8333"
+      - "127.0.0.1:${S3_BROWSER_PORT:-8888}:8888"
+    volumes:
+      - seaweedfs_data:/data
+    restart: on-failure
+
 volumes:
   postgres_data:
   redis_data:
+  seaweedfs_data:

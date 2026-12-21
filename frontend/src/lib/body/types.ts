@@ -1,4 +1,4 @@
-import type { SourceMetadata } from '$lib/events/types';
+import type { SourceMetadata } from '#lib/events/types.ts';
 
 /** Mirrors backend `BodySlowChanging`: the latest reading of each. */
 export type SlowChanging = {

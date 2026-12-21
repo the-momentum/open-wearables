@@ -2,8 +2,8 @@
 	import Database from '@lucide/svelte/icons/database';
 	import Dumbbell from '@lucide/svelte/icons/dumbbell';
 	import Moon from '@lucide/svelte/icons/moon';
-	import Figures from '$lib/components/ui/Figures.svelte';
-	import type { Totals } from '$lib/summary/narrow';
+	import Figures from '#lib/components/ui/Figures.svelte';
+	import type { Totals } from '#lib/summary/narrow.ts';
 
 	let { summary }: { summary: Totals } = $props();
 

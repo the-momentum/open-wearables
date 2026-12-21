@@ -67,6 +67,12 @@ def _event_fields(body: SDKLogRequest) -> dict[str, Any]:
                     "success": event.success,
                     "record_count": event.recordCount,
                 }
+            case SDKLogEventType.DELETIONS_NOT_FOUND:
+                series_type = get_series_type_from_metric_type(event.dataType)
+                fields["deletions_not_found"] = fields.get("deletions_not_found", 0) + event.count
+                fields["deletions_not_found_types"] = sorted(
+                    {*fields.get("deletions_not_found_types", []), series_type.value if series_type else event.dataType}
+                )
 
     return {key: value for key, value in fields.items() if value is not None}
 
@@ -96,7 +102,7 @@ def _data_type_outcomes(body: SDKLogRequest) -> list[DataTypeOutcome]:
         outcomes.append(
             DataTypeOutcome(
                 data_type=series_type.value if series_type else event.dataType,
-                # The identifiers with no series type are sleep and workout, both events.
+                # The identifiers with no series type are events: sleep, workouts, reproductive health.
                 kind=DataTypeKind.SERIES if series_type else DataTypeKind.EVENT,
                 native_type=event.dataType,
                 status=status,

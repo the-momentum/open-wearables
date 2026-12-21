@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import { extent } from '$lib/charts/geometry';
-	import Sparkline from '$lib/components/charts/Sparkline.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { unitLabel, type Series } from '$lib/timeseries/samples';
-	import { showDecimal } from '$lib/utils/format';
+	import { extent } from '#lib/charts/geometry.ts';
+	import Sparkline from '#lib/components/charts/Sparkline.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { unitLabel, type Series } from '#lib/timeseries/samples.ts';
+	import { showDecimal } from '#lib/utils/format.ts';
 
 	let {
 		series,
@@ -31,7 +31,7 @@
 	const colour = 'var(--color-primary)';
 </script>
 
-<div class="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4">
+<div class="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
 	<div class="flex items-baseline justify-between gap-3">
 		<Caption {icon}>{label}</Caption>
 		<span class="text-lg font-medium tabular-nums" style="color: {colour}">

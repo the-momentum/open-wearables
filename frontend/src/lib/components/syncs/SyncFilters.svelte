@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import FilterGroup from '$lib/components/filters/FilterGroup.svelte';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import SearchField from '$lib/components/ui/SearchField.svelte';
-	import type { Provider } from '$lib/server/providers';
-	import { SYNC_STATUSES, type RunFilters } from '$lib/syncs/runs';
-	import { SYNC_SOURCES, sourceLabel } from '$lib/syncs/source';
-	import { humanise } from '$lib/utils/text';
+	import FilterGroup from '#lib/components/filters/FilterGroup.svelte';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import SearchField from '#lib/components/ui/SearchField.svelte';
+	import type { Provider } from '#lib/server/providers.ts';
+	import { SYNC_STATUSES, type RunFilters } from '#lib/syncs/runs.ts';
+	import { SYNC_SOURCES, sourceLabel } from '#lib/syncs/source.ts';
+	import { humanise } from '#lib/utils/text.ts';
 
 	let {
 		filters,
@@ -46,10 +46,11 @@
 
 	const pick = (key: string) => (value: string) =>
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-		goto(hrefFor({ [key]: value || null }), { noScroll: true });
+		goto(hrefFor({ [key]: value || null }), { reset: false });
 </script>
 
-<div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+<!-- Stacked full width on a phone, where three selects in a row are too small to tap. -->
+<div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-x-6">
 	<div class="w-full min-w-0 sm:w-72">
 		<SearchField
 			value={filters.user}
@@ -59,15 +60,18 @@
 		/>
 	</div>
 
-	{#each selects as select (select.key)}
-		<FilterGroup label={select.label}>
-			<FilterSelect
-				label={select.label}
-				labelled={false}
-				value={select.value}
-				options={select.options}
-				onselect={pick(select.key)}
-			/>
-		</FilterGroup>
-	{/each}
+	<div class="flex flex-col gap-6 sm:contents">
+		{#each selects as select (select.key)}
+			<FilterGroup label={select.label}>
+				<FilterSelect
+					label={select.label}
+					labelled={false}
+					fill
+					value={select.value}
+					options={select.options}
+					onselect={pick(select.key)}
+				/>
+			</FilterGroup>
+		{/each}
+	</div>
 </div>
