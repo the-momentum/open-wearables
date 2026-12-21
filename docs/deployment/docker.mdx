@@ -226,17 +226,19 @@ Open Wearables stores the OAuth tokens of provider connections (Garmin, Oura, Wh
 
 Changing `SECRET_KEY` after the upgrade also stops the encryption: the new key's fingerprint differs from the recorded one, so every process writes tokens as plaintext and logs an error about it. Keep the key you upgraded with.
 
-If you have to change it (for example because it leaked), move the encryption to the new key:
+If you have to change it (for example because it leaked), move the encrypted secrets to the new key:
 
 1. Stop `app`, `celery-worker` and `celery-beat`.
-2. With the **previous** `SECRET_KEY`, downgrade the database to the migration before the encryption. It decrypts every stored token and drops the recorded fingerprint:
+2. Set the new `SECRET_KEY` in `backend/config/.env` and run the key change with the previous one:
 
    ```bash
-   docker compose run --rm -e SECRET_KEY=<previous key> app uv run alembic downgrade 67de921ac7cd
+   docker compose run --rm -e PREVIOUS_SECRET_KEY=<previous key> app uv run python scripts/change_secret_key.py
    ```
 
-   Within 7 days of the upgrade no token is encrypted yet, so the downgrade also works with the new key.
-3. Set the new `SECRET_KEY` for all three containers and start them. The `app` container applies the migration again, which records the new key, and encryption starts 7 days later.
+   It decrypts every stored token and the Polar secret with the previous key, encrypts them with the new one and records the new key. It stops with an error if the previous key isn't the one they were encrypted with, and it can be run again if it stopped halfway.
+3. Start the three containers.
+
+The other effects of a new `SECRET_KEY` described above (sign-out, SDK tokens, derived webhook secrets) apply as usual.
 
 ### Upgrading to the first release with encryption
 

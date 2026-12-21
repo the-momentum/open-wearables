@@ -10,13 +10,21 @@ from sqlalchemy import (
     func,
     or_,
     select,
+    text,
     update,
 )
 from sqlalchemy import table as table_clause
 
 import app.models  # noqa: F401  (registers every model's table in BaseDbModel.metadata, read below)
 from app.database import BaseDbModel, DbSession
-from app.utils.token_encryption import ENCRYPTED_MARK, ENCRYPTED_PREFIX, EncryptedText, read_encryption_start
+from app.utils.token_encryption import (
+    ENCRYPTED_MARK,
+    ENCRYPTED_PREFIX,
+    EncryptedText,
+    EncryptionMarker,
+    read_encryption_start,
+    read_marker,
+)
 
 
 class SecretColumns(NamedTuple):
@@ -62,6 +70,15 @@ class ProviderTokenEncryptionRepository:
     def get_encryption_start(self, db: DbSession) -> datetime | None:
         """From the marker (``read_encryption_start``); raises when it can't be read or has another SECRET_KEY."""
         return read_encryption_start(db.connection())
+
+    def get_marker(self, db: DbSession) -> EncryptionMarker | None:
+        return read_marker(db.connection())
+
+    def set_marker_key(self, db: DbSession, key_check: str) -> None:
+        """Record another SECRET_KEY's fingerprint; the start of encryption stays as it was."""
+        db.execute(
+            text("UPDATE provider_token_encryption SET key_check = :key_check WHERE id = 1"), {"key_check": key_check}
+        )
 
     def find_batch(
         self, db: DbSession, columns: SecretColumns, *, encrypted: bool, after_key: Any, limit: int

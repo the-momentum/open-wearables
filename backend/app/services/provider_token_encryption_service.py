@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from app.config import settings
 from app.database import DbSession
 from app.integrations.redis_client import get_redis_client
 from app.repositories.provider_token_encryption_repository import SECRET_COLUMNS, ProviderTokenEncryptionRepository
@@ -18,6 +19,7 @@ from app.utils.token_encryption import (
     decrypt_token,
     encrypt_token,
     encryption_started,
+    key_fingerprint,
 )
 
 BATCH_SIZE = 500
@@ -60,6 +62,16 @@ def _encrypt(value: str | None) -> str | None:
 
 def _decrypt(value: str | None) -> str | None:
     return None if value is None else decrypt_token(value)
+
+
+@dataclass
+class KeyChangeResult:
+    # Values encrypted with the previous key, now encrypted with the configured one
+    reencrypted: int = 0
+    # Encrypted with neither key: left as they are, and the marker keeps the previous key
+    undecryptable: int = 0
+    # The database has no marker: nothing is encrypted, so there was nothing to move
+    no_marker: bool = False
 
 
 class ProviderTokenEncryptionService:
@@ -107,6 +119,51 @@ class ProviderTokenEncryptionService:
         if not scanned and self.repo.get_encryption_start(db) is not None:
             redis_client.set(_clean_key(sweep), 1, ex=CLEAN_SKIP_SECONDS)
         return result
+
+    def change_key(self, db: DbSession, previous_key: str, batch_size: int = BATCH_SIZE) -> KeyChangeResult:
+        """Move the stored secrets from ``previous_key`` to the configured SECRET_KEY, committing each batch.
+
+        Run with the API, worker and beat stopped. A value already encrypted with the configured key is left alone,
+        so a run that stopped halfway can be repeated. The marker takes the configured key last, and only when
+        nothing was left undecryptable; the start of encryption doesn't move.
+        """
+        result = KeyChangeResult()
+        marker = self.repo.get_marker(db)
+        if marker is None:
+            result.no_marker = True
+            return result
+        if marker.key_check not in (key_fingerprint(previous_key), key_fingerprint(settings.secret_key)):
+            raise ValueError("The previous SECRET_KEY is not the one the provider secrets were encrypted with.")
+        for columns in SECRET_COLUMNS:
+            after_key = None
+            while rows := self.repo.find_batch(db, columns, encrypted=True, after_key=after_key, limit=batch_size):
+                for key, stored in rows:
+                    replacement = tuple(self._reencrypt(value, previous_key, result) for value in stored)
+                    if replacement != stored:
+                        self.repo.replace_values(db, columns, key, stored, replacement)
+                db.commit()
+                after_key = rows[-1].key
+        if not result.undecryptable:
+            self.repo.set_marker_key(db, key_fingerprint(settings.secret_key))
+            db.commit()
+        return result
+
+    @staticmethod
+    def _reencrypt(value: str | None, previous_key: str, result: KeyChangeResult) -> str | None:
+        if value is None or not value.startswith(ENCRYPTED_MARK):
+            return value
+        try:
+            decrypt_token(value)
+            return value
+        except TokenDecryptionError:
+            pass
+        try:
+            token = decrypt_token(value, previous_key)
+        except TokenDecryptionError:
+            result.undecryptable += 1
+            return value
+        result.reencrypted += 1
+        return encrypt_token(token)
 
 
 provider_token_encryption_service = ProviderTokenEncryptionService()

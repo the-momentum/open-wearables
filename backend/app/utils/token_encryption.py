@@ -58,11 +58,12 @@ def encrypt_token(value: str) -> str:
     return ENCRYPTED_PREFIX + _fernet(settings.secret_key).encrypt(value.encode()).decode()
 
 
-def decrypt_token(value: str) -> str:
+def decrypt_token(value: str, secret_key: str | None = None) -> str:
     """The token in ``value``: decrypted if it carries the mark, as it is if it's a plaintext one.
 
     A marked value that doesn't decrypt, or is in a later release's format, raises: it is never passed on as a
-    token, or the provider would reject it and the connection would be revoked.
+    token, or the provider would reject it and the connection would be revoked. ``secret_key`` defaults to the
+    configured one; another is only for moving the encryption to a new key.
     """
     if not value.startswith(ENCRYPTED_MARK):
         return value
@@ -72,7 +73,7 @@ def decrypt_token(value: str) -> str:
             "Run that release, or downgrade the database with it first."
         )
     try:
-        return _fernet(settings.secret_key).decrypt(value.removeprefix(ENCRYPTED_PREFIX)).decode()
+        return _fernet(secret_key or settings.secret_key).decrypt(value.removeprefix(ENCRYPTED_PREFIX)).decode()
     # ValueError: base64 rejects non-ASCII before Fernet can turn it into InvalidToken
     except (InvalidToken, ValueError):
         raise TokenDecryptionError(

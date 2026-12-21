@@ -2,10 +2,10 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import Index
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.database import BaseDbModel
-from app.mappings import FKUser, PrimaryKey, encrypted_text, str_64
+from app.mappings import FKUser, PrimaryKey, encrypted_token, str_64
 from app.schemas.auth import ConnectionStatus
 
 
@@ -37,10 +37,9 @@ class UserConnection(BaseDbModel):
     provider_user_id: Mapped[str | None]
     provider_username: Mapped[str | None]
 
-    # OAuth tokens (optional for SDK-based providers like Apple). Deferred, decrypted on access: a token that doesn't
-    # decrypt fails only what needs it, not listing or disconnecting. One group: either loads both in one query.
-    access_token: Mapped[encrypted_text | None] = mapped_column(deferred=True, deferred_group="tokens")
-    refresh_token: Mapped[encrypted_text | None] = mapped_column(deferred=True, deferred_group="tokens")
+    # OAuth tokens (optional for SDK-based providers like Apple)
+    access_token: Mapped[encrypted_token | None]
+    refresh_token: Mapped[encrypted_token | None]
     token_expires_at: Mapped[datetime | None]
     scope: Mapped[str | None]
 

@@ -17,7 +17,7 @@ from app.services.provider_token_encryption_service import (
     TokenSweep,
     provider_token_encryption_service,
 )
-from app.utils.token_encryption import ENCRYPTED_PREFIX, decrypt_token, encrypt_token
+from app.utils.token_encryption import ENCRYPTED_PREFIX, decrypt_token, encrypt_token, key_fingerprint
 from tests.factories import UserConnectionFactory
 from tests.utils.provider_tokens import (
     AFTER_ENCRYPTION,
@@ -419,3 +419,93 @@ class TestTask:
             task.apply_provider_token_encryption()
 
         assert logger.mock_calls == []
+
+
+THIRD_SECRET_KEY = "c" * 64
+
+
+def marker_key_check(db: Session) -> str:
+    return db.execute(text("SELECT key_check FROM provider_token_encryption WHERE id = 1")).scalar_one()
+
+
+def encrypted_with(secret_key: str, value: str) -> str:
+    with patch.object(settings, "secret_key", secret_key):
+        return encrypt_token(value)
+
+
+class TestChangeKey:
+    """Moving the stored secrets from the previous SECRET_KEY to the configured one (scripts/change_secret_key.py)."""
+
+    def test_moves_tokens_and_the_webhook_secret_to_the_new_key(self, db: Session) -> None:
+        upgraded_ago(db, AFTER_ENCRYPTION, secret_key=OTHER_SECRET_KEY)
+        connection = UserConnectionFactory().id
+        store_raw_tokens(
+            db,
+            connection,
+            encrypted_with(OTHER_SECRET_KEY, "access-secret"),
+            encrypted_with(OTHER_SECRET_KEY, "refresh-secret"),
+        )
+        store_raw_webhook_secret(db, "polar", encrypted_with(OTHER_SECRET_KEY, "polar-secret"))
+
+        result = provider_token_encryption_service.change_key(db, OTHER_SECRET_KEY)
+
+        stored = raw_tokens(db, connection)
+        assert all(is_encrypted(value) for value in stored)
+        assert decrypted(stored) == ("access-secret", "refresh-secret")
+        assert decrypt_token(raw_webhook_secret(db, "polar")) == "polar-secret"
+        assert (result.reencrypted, result.undecryptable) == (3, 0)
+        assert marker_key_check(db) == key_fingerprint(settings.secret_key)
+
+    def test_a_repeated_run_moves_only_what_is_left(self, db: Session) -> None:
+        upgraded_ago(db, AFTER_ENCRYPTION, secret_key=OTHER_SECRET_KEY)
+        moved = encrypted_connection(db)
+        left = UserConnectionFactory().id
+        store_raw_tokens(db, left, encrypted_with(OTHER_SECRET_KEY, "access-secret"), None)
+        moved_stored = raw_tokens(db, moved)
+
+        first = provider_token_encryption_service.change_key(db, OTHER_SECRET_KEY)
+        second = provider_token_encryption_service.change_key(db, OTHER_SECRET_KEY)
+
+        assert raw_tokens(db, moved) == moved_stored
+        assert decrypted(raw_tokens(db, left)) == ("access-secret", None)
+        assert (first.reencrypted, second.reencrypted) == (1, 0)
+
+    def test_leaves_plaintext_tokens_to_the_sweep(self, db: Session) -> None:
+        upgraded_ago(db, AFTER_ENCRYPTION, secret_key=OTHER_SECRET_KEY)
+        plaintext = plaintext_connection(db)
+
+        provider_token_encryption_service.change_key(db, OTHER_SECRET_KEY)
+
+        assert raw_tokens(db, plaintext) == ("access-secret", "refresh-secret")
+
+    def test_refuses_a_previous_key_other_than_the_markers(self, db: Session) -> None:
+        upgraded_ago(db, AFTER_ENCRYPTION, secret_key=OTHER_SECRET_KEY)
+        connection = UserConnectionFactory().id
+        store_raw_tokens(db, connection, encrypted_with(OTHER_SECRET_KEY, "access-secret"), None)
+        stored = raw_tokens(db, connection)
+
+        with pytest.raises(ValueError, match="previous SECRET_KEY"):
+            provider_token_encryption_service.change_key(db, THIRD_SECRET_KEY)
+
+        assert raw_tokens(db, connection) == stored
+        assert marker_key_check(db) == key_fingerprint(OTHER_SECRET_KEY)
+
+    def test_keeps_the_previous_key_in_the_marker_while_a_value_does_not_decrypt(self, db: Session) -> None:
+        upgraded_ago(db, AFTER_ENCRYPTION, secret_key=OTHER_SECRET_KEY)
+        foreign = UserConnectionFactory().id
+        store_raw_tokens(db, foreign, encrypted_with(THIRD_SECRET_KEY, "access-secret"), None)
+        stored = raw_tokens(db, foreign)
+
+        result = provider_token_encryption_service.change_key(db, OTHER_SECRET_KEY)
+
+        assert result.undecryptable == 1
+        assert raw_tokens(db, foreign) == stored
+        assert marker_key_check(db) == key_fingerprint(OTHER_SECRET_KEY)
+
+    def test_without_the_marker_there_is_nothing_to_move(self, db: Session) -> None:
+        plaintext = plaintext_connection(db)
+
+        result = provider_token_encryption_service.change_key(db, OTHER_SECRET_KEY)
+
+        assert result.no_marker
+        assert raw_tokens(db, plaintext) == ("access-secret", "refresh-secret")
