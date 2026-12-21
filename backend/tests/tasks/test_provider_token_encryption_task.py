@@ -1,8 +1,8 @@
 """The beat task brings stored provider secrets in line with the encryption schedule."""
 
-from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -326,14 +326,12 @@ class TestWebhookSecretSweep:
 
 
 class TestTask:
-    def test_logs_what_it_changed_without_the_tokens(
-        self, db: Session, mock_session_local: Callable[[Session], MagicMock]
-    ) -> None:
+    def test_logs_what_it_changed_without_the_tokens(self, db: Session) -> None:
         upgraded_ago(db, AFTER_ENCRYPTION)
         plaintext_connection(db)
 
         with (
-            patch.object(task, "SessionLocal", return_value=mock_session_local(db)),
+            patch.object(task, "SessionLocal", return_value=nullcontext(db)),
             patch.object(task, "logger") as logger,
         ):
             task.apply_provider_token_encryption()
@@ -344,15 +342,13 @@ class TestTask:
         assert "refresh-secret" not in str(logger.mock_calls)
         logger.error.assert_not_called()
 
-    def test_alerts_on_tokens_it_cannot_decrypt(
-        self, db: Session, mock_session_local: Callable[[Session], MagicMock]
-    ) -> None:
+    def test_alerts_on_tokens_it_cannot_decrypt(self, db: Session) -> None:
         foreign = UserConnectionFactory().id
         with patch.object(settings, "secret_key", OTHER_SECRET_KEY):
             store_raw_tokens(db, foreign, encrypt_token("access-secret"), None)
 
         with (
-            patch.object(task, "SessionLocal", return_value=mock_session_local(db)),
+            patch.object(task, "SessionLocal", return_value=nullcontext(db)),
             patch.object(task, "logger") as logger,
         ):
             task.apply_provider_token_encryption()
@@ -361,16 +357,14 @@ class TestTask:
         assert (kwargs["undecryptable"], kwargs["alert"]) == (1, True)
         logger.info.assert_not_called()
 
-    def test_secret_key_other_than_the_markers_changes_nothing_and_alerts(
-        self, db: Session, mock_session_local: Callable[[Session], MagicMock]
-    ) -> None:
+    def test_secret_key_other_than_the_markers_changes_nothing_and_alerts(self, db: Session) -> None:
         upgraded_ago(db, AFTER_ENCRYPTION, secret_key=OTHER_SECRET_KEY)
         plaintext_id = plaintext_connection(db)
         encrypted_id = encrypted_connection(db)
         encrypted_stored = raw_tokens(db, encrypted_id)
 
         with (
-            patch.object(task, "SessionLocal", return_value=mock_session_local(db)),
+            patch.object(task, "SessionLocal", return_value=nullcontext(db)),
             patch.object(task, "logger") as logger,
         ):
             task.apply_provider_token_encryption()
@@ -380,13 +374,11 @@ class TestTask:
         assert logger.error.call_args.kwargs["alert"] is True
         logger.info.assert_not_called()
 
-    def test_a_persisting_problem_alerts_once_an_hour(
-        self, db: Session, mock_session_local: Callable[[Session], MagicMock]
-    ) -> None:
+    def test_a_persisting_problem_alerts_once_an_hour(self, db: Session) -> None:
         upgraded_ago(db, AFTER_ENCRYPTION, secret_key=OTHER_SECRET_KEY)
 
         with (
-            patch.object(task, "SessionLocal", return_value=mock_session_local(db)),
+            patch.object(task, "SessionLocal", return_value=nullcontext(db)),
             patch.object(task, "logger") as logger,
         ):
             task.apply_provider_token_encryption()
@@ -395,39 +387,33 @@ class TestTask:
         logger.error.assert_called_once()
         logger.warning.assert_called_once()
 
-    def test_skips_while_another_run_holds_the_lock(
-        self, db: Session, mock_session_local: Callable[[Session], MagicMock]
-    ) -> None:
+    def test_skips_while_another_run_holds_the_lock(self, db: Session) -> None:
         upgraded_ago(db, AFTER_ENCRYPTION)
         connection_id = plaintext_connection(db)
         holder = redis_lock.acquire(task._LOCK_KEY, 60)
         assert holder is not None
 
         try:
-            with patch.object(task, "SessionLocal", return_value=mock_session_local(db)):
+            with patch.object(task, "SessionLocal", return_value=nullcontext(db)):
                 task.apply_provider_token_encryption()
         finally:
             redis_lock.release(task._LOCK_KEY, holder)
 
         assert raw_tokens(db, connection_id) == ("access-secret", "refresh-secret")
 
-    def test_releases_the_lock_after_a_run(
-        self, db: Session, mock_session_local: Callable[[Session], MagicMock]
-    ) -> None:
+    def test_releases_the_lock_after_a_run(self, db: Session) -> None:
         upgraded_ago(db, AFTER_ENCRYPTION, secret_key=OTHER_SECRET_KEY)  # the run ends on SecretKeyMismatchError
 
-        with patch.object(task, "SessionLocal", return_value=mock_session_local(db)):
+        with patch.object(task, "SessionLocal", return_value=nullcontext(db)):
             task.apply_provider_token_encryption()
 
         assert redis_lock.acquire(task._LOCK_KEY, 60) is not None
 
-    def test_quiet_when_nothing_to_change(
-        self, db: Session, mock_session_local: Callable[[Session], MagicMock]
-    ) -> None:
+    def test_quiet_when_nothing_to_change(self, db: Session) -> None:
         plaintext_connection(db)
 
         with (
-            patch.object(task, "SessionLocal", return_value=mock_session_local(db)),
+            patch.object(task, "SessionLocal", return_value=nullcontext(db)),
             patch.object(task, "logger") as logger,
         ):
             task.apply_provider_token_encryption()

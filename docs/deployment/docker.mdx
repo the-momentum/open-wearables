@@ -232,7 +232,7 @@ If you have to change it (for example because it leaked), move the encryption to
 2. With the **previous** `SECRET_KEY`, downgrade the database to the migration before the encryption. It decrypts every stored token and drops the recorded fingerprint:
 
    ```bash
-   docker compose run --rm -e SECRET_KEY=<previous key> app uv run alembic downgrade 3f6b9c2d8e41
+   docker compose run --rm -e SECRET_KEY=<previous key> app uv run alembic downgrade 67de921ac7cd
    ```
 
    Within 7 days of the upgrade no token is encrypted yet, so the downgrade also works with the new key.

@@ -85,8 +85,8 @@ def test_skipped_registration_does_not_decrypt_the_stored_secret(db: Session, st
     """Should only check that a secret is stored: one that doesn't decrypt mustn't fail a registration that worked."""
     with patch.object(settings, "secret_key", OTHER_SECRET_KEY):
         store_raw_webhook_secret(db, "polar", encrypt_token("polar-secret"))
-    strategy.capabilities.webhook_inbound_secret = True
-    strategy.webhook_service.register_subscriptions = AsyncMock(return_value=[{"status": "skipped"}])
+    strategy.capabilities = ProviderCapabilities(webhook_registration_api=True, webhook_inbound_secret=True)
+    strategy.webhook_service.register_subscriptions.return_value = [{"status": "skipped"}]
 
     with patch.object(task, "SessionLocal", return_value=nullcontext(db)):
         result = _run("polar", LiveSyncMode.WEBHOOK, strategy)
