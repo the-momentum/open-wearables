@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import BaseDbModel
-from app.mappings import PrimaryKey, email, str_100
+from app.mappings import PrimaryKey, bigint_zero, email, str_100
 
 
 class InstanceSettings(BaseDbModel):
@@ -24,6 +24,7 @@ class InstanceSettings(BaseDbModel):
     - app_health_types: SDK health data types the Connect app asks a phone for; null asks for
       every type the app knows.
     - app_sync_days_back: how many days of history the app's first sync reads; null reads all of it.
+    - next_user_short_id: the short id the next user gets (app/models/short_ids.py).
     """
 
     __tablename__ = "instance_settings"
@@ -40,3 +41,4 @@ class InstanceSettings(BaseDbModel):
     app_health_types: Mapped[list[str] | None] = mapped_column(ARRAY(String))
     app_sync_days_back: Mapped[int | None]
     updated_at: Mapped[datetime | None]
+    next_user_short_id: Mapped[bigint_zero]

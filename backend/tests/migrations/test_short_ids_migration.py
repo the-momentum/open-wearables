@@ -1,0 +1,100 @@
+import importlib.util
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import ModuleType
+from typing import cast
+from uuid import UUID, uuid4
+
+import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+_VERSIONS = Path(__file__).resolve().parents[2] / "migrations/versions"
+
+
+def _load_migration(path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = cast(ModuleType, importlib.util.module_from_spec(spec))
+    spec.loader.exec_module(module)
+    return module
+
+
+migration = _load_migration(_VERSIONS / "2026_12_21_1200-0b1e044e76aa_short_ids.py")
+
+Step = Callable[[Callable[[], None]], None]
+_START = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def run(db: Session) -> Step:
+    def _run(step: Callable[[], None]) -> None:
+        with Operations.context(MigrationContext.configure(connection=db.connection())):
+            step()
+        db.expire_all()
+
+    return _run
+
+
+def old_user(db: Session, created_minutes: int) -> UUID:
+    user_id = uuid4()
+    db.execute(
+        text('INSERT INTO "user" (id, created_at) VALUES (:id, :at)'),
+        {"id": user_id, "at": _START + timedelta(minutes=created_minutes)},
+    )
+    return user_id
+
+
+def old_source(db: Session, user_id: UUID, created_minutes: int) -> UUID:
+    source_id = uuid4()
+    db.execute(
+        text(
+            "INSERT INTO data_source (id, user_id, provider, device_model, created_at)"
+            " VALUES (:id, :user, 'apple', :id, :at)"
+        ),
+        {"id": source_id, "user": user_id, "at": _START + timedelta(minutes=created_minutes)},
+    )
+    return source_id
+
+
+def short_id(db: Session, table: str, row_id: UUID) -> int:
+    return db.execute(text(f'SELECT short_id FROM "{table}" WHERE id = :id'), {"id": row_id}).scalar_one()
+
+
+class TestShortIdsMigration:
+    def test_existing_rows_are_numbered_in_creation_order_and_new_rows_continue(self, db: Session, run: Step) -> None:
+        run(migration.downgrade)
+        later, earlier = old_user(db, 2), old_user(db, 1)
+        second, first = old_source(db, later, 4), old_source(db, later, 3)
+        users = db.execute(text('SELECT count(*) FROM "user"')).scalar_one()
+
+        run(migration.upgrade)
+
+        assert short_id(db, "user", later) == short_id(db, "user", earlier) + 1
+        numbers = db.execute(text('SELECT short_id FROM "user" ORDER BY short_id')).scalars().all()
+        assert numbers == list(range(users))
+        assert (short_id(db, "data_source", first), short_id(db, "data_source", second)) == (0, 1)
+        assert short_id(db, "user", old_user(db, 5)) == users
+        assert short_id(db, "data_source", old_source(db, later, 5)) == 2
+
+    def test_a_user_without_sources_starts_its_sources_at_zero(self, db: Session, run: Step) -> None:
+        run(migration.downgrade)
+        user_id = old_user(db, 1)
+
+        run(migration.upgrade)
+
+        assert (
+            db.execute(text('SELECT next_source_short_id FROM "user" WHERE id = :id'), {"id": user_id}).scalar_one()
+            == 0
+        )
+
+    @pytest.mark.parametrize(
+        ("position", "expected"),
+        [(0, 0), (32767, 32767), (32768, -1), (32769, -2), (65535, -32768)],
+    )
+    def test_positions_past_the_maximum_continue_below_zero(self, db: Session, position: int, expected: int) -> None:
+        assert db.execute(text(f"SELECT {migration._nth(str(position), 32767)}")).scalar_one() == expected
