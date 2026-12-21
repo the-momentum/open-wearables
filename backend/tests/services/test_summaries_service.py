@@ -824,9 +824,7 @@ class TestGetActivitySummaries:
 
     def test_aggregates_steps_for_user(self, db: Session, service: SummariesService) -> None:
         user = UserFactory()
-        ds = DataSourceFactory(
-            user=user, provider=ProviderName.APPLE, source="apple_health_sdk"
-        )
+        ds = DataSourceFactory(user=user, provider=ProviderName.APPLE, source="apple_health_sdk")
         steps_type = SeriesTypeDefinitionFactory.get_or_create_steps()
 
         for i in range(3):
@@ -851,9 +849,7 @@ class TestGetActivitySummaries:
         assert result.data[0].steps == 3000
 
     def _apple_steps(self, user: Any, values: list[int]) -> Any:
-        ds = DataSourceFactory(
-            user=user, provider=ProviderName.APPLE, source="apple_health_sdk"
-        )
+        ds = DataSourceFactory(user=user, provider=ProviderName.APPLE, source="apple_health_sdk")
         steps_type = SeriesTypeDefinitionFactory.get_or_create_steps()
         for i, value in enumerate(values):
             DataPointSeriesFactory(
@@ -993,9 +989,7 @@ class TestActivityPagingWindow:
         # A day a month for two years: far sparser than any first window, so every
         # page has to widen it, and the cursor must still hand over cleanly.
         user = UserFactory()
-        ds = DataSourceFactory(
-            user=user, provider=ProviderName.APPLE, source="apple_health_sdk"
-        )
+        ds = DataSourceFactory(user=user, provider=ProviderName.APPLE, source="apple_health_sdk")
         steps_type = SeriesTypeDefinitionFactory.get_or_create_steps()
         start = _dt("2024-01-01T00:00:00+00:00")
         days = [start + timedelta(days=30 * i, hours=10) for i in range(25)]
@@ -1020,26 +1014,14 @@ class TestActivityPagingWindow:
 
             # Back from the third page lands on the second.
             back = service.get_activity_summaries(
-                db,
-                user.id,
-                start,
-                end,
-                cursor=pages[2].pagination.previous_cursor,
-                limit=3,
-                sort_order=order,
+                db, user.id, start, end, cursor=pages[2].pagination.previous_cursor, limit=3, sort_order=order
             )
-            assert sorted(summary.date for summary in back.data) == sorted(
-                summary.date for summary in pages[1].data
-            )
+            assert sorted(summary.date for summary in back.data) == sorted(summary.date for summary in pages[1].data)
 
-    def test_date_only_bounds_page_past_the_first_page(
-        self, db: Session, service: SummariesService
-    ) -> None:
+    def test_date_only_bounds_page_past_the_first_page(self, db: Session, service: SummariesService) -> None:
         """A date-only bound parses naive; the second page must still compare it (#2167)."""
         user = UserFactory()
-        ds = DataSourceFactory(
-            user=user, provider=ProviderName.APPLE, source="apple_health_sdk"
-        )
+        ds = DataSourceFactory(user=user, provider=ProviderName.APPLE, source="apple_health_sdk")
         steps_type = SeriesTypeDefinitionFactory.get_or_create_steps()
         for day in range(3):
             DataPointSeriesFactory(
@@ -1052,17 +1034,10 @@ class TestActivityPagingWindow:
         start = parse_query_datetime("2026-01-01")
         end = parse_query_end_datetime("2026-01-04")
 
-        first = service.get_activity_summaries(
-            db, user.id, start, end, cursor=None, limit=2
-        )
-        second = service.get_activity_summaries(
-            db, user.id, start, end, cursor=first.pagination.next_cursor, limit=2
-        )
+        first = service.get_activity_summaries(db, user.id, start, end, cursor=None, limit=2)
+        second = service.get_activity_summaries(db, user.id, start, end, cursor=first.pagination.next_cursor, limit=2)
 
-        assert [summary.date for summary in first.data] == [
-            date(2026, 1, 1),
-            date(2026, 1, 2),
-        ]
+        assert [summary.date for summary in first.data] == [date(2026, 1, 1), date(2026, 1, 2)]
         assert [summary.date for summary in second.data] == [date(2026, 1, 3)]
 
 
@@ -1070,9 +1045,7 @@ class TestActivityTotals:
     def test_adds_up_the_days_the_summaries_return(self, db: Session, service: SummariesService) -> None:
         # The total is defined by the daily summaries, so it is checked against them.
         user = UserFactory()
-        ds = DataSourceFactory(
-            user=user, provider=ProviderName.APPLE, source="apple_health_sdk"
-        )
+        ds = DataSourceFactory(user=user, provider=ProviderName.APPLE, source="apple_health_sdk")
         steps_type = SeriesTypeDefinitionFactory.get_or_create_steps()
         start = _dt("2026-01-01T00:00:00+00:00")
         for day, value in ((0, 1000), (1, 3000), (5, 2000)):
@@ -1094,9 +1067,7 @@ class TestActivityTotals:
         self, db: Session, service: SummariesService
     ) -> None:
         user = UserFactory()
-        ds = DataSourceFactory(
-            user=user, provider=ProviderName.APPLE, source="apple_health_sdk"
-        )
+        ds = DataSourceFactory(user=user, provider=ProviderName.APPLE, source="apple_health_sdk")
         start = _dt("2026-01-01T00:00:00+00:00")
         DataPointSeriesFactory(
             data_source=ds,
