@@ -103,7 +103,9 @@ def run_worker_script(tmp_path: Path) -> Iterator[Callable[..., tuple[subprocess
 
     def start(**env_overrides: str) -> tuple[subprocess.Popen, Path]:
         env = {
-            **{name: value for name, value in os.environ.items() if not name.startswith("IO_WORKER_")},
+            **{
+                name: value for name, value in os.environ.items() if not name.startswith(("IO_WORKER_", "WORKER_ROLES"))
+            },
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "EVENTS_LOG": str(events_log),
             "ALEMBIC_COUNTER": str(tmp_path / "alembic_counter"),
