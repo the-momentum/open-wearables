@@ -48,6 +48,7 @@ from app.models import (
     ProviderPriority,
     SeriesAggregate,
     SeriesSample,
+    User,
 )
 from app.models.series_type_definition import SeriesTypeDefinition
 from app.repositories.aggregate_repository import AggregateRepository
@@ -411,6 +412,9 @@ class DataPointSeriesRepository(
         creation_data["data_source_id"] = data_source.id
         creation_data["series_type_definition_id"] = get_series_type_id(creator.series_type)
         creation_data["value"] = round(creator.value, SERIES_VALUE_SCALE)
+        creation_data["user_short_id"] = db_session.scalar(select(User.short_id).where(User.id == data_source.user_id))
+        creation_data["source_short_id"] = data_source.short_id
+        creation_data["type_short_id"] = creation_data["series_type_definition_id"]
 
         creation = self.model(**creation_data)
         if creator.period is not None or creator.session is not None:

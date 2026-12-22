@@ -147,6 +147,25 @@ class TestSeriesSampleShortIds:
         )
         assert source.short_id == 1
 
+    def test_a_sample_written_alone_carries_its_short_ids(self, db: Session) -> None:
+        user = UserFactory()
+        sample = TimeSeriesSampleCreate(
+            user_id=user.id,
+            source="oura",
+            recorded_at=datetime(2099, 1, 1, tzinfo=timezone.utc),
+            value=10,
+            series_type=SeriesType.steps,
+        )
+
+        DataPointSeriesRepository(SeriesSample).create(db, sample)
+
+        row = db.query(SeriesSample).one()
+        assert (row.user_short_id, row.source_short_id, row.type_short_id) == (
+            user.short_id,
+            0,
+            get_series_type_id(SeriesType.steps),
+        )
+
     def test_an_update_fills_the_short_ids_of_a_row_written_before_them(self, db: Session) -> None:
         user = UserFactory()
         sample = TimeSeriesSampleCreate(
