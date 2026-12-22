@@ -1,6 +1,6 @@
 import threading
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -176,7 +176,9 @@ _PERIOD_ROWS_PER_PAGE = 5000
 
 
 def _sample_cursor(sample: SeriesSample, direction: str) -> str:
-    return encode_sample_cursor(sample.recorded_at, sample.data_source_id, sample.series_type_definition_id, direction)
+    return encode_sample_cursor(
+        sample.recorded_at, sample.data_source_id, sample.series_type_definition_id, sample.entry_key, direction
+    )
 
 
 def _clamp(at: datetime | None, first: date, last: date) -> datetime | None:
@@ -309,8 +311,8 @@ class TimeSeriesService(
 
     @staticmethod
     def lock_replacement(db_session: DbSession, user_id: UUID, provider: ProviderName) -> None:
-        """Serialize range replacement per user and provider until commit, so two batches replacing one day
-        can't each keep its own samples."""
+        """Serialize range replacement and entry deletion per user and provider until commit, so two batches
+        replacing one day can't each keep its own samples."""
         DataSourceRepository.lock_users(db_session, provider, {user_id})
 
     def delete_range(
@@ -325,6 +327,18 @@ class TimeSeriesService(
         """Delete what the user's sources of ``provider`` hold of ``series_type`` in ``[start, end)``; returns how
         many went and the (source, local day) pairs they were on."""
         return self.crud.delete_range(db_session, user_id, provider, get_series_type_id(series_type), start, end)
+
+    def delete_entries(
+        self,
+        db_session: DbSession,
+        user_id: UUID,
+        provider: ProviderName,
+        series_type: SeriesType,
+        ids: Collection[str],
+    ) -> tuple[int, set[tuple[UUID, date]]]:
+        """Delete the entries of ``series_type`` with these ids from the user's sources of ``provider``; returns how
+        many went and the (source, local day) pairs they were on."""
+        return self.crud.delete_entries(db_session, user_id, provider, get_series_type_id(series_type), ids)
 
     def delete_emptied_day_aggregates(
         self, db_session: DbSession, series_type: SeriesType, days: Iterable[tuple[UUID, date]]

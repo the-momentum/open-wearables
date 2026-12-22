@@ -246,6 +246,13 @@ class ReplaceRange(BaseModel):
         return self
 
 
+class DeletedRecord(BaseModel):
+    """A sample the device's health store no longer holds (a HealthKit HKDeletedObject)."""
+
+    id: str = Field(min_length=1, max_length=100)
+    type: str
+
+
 class SyncRequestData(BaseModel):
     """Inner data structure for Apple HealthKit sync request.
 
@@ -270,6 +277,13 @@ class SyncRequestData(BaseModel):
             "Ranges of one record type whose stored samples are deleted before this batch is written, so the batch "
             "replaces them. Sent with every sample of the range the device still holds. Ignored for food, water, "
             "series several record types share, and a type the batch lost a record of to validation."
+        ),
+    )
+    deletions: list[DeletedRecord] = Field(
+        default_factory=list,
+        description=(
+            "Samples deleted on the device since the last sync, by id and record type. Only food and water items "
+            "(dietary types and water) are removed; deletions of other types are ignored."
         ),
     )
 

@@ -182,26 +182,35 @@ def process_paginated_results(
 
 
 def encode_sample_cursor(
-    recorded_at: datetime, data_source_id: UUID, series_type_definition_id: int, direction: str = "next"
+    recorded_at: datetime,
+    data_source_id: UUID,
+    series_type_definition_id: int,
+    entry_key: str,
+    direction: str = "next",
 ) -> str:
-    """Cursor for raw samples, keyed on the sample's (time, source, type), which orders a user's samples."""
+    """Cursor for raw samples, keyed on the sample's (time, source, type, entry key), which orders a user's samples."""
     return _encode_cursor_fields(
-        [recorded_at.isoformat(), str(data_source_id), str(series_type_definition_id)], direction
+        [recorded_at.isoformat(), str(data_source_id), str(series_type_definition_id), entry_key], direction
     )
 
 
-def decode_sample_cursor(cursor: str) -> tuple[datetime, UUID, int, str]:
-    """Decode a raw sample cursor to (recorded_at, data_source_id, series_type_definition_id, direction)."""
+def decode_sample_cursor(cursor: str) -> tuple[datetime, UUID, int, str, str]:
+    """Decode a raw sample cursor to (recorded_at, data_source_id, series_type_definition_id, entry_key, direction).
+
+    The entry key comes last and may hold the field separator; it is empty for a sample without one.
+    """
     fields, direction = _decode_cursor_fields(cursor)
-    if len(fields) != 3:
+    if len(fields) < 3:
         raise InvalidCursorError(cursor=cursor)
     try:
         recorded_at, source_id, type_id = parse_query_datetime(fields[0]), UUID(fields[1]), int(fields[2])
     except (ValueError, TypeError):
         raise InvalidCursorError(cursor=cursor) from None
-    if not 0 < type_id < 2**31:
+    entry_key = "|".join(fields[3:])
+    # PostgreSQL takes neither a type id outside the column's range nor a NUL in text
+    if not 0 < type_id < 2**31 or "\x00" in entry_key:
         raise InvalidCursorError(cursor=cursor)
-    return recorded_at, source_id, type_id, direction
+    return recorded_at, source_id, type_id, entry_key, direction
 
 
 def encode_bucket_cursor(bucket_start: datetime, direction: str = "next") -> str:
