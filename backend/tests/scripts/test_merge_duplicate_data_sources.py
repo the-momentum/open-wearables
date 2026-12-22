@@ -128,6 +128,19 @@ class TestMergeDuplicateDataSources:
         assert db.query(DataSource).filter(DataSource.id == platform_id).one_or_none() is None
         assert db.query(SeriesSample).filter(SeriesSample.data_source_id == target.id).count() == 5
 
+    def test_only_the_entry_the_target_holds_is_dropped_at_a_shared_instant(self, db: Session) -> None:
+        user = UserFactory()
+        unknown = DataSourceFactory(user=user, provider=ProviderName.APPLE, device_model="unknown", source="apple")
+        target = DataSourceFactory(user=user, provider=ProviderName.APPLE, device_model=None, source="apple")
+        for source, entry_key in ((unknown, "eggs"), (unknown, "coffee"), (target, "eggs")):
+            DataPointSeriesFactory(data_source=source, recorded_at=START, entry_key=entry_key)
+
+        merge_duplicate_data_sources(db, dry_run=False)
+        db.expire_all()
+
+        kept = db.query(SeriesSample.entry_key).filter(SeriesSample.data_source_id == target.id)
+        assert sorted(key for (key,) in kept) == ["coffee", "eggs"]
+
     def _day_row(self, source: DataSource, day: datetime, **stats: object) -> dict:
         period = CalendarPeriod.of_date(day.date())
         return {
