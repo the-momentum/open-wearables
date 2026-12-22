@@ -8,6 +8,7 @@ import pytest
 from botocore.response import StreamingBody
 
 from app.services import raw_payload_storage
+from app.utils.exceptions import ConfigurationError
 from tests.utils.aws import mock_s3_client
 
 # botocore builds client methods at runtime, so mocks are specced from a real (never called) client.
@@ -243,7 +244,7 @@ class TestGetPayloadFromS3:
         mock_client.get_object.assert_called_once_with(Bucket="other-bucket", Key="raw/apple/sdk/x.json")
 
     def test_raises_without_a_client(self) -> None:
-        with pytest.raises(RuntimeError, match="S3 client not configured"):
+        with pytest.raises(ConfigurationError, match="S3 client not configured"):
             raw_payload_storage.get_payload_from_s3("s3://bucket/key.json")
 
     @pytest.mark.parametrize("ref", ["s3://bucket", "s3://"])

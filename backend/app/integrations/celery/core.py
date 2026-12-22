@@ -254,6 +254,12 @@ def create_celery() -> Celery:
             "args": (),
             "kwargs": {},
         },
+        "requeue-sdk-batches": {
+            "task": CeleryTask.REQUEUE_SDK_BATCHES,
+            "schedule": 600.0,
+            "args": (),
+            "kwargs": {},
+        },
         # TODO: Remove after ~2027-03-01, with the task. Ends on a data_migration check once done.
         "backfill-data-type-coverage": {
             "task": CeleryTask.BACKFILL_DATA_TYPE_COVERAGE,

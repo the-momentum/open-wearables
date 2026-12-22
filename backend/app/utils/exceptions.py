@@ -2,12 +2,31 @@ from collections.abc import Iterable
 from typing import Any, ClassVar
 from uuid import UUID
 
+from botocore.exceptions import (
+    ClientError,
+    CredentialRetrievalError,
+    HTTPClientError,
+    IncompleteReadError,
+    NoCredentialsError,
+)
+from botocore.exceptions import ConnectionError as BotoConnectionError
 from fastapi import status
 from fastapi.exceptions import RequestValidationError
+from kombu.exceptions import OperationalError as BrokerError
 from psycopg import Error as PsycopgError
-from psycopg.errors import ForeignKeyViolation, UniqueViolation
+from psycopg import OperationalError as PsycopgOperationalError
+from psycopg.errors import (
+    ForeignKeyViolation,
+    ProgramLimitExceeded,
+    StatementTooComplex,
+    UniqueViolation,
+)
 from psycopg.errors import IntegrityError as PsycopgIntegrityError
-from sqlalchemy.exc import IntegrityError, StatementError
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import OutOfMemoryError, ReadOnlyError
+from redis.exceptions import TimeoutError as RedisTimeoutError
+from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, OperationalError, StatementError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 # ORM writes raise SQLAlchemy's wrapper; writes on the raw psycopg connection (COPY) raise psycopg's own
 INTEGRITY_ERRORS = (IntegrityError, PsycopgIntegrityError)
@@ -377,6 +396,65 @@ def public_error_text(exc: BaseException) -> str:
     if isinstance(exc, PsycopgError):
         return type(exc).__name__
     return str(exc)
+
+
+# Failures of a dependency that a later attempt can get past: a dropped or exhausted database connection, a
+# deadlock or lock timeout (both OperationalError), Redis unreachable, full or failing over, a task that could
+# not be queued, object storage unreachable or its credentials missing for now.
+TRANSIENT_ERRORS = (
+    OperationalError,
+    InterfaceError,
+    PoolTimeoutError,
+    PsycopgOperationalError,
+    RedisConnectionError,
+    RedisTimeoutError,
+    OutOfMemoryError,
+    ReadOnlyError,
+    BrokerError,
+    BotoConnectionError,
+    HTTPClientError,
+    IncompleteReadError,
+    NoCredentialsError,
+    CredentialRetrievalError,
+)
+
+# Besides any 5xx. The access errors pass once the credentials or the policy are fixed; S3 also answers AccessDenied
+# for a missing object when the role may not list the bucket, so callers need a limit on attempts.
+TRANSIENT_AWS_CODES = {
+    "SlowDown",
+    "Throttling",
+    "RequestTimeout",
+    "ExpiredToken",
+    "InvalidAccessKeyId",
+    "SignatureDoesNotMatch",
+    "AccessDenied",
+}
+
+# psycopg files these under OperationalError too, but the same statement hits a server limit again. A statement
+# timeout is not one of them: it can come from waiting for a lock or an overloaded database.
+DETERMINISTIC_DATABASE_ERRORS = (ProgramLimitExceeded, StatementTooComplex)
+
+
+def is_transient_error(exc: BaseException) -> bool:
+    """Whether the same work can succeed on a later attempt. A client error, a constraint violation or a missing
+    setting fails the same way every time."""
+    if isinstance(exc, DETERMINISTIC_DATABASE_ERRORS) or isinstance(
+        getattr(exc, "orig", None), DETERMINISTIC_DATABASE_ERRORS
+    ):
+        return False
+    if isinstance(exc, TRANSIENT_ERRORS):
+        return True
+    if isinstance(exc, DBAPIError):
+        return exc.connection_invalidated
+    if isinstance(exc, ClientError):
+        error = exc.response.get("Error", {})
+        status_code = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") or 0
+        return status_code >= 500 or error.get("Code") in TRANSIENT_AWS_CODES
+    if isinstance(exc, ConfigurationError):
+        return False
+    if isinstance(exc, AppError):
+        return exc.status_code >= 500
+    return False
 
 
 def app_error_from_integrity_error(exc: IntegrityError | PsycopgIntegrityError) -> AppError | None:

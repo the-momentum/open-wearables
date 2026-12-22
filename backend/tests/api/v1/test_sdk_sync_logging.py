@@ -2,13 +2,14 @@
 
 from collections.abc import Generator
 from unittest.mock import MagicMock, patch
+from uuid import UUID
 
 import pytest
 from dirty_equals import IsPartialDict
 from starlette.testclient import TestClient
 
 from app.config import settings
-from tests.factories import ApiKeyFactory
+from tests.factories import ApiKeyFactory, UserFactory
 
 _USER_ID = "123e4567-e89b-12d3-a456-426614174000"
 _BODY = {
@@ -19,11 +20,17 @@ _BODY = {
 }
 
 
+@pytest.fixture(autouse=True)
+def sdk_user() -> None:
+    """The endpoint records the batch against the user, so the user has to exist."""
+    UserFactory(id=UUID(_USER_ID))
+
+
 @pytest.fixture
 def mock_log() -> Generator[MagicMock, None, None]:
     with (
         patch("app.api.routes.v1.sdk_sync.process_sdk_upload", autospec=True),
-        patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True),
+        patch("app.api.routes.v1.sdk_sync.store_raw_payload", autospec=True, return_value=None),
         patch.object(settings, "sdk_payload_s3_offload", False),
         patch("app.api.routes.v1.sdk_sync.logger", autospec=True) as mock,
     ):

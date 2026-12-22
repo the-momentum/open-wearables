@@ -382,6 +382,15 @@ class Settings(BaseSettings):
     # not a reliability dependency.
     sdk_payload_s3_offload: bool = False
 
+    # SDK BATCH DELIVERY
+    # How long a stored batch has to sit untouched before the sweep queues it again. Keep it above the time a
+    # backlog keeps a message queued, or the sweep queues duplicates.
+    sdk_batch_stale_after_minutes: int = Field(60, ge=30)
+    # How often the sweep queues one batch again before giving up on it
+    sdk_batch_max_requeues: int = Field(3, ge=0)
+    # How long the record of a batch that did not go in is kept to look into
+    sdk_batch_failed_retention_days: int = Field(7, ge=1)
+
     # SVIX WEBHOOK SETTINGS
     # Master switch for outgoing webhooks. Off by default so deployments without Svix
     # (no svix-server container) never build a client, emit, or register event types.

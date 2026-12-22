@@ -325,6 +325,10 @@ _DELETE_RANGE = text("""
     USING data_source d
     WHERE d.id = s.data_source_id AND d.user_id = :user_id AND d.provider = :provider
       AND s.series_type_definition_id = :type_id AND s.recorded_at >= :start AND s.recorded_at < :end
+      AND NOT EXISTS (
+          SELECT 1 FROM unnest(CAST(:kept_sources AS uuid[]), CAST(:kept_times AS timestamptz[])) AS k(source_id, at)
+          WHERE k.source_id = s.data_source_id AND k.at = s.recorded_at
+      )
     RETURNING s.data_source_id, s.recorded_at, s.zone_offset
 """)
 # A day the range emptied keeps no computed aggregate: the rollup only replaces the days it still finds samples in.
@@ -426,7 +430,12 @@ class DataPointSeriesRepository(
         mark_dirty_days(db_session, [(data_source.id, local_date(creator.recorded_at, creator.zone_offset))])
         return self.try_commit(db_session, creation)
 
-    def bulk_create(self, db_session: DbSession, creators: list[TimeSeriesSampleCreate]) -> WriteCounts:
+    def bulk_create(
+        self,
+        db_session: DbSession,
+        creators: list[TimeSeriesSampleCreate],
+        source_map: dict[DataSourceIdentity, UUID] | None = None,
+    ) -> WriteCounts:
         """Bulk create data point samples.
 
         Optimized for performance:
@@ -439,8 +448,9 @@ class DataPointSeriesRepository(
         if not creators:
             return WriteCounts(0, 0)
 
-        # 1. Resolve all data sources in batch
-        identity_to_source_id = self.data_source_repo.resolve_creators(db_session, creators)
+        # 1. Resolve all data sources in batch, unless the caller did: resolving again can match others, as the
+        # sources the first pass created count too
+        identity_to_source_id = source_map or self.data_source_repo.resolve_creators(db_session, creators)
 
         # 2. Build and execute data point batch insert
         rows, owners = self._staging_rows(creators, identity_to_source_id)
@@ -540,13 +550,22 @@ class DataPointSeriesRepository(
         type_id: int,
         start: datetime,
         end: datetime,
+        keep: Collection[tuple[UUID, datetime]] = (),
     ) -> tuple[int, set[tuple[UUID, date]]]:
-        """Delete the samples of one type every source of the user's provider holds in ``[start, end)`` and queue
-        their days for the rollup; returns how many went and the (source, local day) pairs they left. The caller
-        commits."""
+        """Delete the samples of one type every source of the user's provider holds in ``[start, end)``, except the
+        (source, time) pairs in ``keep``, and queue their days for the rollup; returns how many went and the
+        (source, local day) pairs they left. The caller commits."""
         rows = db_session.execute(
             _DELETE_RANGE,
-            {"user_id": user_id, "provider": provider.value, "type_id": type_id, "start": start, "end": end},
+            {
+                "user_id": user_id,
+                "provider": provider.value,
+                "type_id": type_id,
+                "start": start,
+                "end": end,
+                "kept_sources": [source_id for source_id, _ in keep],
+                "kept_times": [at for _, at in keep],
+            },
         ).all()
         days = {(row.data_source_id, local_date(row.recorded_at, row.zone_offset)) for row in rows}
         mark_dirty_days(db_session, days)

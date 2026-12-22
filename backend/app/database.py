@@ -24,6 +24,7 @@ from app.schemas.enums import (
     HealthScoreCategory,
     PeriodKind,
     ProviderName,
+    SdkBatchStatus,
 )
 from app.schemas.model_crud.user_management import InvitationStatus
 from app.schemas.sync_status import SyncScope, SyncSource, SyncStatus
@@ -90,6 +91,7 @@ class BaseDbModel(DeclarativeBase, metaclass=AutoRelMeta):
         SyncSource: String(32),
         SyncScope: String(32),
         SyncStatus: String(32),
+        SdkBatchStatus: String(32),
     }
 
 

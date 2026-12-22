@@ -1,10 +1,12 @@
 from datetime import datetime
 from uuid import UUID
 
+from app.constants.sdk_providers import SDK_PROVIDERS
 from app.database import DbSession
 from app.models import UserConnection
 from app.repositories.data_source_repository import DataSourceRepository
 from app.repositories.data_type_coverage_repository import data_type_coverage_repository
+from app.repositories.sdk_batch_repository import sdk_batch_repository
 from app.repositories.user_connection_repository import UserConnectionRepository
 from app.schemas.enums import ProviderName, SdkConnectionOutcome
 from app.schemas.model_crud.user_management import UserConnectionCreate, UserConnectionUpdate
@@ -113,6 +115,9 @@ class UserConnectionService(
         if oauth:
             self.deregister_from_provider(db_session, user_id, provider, oauth)
 
+        # First, so a batch being processed either connects before the revoke below or sees the mark
+        if provider in SDK_PROVIDERS:
+            sdk_batch_repository.mark_connection_revoked(db_session, user_id, provider)
         updated = self.crud.disconnect(db_session, user_id, provider)
         if updated:
             connection = self.crud.get_by_user_and_provider(db_session, user_id, provider)
@@ -150,6 +155,8 @@ class UserConnectionService(
         data_source rows deleted. Safe to call on an already-revoked connection.
         """
         self.disconnect(db_session, user_id, provider, oauth=oauth)
+        if provider in SDK_PROVIDERS:
+            sdk_batch_repository.discard_open(db_session, user_id, provider)
         deleted = self.data_source_crud.delete_user_provider_data(db_session, user_id, ProviderName(provider))
         logger.info("Purged provider data sources", provider=provider, user_id=str(user_id), deleted_count=deleted)
         return deleted

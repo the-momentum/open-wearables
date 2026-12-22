@@ -3,12 +3,21 @@
 import json
 from collections.abc import Generator
 from unittest.mock import MagicMock, patch
+from uuid import UUID
 
 import pytest
 from httpx import Response
 from starlette.testclient import TestClient
 
-from tests.factories import ApiKeyFactory
+from tests.factories import ApiKeyFactory, UserFactory
+
+_USER_ID = "123e4567-e89b-12d3-a456-426614174000"
+
+
+@pytest.fixture(autouse=True)
+def sdk_user() -> None:
+    """The endpoint records the batch against the user, so the user has to exist."""
+    UserFactory(id=UUID(_USER_ID))
 
 
 @pytest.fixture(autouse=True)
@@ -20,9 +29,8 @@ def mock_celery_tasks() -> Generator[MagicMock, None, None]:
 
 def _post(client: TestClient, api_v1_prefix: str, provider: str) -> Response:
     api_key = ApiKeyFactory()
-    user_id = "123e4567-e89b-12d3-a456-426614174000"
     return client.post(
-        f"{api_v1_prefix}/sdk/users/{user_id}/sync/",
+        f"{api_v1_prefix}/sdk/users/{_USER_ID}/sync/",
         headers={"X-Open-Wearables-API-Key": api_key.plain_key},
         json={
             "provider": provider,

@@ -1,6 +1,6 @@
 import threading
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -13,8 +13,9 @@ from app.config import settings
 from app.database import DbSession
 from app.integrations import rollup_queue
 from app.models import DataSource, SeriesAggregate, SeriesSample
-from app.repositories import ArchivalSettingRepository, DataPointSeriesRepository, DataSourceRepository
+from app.repositories import ArchivalSettingRepository, DataPointSeriesRepository
 from app.repositories.data_point_series_repository import AggregatedSample, Coverage, StoredWindow, WriteCounts
+from app.repositories.data_source_repository import DataSourceIdentity
 from app.repositories.repositories import SourceRanking
 from app.repositories.series_aggregate_repository import SampleDay, SeriesAggregateRepository, StaleDays
 from app.repositories.series_reconcile_repository import RECONCILED_SERIES, SeriesReconcileRepository
@@ -272,8 +273,9 @@ class TimeSeriesService(
         self,
         db_session: DbSession,
         samples: (list[TimeSeriesSampleCreate] | list[HeartRateSampleCreate] | list[StepSampleCreate]),
+        source_map: dict[DataSourceIdentity, UUID] | None = None,
     ) -> WriteCounts:
-        counts = self.crud.bulk_create(db_session, samples)  # ty:ignore[invalid-argument-type]
+        counts = self.crud.bulk_create(db_session, samples, source_map)  # ty:ignore[invalid-argument-type]
         # Day and session values are not samples any more, so they are not series webhook samples either.
         samples_copy = [
             s for s in samples if getattr(s, "period", None) is None and getattr(s, "session", None) is None
@@ -293,6 +295,12 @@ class TimeSeriesService(
 
         return counts
 
+    def resolve_sources(
+        self, db_session: DbSession, samples: Sequence[TimeSeriesSampleCreate]
+    ) -> dict[DataSourceIdentity, UUID]:
+        """The data source of each sample's identity, created when missing."""
+        return self.crud.data_source_repo.resolve_creators(db_session, samples)
+
     def has_samples_in_range(
         self,
         db_session: DbSession,
@@ -307,12 +315,6 @@ class TimeSeriesService(
             db_session, user_id, source, device_model, series_types, start_datetime, end_datetime
         )
 
-    @staticmethod
-    def lock_replacement(db_session: DbSession, user_id: UUID, provider: ProviderName) -> None:
-        """Serialize range replacement per user and provider until commit, so two batches replacing one day
-        can't each keep its own samples."""
-        DataSourceRepository.lock_users(db_session, provider, {user_id})
-
     def delete_range(
         self,
         db_session: DbSession,
@@ -321,10 +323,11 @@ class TimeSeriesService(
         series_type: SeriesType,
         start: datetime,
         end: datetime,
+        keep: Collection[tuple[UUID, datetime]] = (),
     ) -> tuple[int, set[tuple[UUID, date]]]:
-        """Delete what the user's sources of ``provider`` hold of ``series_type`` in ``[start, end)``; returns how
-        many went and the (source, local day) pairs they were on."""
-        return self.crud.delete_range(db_session, user_id, provider, get_series_type_id(series_type), start, end)
+        """Delete what the user's sources of ``provider`` hold of ``series_type`` in ``[start, end)``, except the
+        (source, time) pairs in ``keep``; returns how many went and the (source, local day) pairs they were on."""
+        return self.crud.delete_range(db_session, user_id, provider, get_series_type_id(series_type), start, end, keep)
 
     def delete_emptied_day_aggregates(
         self, db_session: DbSession, series_type: SeriesType, days: Iterable[tuple[UUID, date]]

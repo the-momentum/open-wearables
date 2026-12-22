@@ -793,7 +793,7 @@ class TestSDKSyncEndpointSleep:
         db: Session,
     ) -> None:
         """Endpoint should validate payload with 'sleeping' stage (older Apple Watch)."""
-        user_id = str(uuid4())
+        user_id = str(UserFactory().id)
         token = create_access_token(subject=user_id, scope="sdk", app_id="test_app")
 
         with patch("app.api.routes.v1.sdk_sync.process_sdk_upload", autospec=True) as mock_task:
@@ -816,7 +816,7 @@ class TestSDKSyncEndpointSleep:
         db: Session,
     ) -> None:
         """Endpoint should validate payload with detailed sleep stages."""
-        user_id = str(uuid4())
+        user_id = str(UserFactory().id)
         token = create_access_token(subject=user_id, scope="sdk", app_id="test_app")
 
         with patch("app.api.routes.v1.sdk_sync.process_sdk_upload", autospec=True) as mock_task:

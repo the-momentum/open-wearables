@@ -23,6 +23,7 @@ from .provider_setting import ProviderSetting
 from .provider_token_encryption import ProviderTokenEncryption
 from .refresh_token import RefreshToken
 from .reproductive_health_details import ReproductiveHealthDetails
+from .sdk_batch import SdkBatch
 from .series_aggregate import SeriesAggregate
 from .series_sample import SeriesSample
 from .series_sample_backup import SeriesSampleBackup
@@ -69,6 +70,7 @@ __all__ = [
     "SleepDetails",
     "WorkoutDetails",
     "PersonalRecord",
+    "SdkBatch",
     "SeriesSample",
     "SeriesSampleBackup",
     "DataTypeCoverage",
