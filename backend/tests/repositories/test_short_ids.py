@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
+from uuid import uuid4
 
 import pytest
+from psycopg.errors import ForeignKeyViolation
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
@@ -162,6 +164,20 @@ class TestSeriesSampleShortIds:
 
         row = db.query(SeriesSample).populate_existing().one()
         assert (row.user_short_id, row.source_short_id) == (user.short_id, 0)
+
+    def test_a_sample_of_a_source_deleted_meanwhile_fails_instead_of_vanishing(self, db: Session) -> None:
+        repo = DataPointSeriesRepository(SeriesSample)
+        row = repo._StagingRow(
+            data_source_id=uuid4(),
+            recorded_at=datetime(2099, 1, 1, tzinfo=timezone.utc),
+            zone_offset=None,
+            window_seconds=None,
+            value=1,
+            series_type_definition_id=get_series_type_id(SeriesType.steps),
+        )
+
+        with pytest.raises(ForeignKeyViolation), db.begin_nested():
+            repo._insert_data_points(db, [row], {})
 
     def test_every_series_type_id_fits_the_smallint_type_column(self) -> None:
         assert all(0 <= type_id <= SOURCE_SHORT_ID_MAX for type_id, _, _ in SERIES_TYPE_DEFINITIONS)

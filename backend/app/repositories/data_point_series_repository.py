@@ -730,8 +730,9 @@ class DataPointSeriesRepository(
                         SELECT {self._STAGED_COLUMNS_SQL}, owner.short_id, source.short_id,
                                staged.series_type_definition_id
                         FROM series_sample_staging staged
-                        JOIN data_source source ON source.id = staged.data_source_id
-                        JOIN "user" owner ON owner.id = source.user_id
+                        -- Outer joins: a source deleted meanwhile must still fail the foreign key, not drop rows
+                        LEFT JOIN data_source source ON source.id = staged.data_source_id
+                        LEFT JOIN "user" owner ON owner.id = source.user_id
                         ORDER BY staged.data_source_id, staged.series_type_definition_id, staged.recorded_at
                         ON CONFLICT (data_source_id, series_type_definition_id, recorded_at)
                         DO UPDATE SET
