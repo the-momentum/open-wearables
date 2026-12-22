@@ -946,6 +946,11 @@ class TestReadyToFinish:
     def test_a_state_without_an_upload_time_waits_for_the_end_gap(self) -> None:
         assert not is_ready_to_finish(self._state(ended_ago=40, received_ago=None), self.NOW)
 
+    def test_a_whole_session_closes_at_once(self) -> None:
+        state = self._state(ended_ago=0, received_ago=0, watch_sleep=False)
+        state.has_whole_session = True
+        assert is_ready_to_finish(state, self.NOW)
+
     def test_an_upload_records_when_it_arrived(self, mocker: MockerFixture) -> None:
         mock_redis_func = mocker.patch("app.services.sdk.sleep_service.get_redis_client", autospec=True)
         mock_redis_func.return_value = MagicMock(spec=redis.Redis)
