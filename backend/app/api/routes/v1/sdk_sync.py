@@ -65,12 +65,6 @@ def sync_sdk_data(
         body: Health data payload
         auth: SDK authentication (Bearer token or API key)
 
-    The 202 is sent once the batch is recorded in ``sdk_batch``. With
-    ``SDK_PAYLOAD_S3_OFFLOAD`` (or ``RAW_PAYLOAD_STORAGE=s3``) the body is in object storage by
-    then too, so a batch the worker loses is queued again by a sweep. Otherwise the body lives
-    only in the broker message: the record shows the batch was never ingested, but nothing can
-    replay it.
-
     Returns:
         UploadDataResponse with 202 status and task queued message
 
@@ -168,7 +162,8 @@ def sync_sdk_data(
     # SDK versions that do not send these yet have no session, so the batch is live.
     sync_session_id = body.get("syncSessionId")
     sync_type = body.get("syncType")
-    # Committed before the task is queued, so the worker always finds the record it updates.
+    # Committed before the task is queued, so the worker always finds the record it updates. A batch
+    # with a payload_ref can be queued again by the sweep; an inline one lives in the message alone.
     sdk_batch_repository.create(
         db,
         batch_id=batch_uuid,

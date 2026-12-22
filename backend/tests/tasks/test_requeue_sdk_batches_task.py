@@ -10,7 +10,7 @@ from pytest_mock import MockerFixture
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.integrations.celery.tasks.requeue_sdk_batches_task import requeue_sdk_batches
+from app.integrations.celery.tasks.requeue_sdk_batches_task import INGESTED_RETENTION, requeue_sdk_batches
 from app.models import SdkBatch
 from app.schemas.enums import SdkBatchStatus
 from tests.factories import UserFactory
@@ -107,6 +107,35 @@ class TestRequeue:
         assert batch.error is not None
         assert "last error: Exception" in batch.error
 
+    def test_a_given_up_batch_is_reported(self, mocker: MockerFixture, sweep_db: Session, mock_task: MagicMock) -> None:
+        """The API answered it with 202, so nobody else learns that its data is missing."""
+        mock_failed = mocker.patch(f"{_MODULE}.emit_sync_failed", autospec=True)
+        mock_logger = mocker.patch(f"{_MODULE}.logger", autospec=True)
+        batch = _add(
+            sweep_db,
+            age=_stale(),
+            payload_ref=_REF,
+            requeues=settings.sdk_batch_max_requeues,
+            sync_session_id="s-1",
+            sync_type="historical",
+        )
+
+        assert requeue_sdk_batches() == {"requeued": 0, "given_up": 1, "purged": 0}
+
+        mock_failed.assert_called_once()
+        assert mock_failed.call_args.args[0] == batch.user_id
+        assert mock_failed.call_args.kwargs["run_id"] == "sdk_s-1"
+        assert mock_logger.error.call_args.kwargs["batch_id"] == str(batch.id)
+
+    def test_a_sweep_goes_on_past_one_chunk(
+        self, mocker: MockerFixture, sweep_db: Session, mock_task: MagicMock
+    ) -> None:
+        mocker.patch(f"{_MODULE}.CLAIM_CHUNK", 2)
+        for _ in range(5):
+            _add(sweep_db, age=_stale(), payload_ref=_REF)
+
+        assert requeue_sdk_batches()["requeued"] == 5
+
     def test_a_broker_failure_does_not_stop_the_sweep(self, sweep_db: Session, mock_task: MagicMock) -> None:
         _add(sweep_db, age=_stale(), payload_ref=_REF)
         _add(sweep_db, age=_stale(), payload_ref=_REF)
@@ -117,14 +146,23 @@ class TestRequeue:
 
 class TestPurge:
     def test_old_records_are_purged(self, sweep_db: Session, mock_task: MagicMock) -> None:
-        ingested_hours = timedelta(hours=settings.sdk_batch_ingested_retention_hours)
+        ingested_hours = INGESTED_RETENTION
         failed_days = timedelta(days=settings.sdk_batch_failed_retention_days)
         _add(sweep_db, age=ingested_hours + timedelta(minutes=1), status=SdkBatchStatus.INGESTED)
         new_ingested = _add(sweep_db, age=timedelta(minutes=1), status=SdkBatchStatus.INGESTED)
         _add(sweep_db, age=failed_days + timedelta(minutes=1), status=SdkBatchStatus.FAILED)
         recent_failed = _add(sweep_db, age=ingested_hours + timedelta(minutes=1), status=SdkBatchStatus.FAILED)
         _add(sweep_db, age=failed_days + timedelta(minutes=1))
+        _add(sweep_db, age=failed_days + timedelta(minutes=1), status=SdkBatchStatus.DISCARDED)
 
-        assert requeue_sdk_batches()["purged"] == 3
+        assert requeue_sdk_batches()["purged"] == 4
 
         assert {row.id for row in sweep_db.query(SdkBatch).all()} == {new_ingested.id, recent_failed.id}
+
+    def test_an_ingested_record_outlives_the_last_requeue_of_an_older_batch(
+        self, mocker: MockerFixture, sweep_db: Session, mock_task: MagicMock
+    ) -> None:
+        mocker.patch.object(settings, "sdk_batch_stale_after_minutes", 24 * 60)
+        _add(sweep_db, age=timedelta(days=4), status=SdkBatchStatus.INGESTED)
+
+        assert requeue_sdk_batches()["purged"] == 0

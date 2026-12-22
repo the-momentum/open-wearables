@@ -6,6 +6,7 @@ from uuid import UUID
 
 from botocore.exceptions import ClientError
 from celery import Task, shared_task
+from celery.exceptions import Reject
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -15,7 +16,7 @@ from app.constants.series_types.sdk.reproductive_health import SDK_TYPE_TO_REPRO
 from app.database import SessionLocal
 from app.integrations import rollup_queue
 from app.models import User
-from app.repositories.sdk_batch_repository import sdk_batch_repository
+from app.repositories.sdk_batch_repository import BatchState, sdk_batch_repository
 from app.repositories.user_repository import UserRepository
 from app.schemas.enums import SdkBatchStatus
 from app.schemas.sync_status import (
@@ -41,11 +42,15 @@ from app.services.sync_status_service import (
 )
 from app.services.user_connection_service import user_connection_service
 from app.utils.context import sync_run_context
-from app.utils.exceptions import is_transient_error, public_error_text
+from app.utils.exceptions import ConfigurationError, is_transient_error, public_error_text
 from app.utils.structured_logging import get_logger
+from app.utils.uuids import as_uuid
 
 logger = get_logger(__name__)
 
+# Retries of a stored batch after a transient failure, about 15 minutes in all
+MAX_RETRIES = 5
+RETRY_BASE_SECONDS = 30
 # The longest wait between two attempts, so a retry never sits in a worker past the broker's visibility timeout.
 MAX_RETRY_COUNTDOWN_SECONDS = 600
 # A batch whose body travels in the message gets one immediate retry only (a deadlock, a dropped
@@ -114,7 +119,7 @@ def _batch_outcomes(
     # Early ack on purpose. sdk_sync runs on a threads pool, so a batch that crashes the worker
     # would take every queue on it down again on each redelivery, with no delivery limit. A
     # batch with a stored body that a dead worker never finished is queued again by the sweep.
-    max_retries=settings.sdk_upload_max_retries,
+    max_retries=MAX_RETRIES,
 )
 def process_sdk_upload(
     self: Task,
@@ -134,7 +139,8 @@ def process_sdk_upload(
     body is stored (``payload_ref``), the retry then carries only the reference; once right away
     when it is inline. A stored batch that runs out of retries stays ``received`` for the
     requeue sweep. Anything else fails the batch, which is recorded on its ``sdk_batch`` row.
-    Replaying a batch is safe: every write path upserts or skips what is already stored.
+    A batch may run again, or after newer ones: writes upsert or skip what is stored, and samples
+    newer batches wrote are kept (see ``batch_order``).
 
     Args:
         content: The request content as string (JSON or multipart data). None when the
@@ -170,8 +176,20 @@ def process_sdk_upload(
         )
         return {"status": "error", "reason": "invalid_user_id", "batch_id": batch_id}
 
-    batch_uuid = _as_uuid(batch_id)
-    if batch_uuid is not None and _batch_status(batch_uuid) == SdkBatchStatus.INGESTED:
+    batch_uuid = as_uuid(batch_id)
+    state = _batch_state(batch_uuid) if batch_uuid is not None else None
+    if state is not None and state.status == SdkBatchStatus.DISCARDED:
+        logger.info(
+            "SDK batch discarded: the user deleted the provider's data after it arrived",
+            provider=provider,
+            action="sdk_batch_discarded",
+            batch_id=batch_id,
+            user_id=user_id,
+        )
+        if payload_ref and settings.raw_payload_storage == "disabled":
+            delete_payload_from_s3(payload_ref)
+        return {"status": "skipped", "reason": "discarded", "batch_id": batch_id}
+    if state is not None and state.status == SdkBatchStatus.INGESTED:
         # A redelivery, or a sweep requeue that raced the first attempt. Its payload may already be gone.
         logger.info(
             "SDK batch already ingested; skipping",
@@ -182,11 +200,7 @@ def process_sdk_upload(
         )
         return {"status": "skipped", "reason": "already_ingested", "batch_id": batch_id}
 
-    # A historical export spans many batches, so its run is keyed by the device's session
-    # id. Without one the batch is its own run, which is why live syncs are not persisted.
-    scope = SyncScope.HISTORICAL if sync_type == SyncScope.HISTORICAL and sync_session_id else SyncScope.LIVE
-    run_id = f"sdk_{sync_session_id}" if scope == SyncScope.HISTORICAL else batch_id
-    run = SyncRunContext(run_id=run_id, source=SyncSource.SDK, scope=scope)
+    run = sdk_run_context(batch_id, sync_session_id, sync_type)
 
     try:
         return _process_batch(
@@ -200,18 +214,17 @@ def process_sdk_upload(
             payload_ref,
             run,
             first_attempt=self.request.retries == 0,
+            connection_revoked=state is not None and state.connection_revoked,
         )
     except Exception as exc:
         error = public_error_text(exc)[:MAX_ERROR_LENGTH]
         stored = payload_ref is not None
-        transient = is_transient_error(exc) and not self.request.called_directly
+        # A worker without its S3 settings can't read a stored body, but the next one may
+        recoverable = is_transient_error(exc) or (stored and isinstance(exc, ConfigurationError))
+        transient = recoverable and not self.request.called_directly
         retry_limit = (self.max_retries or 0) if stored else min(INLINE_MAX_RETRIES, self.max_retries or 0)
         if transient and self.request.retries < retry_limit:
-            countdown = (
-                min(settings.sdk_upload_retry_base_seconds * 2**self.request.retries, MAX_RETRY_COUNTDOWN_SECONDS)
-                if stored
-                else 0
-            )
+            countdown = min(RETRY_BASE_SECONDS * 2**self.request.retries, MAX_RETRY_COUNTDOWN_SECONDS) if stored else 0
             logger.warning(
                 "SDK batch failed transiently; retrying",
                 provider=provider,
@@ -224,26 +237,36 @@ def process_sdk_upload(
             )
             if batch_uuid is not None:
                 _update_batch(batch_uuid, lambda db: sdk_batch_repository.record_retry(db, batch_uuid, error))
-            raise self.retry(
-                exc=exc,
-                countdown=countdown,
-                args=(),
-                kwargs={
-                    "content": None if stored else content,
-                    "content_type": content_type,
-                    "user_id": user_id,
-                    "provider": provider,
-                    "batch_id": batch_id,
-                    "payload_ref": payload_ref,
-                    "sync_session_id": sync_session_id,
-                    "sync_type": sync_type,
-                },
-            ) from exc
+            try:
+                raise self.retry(
+                    exc=exc,
+                    countdown=countdown,
+                    args=(),
+                    kwargs={
+                        "content": None if stored else content,
+                        "content_type": content_type,
+                        "user_id": user_id,
+                        "provider": provider,
+                        "batch_id": batch_id,
+                        "payload_ref": payload_ref,
+                        "sync_session_id": sync_session_id,
+                        "sync_type": sync_type,
+                    },
+                ) from exc
+            except Reject:
+                # Celery raises it when the retry could not be queued, and would drop the task without a trace
+                logger.warning(
+                    "Could not queue the SDK batch retry",
+                    provider=provider,
+                    action="sdk_batch_retry_not_queued",
+                    batch_id=batch_id,
+                    user_id=user_id,
+                )
 
-        if transient and stored and batch_uuid is not None:
+        if transient and stored and batch_uuid is not None and not _has_no_record(batch_uuid):
             # The body is still stored, so the sweep queues the batch again once the outage is over.
             logger.warning(
-                "SDK batch out of retries; left to the requeue sweep",
+                "SDK batch not retried any further; left to the requeue sweep",
                 provider=provider,
                 action="sdk_batch_retries_exhausted",
                 batch_id=batch_id,
@@ -280,6 +303,7 @@ def _process_batch(
     run: SyncRunContext,
     *,
     first_attempt: bool,
+    connection_revoked: bool,
 ) -> dict[str, Any]:
     # Payload was offloaded to S3, so the body never travelled through the broker. A read
     # failure propagates: boto3 has already retried the transient cases, and the task
@@ -291,7 +315,8 @@ def _process_batch(
             if exc.response.get("Error", {}).get("Code") not in {"NoSuchKey", "404"}:
                 raise
             # Usually a duplicate delivery whose first run ingested the batch and deleted the body.
-            if batch_uuid is not None and _batch_status(batch_uuid) == SdkBatchStatus.INGESTED:
+            state = _batch_state(batch_uuid) if batch_uuid is not None else None
+            if state is not None and state.status == SdkBatchStatus.INGESTED:
                 return {"status": "skipped", "reason": "already_ingested", "batch_id": batch_id}
             logger.warning(
                 "SDK payload no longer in S3",
@@ -368,7 +393,8 @@ def _process_batch(
     ):
         # Ensure SDK connection exists for this user (SDK-based, no OAuth tokens).
         # Goes through the service so a new/reactivated connection emits connection.created.
-        user_connection_service.ensure_sdk_connection(db, user_uuid, provider)
+        if not connection_revoked:
+            user_connection_service.ensure_sdk_connection(db, user_uuid, provider)
 
         # Select the appropriate import service based on source
         import_service = _get_import_service(provider)
@@ -472,21 +498,34 @@ def _process_batch(
         return {**result, "batch_id": batch_id}
 
 
-def _as_uuid(value: str) -> UUID | None:
-    try:
-        return UUID(value)
-    except ValueError:
-        return None
+def sdk_run_context(batch_id: str, sync_session_id: str | None, sync_type: str | None) -> SyncRunContext:
+    """A historical export spans many batches, so its run is keyed by the device's session id. Without one the
+    batch is its own run, which is why live syncs are not persisted."""
+    historical = sync_type == SyncScope.HISTORICAL and bool(sync_session_id)
+    return SyncRunContext(
+        run_id=f"sdk_{sync_session_id}" if historical else batch_id,
+        source=SyncSource.SDK,
+        scope=SyncScope.HISTORICAL if historical else SyncScope.LIVE,
+    )
 
 
-def _batch_status(batch_uuid: UUID) -> SdkBatchStatus | None:
+def _batch_state(batch_uuid: UUID) -> BatchState | None:
     """None also when the batch has no record: queued before records existed, or the lookup failed."""
     try:
         with SessionLocal() as db:
-            return sdk_batch_repository.get_status(db, batch_uuid)
+            return sdk_batch_repository.get_state(db, batch_uuid)
     except Exception as e:
         logger.warning("Could not read SDK batch record", exc_info=e, batch_id=str(batch_uuid))
         return None
+
+
+def _has_no_record(batch_uuid: UUID) -> bool:
+    """Whether the sweep can't see the batch, as an API older than the records queued it. False when unsure."""
+    try:
+        with SessionLocal() as db:
+            return sdk_batch_repository.get_state(db, batch_uuid) is None
+    except Exception:
+        return False
 
 
 def _update_batch(batch_uuid: UUID, change: Callable[[Session], None]) -> bool:

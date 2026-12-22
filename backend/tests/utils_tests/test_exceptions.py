@@ -8,9 +8,11 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
-from botocore.exceptions import ClientError, EndpointConnectionError
+from botocore.exceptions import ClientError, EndpointConnectionError, IncompleteReadError, NoCredentialsError
+from kombu.exceptions import OperationalError as BrokerError
 from psycopg.errors import ForeignKeyViolation, NotNullViolation, QueryCanceled, UniqueViolation
 from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import OutOfMemoryError, ReadOnlyError
 from sqlalchemy.exc import DataError, IntegrityError, OperationalError, StatementError
 
 from app.utils.exceptions import (
@@ -271,6 +273,26 @@ class TestIsTransientError:
         ],
     )
     def test_retryable(self, exc: Exception) -> None:
+        assert is_transient_error(exc) is True
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            pytest.param(OutOfMemoryError("command not allowed when used memory > 'maxmemory'"), id="redis-full"),
+            pytest.param(ReadOnlyError("can't write against a read only replica"), id="redis-failover"),
+            pytest.param(BrokerError("connection refused"), id="task-not-queued"),
+            pytest.param(NoCredentialsError(), id="s3-no-credentials"),
+            pytest.param(IncompleteReadError(actual_bytes=1, expected_bytes=2), id="s3-short-read"),
+            *(
+                pytest.param(
+                    ClientError({"Error": {"Code": code}, "ResponseMetadata": {"HTTPStatusCode": status}}, "Get"),
+                    id=f"s3-{code}",
+                )
+                for code, status in (("ExpiredToken", 400), ("AccessDenied", 403), ("InvalidAccessKeyId", 403))
+            ),
+        ],
+    )
+    def test_a_dependency_an_operator_has_to_fix_is_retryable(self, exc: Exception) -> None:
         assert is_transient_error(exc) is True
 
     @pytest.mark.parametrize(

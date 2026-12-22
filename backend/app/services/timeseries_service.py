@@ -293,6 +293,11 @@ class TimeSeriesService(
 
         return counts
 
+    def without_stored[SampleT: TimeSeriesSampleCreate](
+        self, db_session: DbSession, samples: list[SampleT]
+    ) -> list[SampleT]:
+        return self.crud.without_stored(db_session, samples)
+
     def has_samples_in_range(
         self,
         db_session: DbSession,

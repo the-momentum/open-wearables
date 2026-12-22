@@ -1,11 +1,11 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Index
-from sqlalchemy.orm import Mapped
+from sqlalchemy import Index, false
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import BaseDbModel
-from app.mappings import FKUser, PrimaryKey, int_zero, str_32, str_64
+from app.mappings import FKUser, PrimaryKey, int_zero, json_object, str_32, str_64
 from app.schemas.enums import SdkBatchStatus
 
 
@@ -41,4 +41,8 @@ class SdkBatch(BaseDbModel):
     # How often the sweep queued the batch again after it went quiet.
     requeues: Mapped[int_zero]
     error: Mapped[str | None]
+    # Set when the user disconnected after the batch arrived: its data still goes in, the connection stays revoked.
+    connection_revoked: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # The series ranges the batch wrote (SeriesWrites), saved with its samples; an older batch works around them.
+    written: Mapped[json_object | None]
     updated_at: Mapped[datetime]

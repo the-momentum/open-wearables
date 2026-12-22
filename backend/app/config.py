@@ -383,22 +383,12 @@ class Settings(BaseSettings):
     sdk_payload_s3_offload: bool = False
 
     # SDK BATCH DELIVERY
-    # Retries of one SDK upload after a transient failure (database, broker, object storage), with
-    # exponential backoff from sdk_upload_retry_base_seconds, capped at 10 minutes per wait. Only a
-    # batch whose body is in S3 gets these; an inline one is retried once, right away, because a
-    # waiting retry sits in worker memory with its whole body.
-    sdk_upload_max_retries: int = Field(5, ge=0, le=10)
-    sdk_upload_retry_base_seconds: int = Field(30, ge=1)
-    # How often the sweep runs that requeues offloaded batches nobody finished, and how long a batch
-    # has to sit untouched first. Keep the wait above the retry schedule (about 15 minutes with the
-    # defaults) and above the time a backlog keeps a message queued, or the sweep queues duplicates.
-    sdk_batch_sweep_interval_seconds: int = Field(600, ge=60)
-    sdk_batch_stale_after_minutes: int = Field(60, ge=15)
+    # How long a stored batch has to sit untouched before the sweep queues it again. Keep it above the time a
+    # backlog keeps a message queued, or the sweep queues duplicates.
+    sdk_batch_stale_after_minutes: int = Field(60, ge=30)
+    # How often the sweep queues one batch again before giving up on it
     sdk_batch_max_requeues: int = Field(3, ge=0)
-    sdk_batch_sweep_limit: int = Field(500, ge=1)
-    # How long the record of a batch is kept: ingested ones briefly, failed and never-finished ones
-    # long enough to look into.
-    sdk_batch_ingested_retention_hours: int = Field(24, ge=1)
+    # How long the record of a batch that did not go in is kept to look into
     sdk_batch_failed_retention_days: int = Field(7, ge=1)
 
     # SVIX WEBHOOK SETTINGS

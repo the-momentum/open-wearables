@@ -354,6 +354,14 @@ _DELETE_SAMPLES = text("""
     WHERE s.data_source_id = :source_id AND s.series_type_definition_id = k.type_id AND s.recorded_at = k.recorded_at
 """)
 
+_STORED_KEYS = text("""
+    SELECT s.data_source_id, s.series_type_definition_id, s.recorded_at
+    FROM unnest(CAST(:source_ids AS uuid[]), CAST(:type_ids AS int[]), CAST(:times AS timestamptz[]))
+        AS k(source_id, type_id, recorded_at)
+    JOIN series_sample s ON s.data_source_id = k.source_id AND s.series_type_definition_id = k.type_id
+        AND s.recorded_at = k.recorded_at
+""")
+
 
 class LatestValue(NamedTuple):
     """A series' latest reading and the source it came from."""
@@ -480,6 +488,24 @@ class DataPointSeriesRepository(
             ),
         )
         return counts
+
+    def without_stored[SampleT: TimeSeriesSampleCreate](
+        self, db_session: DbSession, creators: list[SampleT]
+    ) -> list[SampleT]:
+        """The samples whose source holds no value of their type at their time yet."""
+        if not creators:
+            return []
+        source_map = self.data_source_repo.resolve_creators(db_session, creators)
+        keys = [
+            (source_map.get(DataSourceIdentity.of(c)), get_series_type_id(c.series_type), c.recorded_at)
+            for c in creators
+        ]
+        source_ids, type_ids, times = zip(*keys, strict=True)
+        rows = db_session.execute(
+            _STORED_KEYS, {"source_ids": list(source_ids), "type_ids": list(type_ids), "times": list(times)}
+        )
+        stored = {tuple(row) for row in rows}
+        return [creator for creator, key in zip(creators, keys, strict=True) if key not in stored]
 
     def stored_in_windows(
         self, db_session: DbSession, user_id: UUID, windows: Sequence[StoredWindow]

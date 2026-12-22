@@ -179,7 +179,11 @@ A failed login is the exception: `POST /api/v1/auth/login` with a missing field 
 
 ### SDK Sync Payloads (Async Validation)
 
-`POST /api/v1/sdk/users/{user_id}/sync` returns **202 Accepted** immediately and validates/imports the payload in a background worker. A malformed record does **not** produce a synchronous `400`/`422` — validation failures are surfaced via the batch's sync status (and internal error reporting), not the HTTP response. The endpoint returns `400` only for an unsupported `provider`.
+`POST /api/v1/sdk/users/{user_id}/sync` returns **202 Accepted** immediately and validates/imports the payload in a background worker. A malformed record does **not** produce a synchronous `400`/`422`; validation failures are surfaced via the batch's sync status (and internal error reporting), not the HTTP response. The endpoint returns:
+
+- `400` for an unsupported `provider`
+- `404` when the user does not exist or `user_id` is not a UUID. Stop syncing for this user, as sending the batch again gives the same answer
+- `503` when the payload could not be stored for processing ([SDK Payload Offload](/dev-guides/raw-payload-storage#sdk-payload-offload)). Send the batch again later
 
 ---
 

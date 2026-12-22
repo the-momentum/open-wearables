@@ -21,6 +21,7 @@ from uuid import uuid4
 import sentry_sdk
 
 from app.services.s3_client import create_s3_client
+from app.utils.exceptions import ConfigurationError
 from app.utils.structured_logging import get_logger, json_serial
 
 logger = get_logger(__name__)
@@ -135,7 +136,7 @@ def get_payload_from_s3(ref: str) -> str:
     Raises on any read failure; the caller decides whether to retry the task.
     """
     if _s3_client is None:
-        raise RuntimeError("Cannot get payload: S3 client not configured")
+        raise ConfigurationError("Cannot get payload: S3 client not configured")
     bucket, key = _split_ref(ref)
     obj = _s3_client.get_object(Bucket=bucket, Key=key)
     return obj["Body"].read().decode("utf-8")

@@ -27,6 +27,7 @@ from app.constants.series_types.sdk.workout_statistics import WORKOUT_ENERGY_SER
 from app.constants.series_types.workout_detail_stats import UNDECIDED_WORKOUT_SERIES
 from app.constants.workout_types import get_unified_sdk_workout_type
 from app.database import DbSession
+from app.repositories.sdk_batch_repository import sdk_batch_repository
 from app.repositories.user_connection_repository import UserConnectionRepository
 from app.schemas.enums import DeviceType, EventCategory, ProviderName, SeriesType, daily_total_flag
 from app.schemas.model_crud.activities import (
@@ -55,11 +56,13 @@ from app.schemas.providers.mobile_sdk.sync_request import (
 )
 from app.schemas.responses.upload import UploadDataResponse
 from app.services.event_record_service import event_record_service
+from app.services.sdk.batch_order import SeriesWrites
 from app.services.timeseries_service import timeseries_service
 from app.utils.dates import window_seconds
 from app.utils.exceptions import is_transient_error
 from app.utils.structured_logging import get_logger
 from app.utils.units import BloodGlucoseUnit, EnergyUnit, UnitConverter, VolumeUnit
+from app.utils.uuids import as_uuid
 
 from .condensed_series import drop_condensed_series
 from .device_resolution import extract_device_ids, extract_device_info, extract_device_type
@@ -646,13 +649,20 @@ class ImportService:
         return metrics, time_series_samples, duration
 
     def _replace_ranges(
-        self, db_session: DbSession, request: SDKSyncRequest, user_id: UUID, dropped: set[SeriesType | None]
+        self,
+        db_session: DbSession,
+        request: SDKSyncRequest,
+        user_id: UUID,
+        dropped: set[SeriesType | None],
+        newer: SeriesWrites,
+        written: SeriesWrites,
     ) -> tuple[int, dict[SeriesType, set[tuple[UUID, date]]]]:
         """Delete the stored samples of each range the batch replaces; returns how many went and, per series type,
         the (source, local day) pairs they were on.
 
         Skipped: food and water (removed by id), types this backend can't map, series several device types share
-        (a range of one would delete the others), and types the batch lost a record of to validation."""
+        (a range of one would delete the others), and types the batch lost a record of to validation. What newer
+        batches wrote stays; the replaced ranges are added to ``written``."""
         touched: dict[SeriesType, set[tuple[UUID, date]]] = {}
         if not request.data.replaceRanges:
             return 0, touched
@@ -660,7 +670,6 @@ class ImportService:
             provider = ProviderName(request.provider)
         except ValueError:
             return 0, touched
-        self.timeseries_service.lock_replacement(db_session, user_id, provider)
         replaced = 0
         for replace in request.data.replaceRanges:
             series_type = get_series_type_from_metric_type(replace.type)
@@ -672,11 +681,13 @@ class ImportService:
             ):
                 logger.info("SDK replace range skipped", user_id=str(user_id), record_type=replace.type)
                 continue
-            count, days = self.timeseries_service.delete_range(
-                db_session, user_id, provider, series_type, replace.start, replace.end
-            )
-            replaced += count
-            touched.setdefault(series_type, set()).update(days)
+            written.add_replaced(series_type, replace.start, replace.end)
+            for start, end in newer.outside(series_type, replace.start, replace.end):
+                count, days = self.timeseries_service.delete_range(
+                    db_session, user_id, provider, series_type, start, end
+                )
+                replaced += count
+                touched.setdefault(series_type, set()).update(days)
         return replaced, touched
 
     def load_data(
@@ -754,9 +765,16 @@ class ImportService:
                 if rjson.type and rjson.id:
                     widen(rjson.type, rjson.startDate, rjson.endDate)
 
+        batch_uuid = as_uuid(batch_id)
+        if request.data.replaceRanges and request.provider in ProviderName:
+            # Before the newer writes are read, so none of a batch replacing the same day is missed
+            self.timeseries_service.lock_replacement(db_session, UUID(user_id), ProviderName(request.provider))
+        newer = SeriesWrites.from_json(sdk_batch_repository.written_since(db_session, batch_uuid) if batch_uuid else [])
+        written = SeriesWrites()
+
         # Before any sample is written, in their transaction, so the batch refills each range with what the device holds
         records_replaced, replaced_days = self._replace_ranges(
-            db_session, request, UUID(user_id), _dropped_series(raw, dropped)
+            db_session, request, UUID(user_id), _dropped_series(raw, dropped), newer, written
         )
 
         # Process workouts in batch
@@ -805,6 +823,8 @@ class ImportService:
         samples = self._build_statistic_bundles(records, request.provider, user_id, request.sdkVersion)
         # A series HealthKit condensed from samples already stored would count them twice
         samples = drop_condensed_series(db_session, samples)
+        fresh = newer.split(samples)
+        samples = [*fresh.write, *self.timeseries_service.without_stored(db_session, fresh.write_if_missing)]
         if samples:
             counts = self.timeseries_service.bulk_create_samples(db_session, samples)
             records_saved += len(samples)
@@ -813,10 +833,14 @@ class ImportService:
             types.update(sample.series_type.value for sample in samples)
             for sample in samples:
                 widen(sample.series_type.value, sample.recorded_at, sample.recorded_at)
+            written.add_samples(samples)
 
         # After the refill: only a day the batch left empty loses its summary, the rollup redoes the others
         for series_type, days in replaced_days.items():
             self.timeseries_service.delete_emptied_day_aggregates(db_session, series_type, days)
+
+        if batch_uuid:
+            sdk_batch_repository.record_written(db_session, batch_uuid, written.to_json())
 
         # Commit all workout and timeseries changes in one transaction
         db_session.commit()

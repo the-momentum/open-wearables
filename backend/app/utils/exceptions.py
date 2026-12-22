@@ -2,10 +2,17 @@ from collections.abc import Iterable
 from typing import Any, ClassVar
 from uuid import UUID
 
-from botocore.exceptions import ClientError, HTTPClientError
+from botocore.exceptions import (
+    ClientError,
+    CredentialRetrievalError,
+    HTTPClientError,
+    IncompleteReadError,
+    NoCredentialsError,
+)
 from botocore.exceptions import ConnectionError as BotoConnectionError
 from fastapi import status
 from fastapi.exceptions import RequestValidationError
+from kombu.exceptions import OperationalError as BrokerError
 from psycopg import Error as PsycopgError
 from psycopg import OperationalError as PsycopgOperationalError
 from psycopg.errors import (
@@ -17,6 +24,7 @@ from psycopg.errors import (
 )
 from psycopg.errors import IntegrityError as PsycopgIntegrityError
 from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import OutOfMemoryError, ReadOnlyError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, OperationalError, StatementError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
@@ -392,7 +400,8 @@ def public_error_text(exc: BaseException) -> str:
 
 
 # Failures of a dependency that a later attempt can get past: a dropped or exhausted database connection, a
-# deadlock or lock timeout (both OperationalError), Redis or object storage unreachable.
+# deadlock or lock timeout (both OperationalError), Redis unreachable, full or failing over, a task that could
+# not be queued, object storage unreachable or its credentials missing for now.
 TRANSIENT_ERRORS = (
     OperationalError,
     InterfaceError,
@@ -400,9 +409,27 @@ TRANSIENT_ERRORS = (
     PsycopgOperationalError,
     RedisConnectionError,
     RedisTimeoutError,
+    OutOfMemoryError,
+    ReadOnlyError,
+    BrokerError,
     BotoConnectionError,
     HTTPClientError,
+    IncompleteReadError,
+    NoCredentialsError,
+    CredentialRetrievalError,
 )
+
+# Besides any 5xx. The access errors pass once the credentials or the policy are fixed; S3 also answers AccessDenied
+# for a missing object when the role may not list the bucket, so callers need a limit on attempts.
+TRANSIENT_AWS_CODES = {
+    "SlowDown",
+    "Throttling",
+    "RequestTimeout",
+    "ExpiredToken",
+    "InvalidAccessKeyId",
+    "SignatureDoesNotMatch",
+    "AccessDenied",
+}
 
 # psycopg files these under OperationalError too, but the same statement hits them again: a
 # statement timeout on an oversized batch, or a query past a server limit.
@@ -423,7 +450,7 @@ def is_transient_error(exc: BaseException) -> bool:
     if isinstance(exc, ClientError):
         error = exc.response.get("Error", {})
         status_code = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") or 0
-        return status_code >= 500 or error.get("Code") in {"SlowDown", "Throttling", "RequestTimeout"}
+        return status_code >= 500 or error.get("Code") in TRANSIENT_AWS_CODES
     if isinstance(exc, ConfigurationError):
         return False
     if isinstance(exc, AppError):

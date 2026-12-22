@@ -7,3 +7,5 @@ class SdkBatchStatus(StrEnum):
     RECEIVED = "received"
     INGESTED = "ingested"
     FAILED = "failed"
+    # The user deleted the provider's data before the batch went in
+    DISCARDED = "discarded"

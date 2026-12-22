@@ -4,6 +4,7 @@ Tests for process_apple_upload Celery task.
 Tests Apple Health data import processing with user validation.
 """
 
+import json
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -11,8 +12,8 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from botocore.exceptions import ClientError
-from celery.exceptions import Retry
+from botocore.exceptions import ClientError, NoCredentialsError
+from celery.exceptions import Reject, Retry
 from psycopg.errors import QueryCanceled
 from pytest_mock import MockerFixture
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -23,15 +24,18 @@ from app.config import settings
 from app.integrations.celery.tasks.process_sdk_upload_task import (
     INLINE_MAX_RETRIES,
     MAX_RETRY_COUNTDOWN_SECONDS,
+    RETRY_BASE_SECONDS,
     _batch_outcomes,
     process_sdk_upload,
 )
-from app.models import SdkBatch
-from app.repositories.sdk_batch_repository import sdk_batch_repository
+from app.models import DataSource, SdkBatch, SeriesSample
+from app.repositories.sdk_batch_repository import BatchState, sdk_batch_repository
+from app.schemas.auth import ConnectionStatus
 from app.schemas.enums import SdkBatchStatus
 from app.schemas.responses.upload import UploadDataResponse
 from app.schemas.sync_status import DataTypeKind, SyncScope, SyncStatus
-from tests.factories import UserFactory
+from app.services.user_connection_service import user_connection_service
+from tests.factories import UserConnectionFactory, UserFactory
 
 
 class TestProcessSDKUploadTask:
@@ -432,7 +436,9 @@ class TestBatchRecord:
         """A duplicate that read the status before the first run deleted the body."""
         batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
         mocker.patch(
-            f"{_MODULE}._batch_status", autospec=True, side_effect=[SdkBatchStatus.RECEIVED, SdkBatchStatus.INGESTED]
+            f"{_MODULE}._batch_state",
+            autospec=True,
+            side_effect=[BatchState(SdkBatchStatus.RECEIVED, False), BatchState(SdkBatchStatus.INGESTED, False)],
         )
         mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True, side_effect=_NO_SUCH_KEY)
         mock_failed = mocker.patch(f"{_MODULE}.emit_sync_failed", autospec=True)
@@ -487,7 +493,7 @@ class TestRetries:
             # Archived inline batch: the body came in the message, the retry loads it from S3.
             _run(batch, content="{}", payload_ref=_PAYLOAD_REF)
 
-        assert mock_retry.call_args.kwargs["countdown"] == settings.sdk_upload_retry_base_seconds
+        assert mock_retry.call_args.kwargs["countdown"] == RETRY_BASE_SECONDS
         assert mock_retry.call_args.kwargs["kwargs"]["content"] is None
         assert mock_retry.call_args.kwargs["kwargs"]["payload_ref"] == _PAYLOAD_REF
         worker_db.refresh(batch)
@@ -569,7 +575,7 @@ class TestRetries:
         claimed = sdk_batch_repository.claim_stale(
             worker_db, datetime.now(timezone.utc) + timedelta(minutes=1), limit=10, max_requeues=3
         )
-        assert [c.batch_id for c in claimed] == [batch.id]
+        assert [c.batch_id for c in claimed.claimed] == [batch.id]
 
     def test_a_statement_timeout_is_not_retried(
         self, mocker: MockerFixture, worker_db: Session, worker_request: None
@@ -620,3 +626,208 @@ class TestRetries:
             process_sdk_upload.pop_request()
 
         mock_started.assert_not_called()
+
+    def test_an_inline_batch_whose_retry_cannot_be_queued_is_reported_failed(
+        self, mocker: MockerFixture, worker_db: Session, worker_request: None
+    ) -> None:
+        """Celery rejects a task whose retry it can't publish, which would end it without a trace."""
+        batch = _add_batch(worker_db, UserFactory())
+        mock_import = mocker.patch(f"{_MODULE}.sdk_import_service", autospec=True)
+        mock_import.import_data_from_request.side_effect = RedisConnectionError("gone")
+        mocker.patch.object(process_sdk_upload, "retry", autospec=True, side_effect=Reject("broker", requeue=False))
+        mock_failed = mocker.patch(f"{_MODULE}.emit_sync_failed", autospec=True)
+
+        with pytest.raises(RedisConnectionError):
+            _run(batch)
+
+        mock_failed.assert_called_once()
+        worker_db.refresh(batch)
+        assert batch.status == SdkBatchStatus.FAILED
+
+    def test_a_stored_batch_survives_a_worker_without_s3_settings(
+        self, mocker: MockerFixture, worker_db: Session, worker_request: None
+    ) -> None:
+        batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
+        mocker.patch("app.services.raw_payload_storage._s3_client", None)
+        mock_retry = mocker.patch.object(process_sdk_upload, "retry", autospec=True, side_effect=Retry())
+
+        with pytest.raises(Retry):
+            _run(batch, content=None, payload_ref=_PAYLOAD_REF)
+
+        mock_retry.assert_called_once()
+        worker_db.refresh(batch)
+        assert batch.status == SdkBatchStatus.RECEIVED
+
+    def test_a_stored_batch_whose_retry_cannot_be_queued_is_left_to_the_sweep(
+        self, mocker: MockerFixture, worker_db: Session, worker_request: None
+    ) -> None:
+        batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
+        mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True, side_effect=NoCredentialsError())
+        mocker.patch.object(process_sdk_upload, "retry", autospec=True, side_effect=Reject("broker", requeue=False))
+        mock_failed = mocker.patch(f"{_MODULE}.emit_sync_failed", autospec=True)
+
+        with pytest.raises(NoCredentialsError):
+            _run(batch, content=None, payload_ref=_PAYLOAD_REF)
+
+        mock_failed.assert_not_called()
+        worker_db.refresh(batch)
+        assert batch.status == SdkBatchStatus.RECEIVED
+
+    def test_a_stored_batch_without_a_record_is_reported_failed(
+        self, mocker: MockerFixture, worker_db: Session
+    ) -> None:
+        """Queued by an API older than the records: the sweep can't see it, so nobody would requeue it."""
+        mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True, side_effect=NoCredentialsError())
+        mock_failed = mocker.patch(f"{_MODULE}.emit_sync_failed", autospec=True)
+
+        process_sdk_upload.push_request(called_directly=False, retries=process_sdk_upload.max_retries)
+        try:
+            with pytest.raises(NoCredentialsError):
+                process_sdk_upload(
+                    content=None,
+                    content_type="application/json",
+                    user_id=str(UserFactory().id),
+                    provider="apple",
+                    batch_id=str(uuid4()),
+                    payload_ref=_PAYLOAD_REF,
+                )
+        finally:
+            process_sdk_upload.pop_request()
+
+        mock_failed.assert_called_once()
+
+
+_DAY = "2026-12-15"
+
+
+def _heart_rate(readings: dict[str, float], *, replace_day: bool = False) -> str:
+    """An upload of the day's readings by time, optionally replacing all the day holds."""
+    data: dict[str, Any] = {
+        "records": [
+            {
+                "id": f"{at}-{value}",
+                "type": "HKQuantityTypeIdentifierHeartRate",
+                "startDate": f"{_DAY}T{at}:00Z",
+                "endDate": f"{_DAY}T{at}:00Z",
+                "zoneOffset": "+00:00",
+                "source": {"appId": "com.apple.health", "deviceModel": "Watch7,1", "deviceType": "watch"},
+                "value": value,
+                "unit": "count/min",
+            }
+            for at, value in readings.items()
+        ]
+    }
+    if replace_day:
+        data["replaceRanges"] = [
+            {
+                "type": "HKQuantityTypeIdentifierHeartRate",
+                "start": f"{_DAY}T00:00:00Z",
+                "end": "2026-12-16T00:00:00Z",
+            }
+        ]
+    return json.dumps({"provider": "apple", "sdkVersion": "1.0.0", "syncTimestamp": f"{_DAY}T12:00:00Z", "data": data})
+
+
+def _stored_heart_rate(db: Session, user: Any) -> dict[str, float]:
+    rows = (
+        db.query(SeriesSample.recorded_at, SeriesSample.value)
+        .join(DataSource, SeriesSample.data_source_id == DataSource.id)
+        .filter(DataSource.user_id == user.id)
+    )
+    return {at.astimezone(timezone.utc).strftime("%H:%M"): float(value) for at, value in rows}
+
+
+class TestLateBatch:
+    """An older batch that runs after a newer one, as a retry or a requeue does, keeps what the newer one wrote."""
+
+    @pytest.fixture
+    def batches(self, worker_db: Session) -> tuple[Any, SdkBatch, SdkBatch]:
+        user = UserFactory()
+        now = datetime.now(timezone.utc)
+        older = _add_batch(worker_db, user, created_at=now - timedelta(minutes=2))
+        newer = _add_batch(worker_db, user, created_at=now - timedelta(minutes=1))
+        return user, older, newer
+
+    def test_a_replaced_day_keeps_the_newer_samples(
+        self, worker_db: Session, batches: tuple[Any, SdkBatch, SdkBatch]
+    ) -> None:
+        user, older, newer = batches
+        _run(newer, content=_heart_rate({"08:00": 65, "09:00": 70, "10:00": 80}))
+
+        _run(older, content=_heart_rate({"08:00": 60, "07:00": 55}, replace_day=True))
+
+        assert _stored_heart_rate(worker_db, user) == {"07:00": 55, "08:00": 65, "09:00": 70, "10:00": 80}
+
+    def test_samples_a_newer_batch_deleted_stay_deleted(
+        self, worker_db: Session, batches: tuple[Any, SdkBatch, SdkBatch]
+    ) -> None:
+        user, older, newer = batches
+        _run(newer, content=_heart_rate({"08:00": 65}, replace_day=True))
+
+        _run(older, content=_heart_rate({"08:00": 60, "12:00": 90}))
+
+        assert _stored_heart_rate(worker_db, user) == {"08:00": 65}
+
+    def test_a_late_batch_still_replaces_what_no_newer_one_wrote(
+        self, worker_db: Session, batches: tuple[Any, SdkBatch, SdkBatch]
+    ) -> None:
+        user, older, newer = batches
+        stale = _add_batch(worker_db, user, created_at=datetime.now(timezone.utc) - timedelta(hours=1))
+        _run(stale, content=_heart_rate({"06:00": 50, "20:00": 99}))
+        _run(newer, content=_heart_rate({"08:00": 65, "09:00": 70}))
+
+        _run(older, content=_heart_rate({"06:00": 51, "08:30": 66, "09:00": 1}, replace_day=True))
+
+        assert _stored_heart_rate(worker_db, user) == {"06:00": 51, "08:00": 65, "08:30": 66, "09:00": 70}
+
+    def test_in_order_a_batch_overwrites_the_earlier_one(
+        self, worker_db: Session, batches: tuple[Any, SdkBatch, SdkBatch]
+    ) -> None:
+        user, older, newer = batches
+        _run(older, content=_heart_rate({"08:00": 60, "09:00": 70}))
+
+        _run(newer, content=_heart_rate({"08:00": 65}, replace_day=True))
+
+        assert _stored_heart_rate(worker_db, user) == {"08:00": 65}
+
+
+class TestBatchAfterDisconnect:
+    def test_deleted_data_does_not_come_back(self, worker_db: Session) -> None:
+        user = UserFactory()
+        UserConnectionFactory(user=user, provider="apple")
+        batch = _add_batch(worker_db, user)
+        failed = _add_batch(worker_db, user, status=SdkBatchStatus.FAILED)
+        user_connection_service.purge_provider_data(worker_db, user.id, "apple")
+
+        assert _run(batch, content=_heart_rate({"08:00": 60}))["reason"] == "discarded"
+        assert _run(failed, content=_heart_rate({"08:00": 60}))["reason"] == "discarded"
+
+        assert _stored_heart_rate(worker_db, user) == {}
+        connection = user_connection_service.get_connection(worker_db, user.id, "apple")
+        assert connection is not None
+        assert connection.status == ConnectionStatus.REVOKED
+
+    def test_a_batch_sent_before_the_sign_out_goes_in_without_reconnecting(self, worker_db: Session) -> None:
+        """The API acknowledged it, so the device won't send it again."""
+        user = UserFactory()
+        UserConnectionFactory(user=user, provider="apple")
+        batch = _add_batch(worker_db, user)
+        user_connection_service.disconnect(worker_db, user.id, "apple")
+
+        _run(batch, content=_heart_rate({"08:00": 60}))
+
+        assert _stored_heart_rate(worker_db, user) == {"08:00": 60}
+        connection = user_connection_service.get_connection(worker_db, user.id, "apple")
+        assert connection is not None
+        assert connection.status == ConnectionStatus.REVOKED
+
+    def test_a_batch_sent_after_the_sign_out_reconnects(self, worker_db: Session) -> None:
+        user = UserFactory()
+        UserConnectionFactory(user=user, provider="apple")
+        user_connection_service.disconnect(worker_db, user.id, "apple")
+
+        _run(_add_batch(worker_db, user), content=_heart_rate({"08:00": 60}))
+
+        connection = user_connection_service.get_connection(worker_db, user.id, "apple")
+        assert connection is not None
+        assert connection.status == ConnectionStatus.ACTIVE

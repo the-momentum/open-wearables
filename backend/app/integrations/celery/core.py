@@ -256,7 +256,7 @@ def create_celery() -> Celery:
         },
         "requeue-sdk-batches": {
             "task": CeleryTask.REQUEUE_SDK_BATCHES,
-            "schedule": float(settings.sdk_batch_sweep_interval_seconds),
+            "schedule": 600.0,
             "args": (),
             "kwargs": {},
         },
