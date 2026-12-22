@@ -1,0 +1,144 @@
+"""A linked Garmin backfill only ever closes the secondary runs that were waiting on it."""
+
+from collections.abc import Callable
+from unittest.mock import MagicMock
+from uuid import UUID, uuid4
+
+import pytest
+from pytest_mock import MockerFixture
+from sqlalchemy.orm import Session
+
+from app.integrations.celery.tasks.garmin.backfill_task import (
+    _release_shared_backfill_primary,
+    start_full_backfill,
+    trigger_next_pending_type,
+)
+from app.integrations.celery.tasks.garmin.backfill_timeout import _finalize_chain_stop
+from app.integrations.redis_client import get_redis_client
+from app.schemas.sync_status import SyncStatus
+from app.services.sync_coordination import register_secondary
+from tests.factories import UserConnectionFactory, UserFactory
+
+MODULE = "app.integrations.celery.tasks.garmin.backfill_task"
+PROVIDER_USER_ID = "garmin-shared-account"
+LOCK_KEY = f"linked_sync:garmin:{PROVIDER_USER_ID}:backfill:primary"
+ERROR_MSG = "Historical data access not granted. User must re-authorize."
+CLOSED = (SyncStatus.SUCCESS, SyncStatus.FAILED)
+
+
+@pytest.fixture
+def emit_event(mocker: MockerFixture) -> MagicMock:
+    return mocker.patch("app.services.sync_status_service.emit_event", autospec=True)
+
+
+@pytest.fixture
+def profiles(db: Session, mocker: MockerFixture, emit_event: MagicMock) -> list[UUID]:
+    """Three OW profiles linked to one Garmin account; Celery hand-offs are not executed."""
+    session = mocker.patch(f"{MODULE}.SessionLocal", autospec=True)
+    session.return_value.__enter__.return_value = db
+    session.return_value.__exit__.return_value = None
+    mocker.patch(f"{MODULE}.trigger_backfill_for_type", autospec=True)
+    users = [UserFactory() for _ in range(3)]
+    for user in users:
+        UserConnectionFactory(user=user, provider="garmin", provider_user_id=PROVIDER_USER_ID, scope=None)
+    return [user.id for user in users]
+
+
+def _runs(emit_event: MagicMock, *statuses: SyncStatus) -> list[tuple[UUID, str, SyncStatus]]:
+    events = [call.kwargs for call in emit_event.call_args_list]
+    return [(e["user_id"], e["run_id"], e["status"]) for e in events if e["status"] in statuses]
+
+
+def _start(emit_event: MagicMock, user_id: UUID, expected_status: str) -> dict[UUID, str]:
+    """Start a backfill and return the runs it opened, by user."""
+    emit_event.reset_mock()
+    assert start_full_backfill(str(user_id))["status"] == expected_status
+    return {user: run_id for user, run_id, _ in _runs(emit_event, SyncStatus.IN_PROGRESS)}
+
+
+def _stop_on_error(user_id: UUID) -> None:
+    _finalize_chain_stop(str(user_id), 0, ERROR_MSG)
+
+
+def _finish(user_id: UUID) -> None:
+    _release_shared_backfill_primary(str(user_id), overall_status=SyncStatus.SUCCESS)
+
+
+@pytest.mark.parametrize(
+    ("end_backfill", "status"),
+    [(_stop_on_error, SyncStatus.FAILED), (_finish, SyncStatus.SUCCESS)],
+    ids=["error", "success"],
+)
+def test_lapsed_primary_leaves_its_replacement_alone(
+    profiles: list[UUID],
+    emit_event: MagicMock,
+    end_backfill: Callable[[UUID], None],
+    status: SyncStatus,
+) -> None:
+    first, second, waiting = profiles
+    redis = get_redis_client()
+    under_first = _start(emit_event, first, "started")
+    redis.delete(LOCK_KEY)  # the 4 h lock lapses while the first backfill is still going
+    _start(emit_event, second, "started")
+    under_second = _start(emit_event, waiting, "secondary")
+    second_lock = redis.get(LOCK_KEY)
+
+    emit_event.reset_mock()
+    end_backfill(first)
+
+    assert redis.get(LOCK_KEY) == second_lock
+    assert sorted(_runs(emit_event, *CLOSED)) == sorted((user, under_first[user], status) for user in (second, waiting))
+
+    emit_event.reset_mock()
+    _finish(second)
+
+    assert not redis.exists(LOCK_KEY)
+    assert _runs(emit_event, *CLOSED) == [(waiting, under_second[waiting], SyncStatus.SUCCESS)]
+
+
+def test_completed_chain_closes_its_secondaries(
+    profiles: list[UUID], emit_event: MagicMock, mocker: MockerFixture
+) -> None:
+    primary = profiles[0]
+    opened = _start(emit_event, primary, "started")
+    mocker.patch(f"{MODULE}.get_pending_types", autospec=True, return_value=[])
+    mocker.patch(f"{MODULE}.advance_window", autospec=True, return_value=False)
+
+    emit_event.reset_mock()
+    assert trigger_next_pending_type(str(primary))["status"] == "complete"
+
+    assert sorted(_runs(emit_event, *CLOSED)) == sorted((user, opened[user], SyncStatus.SUCCESS) for user in profiles)
+    assert not get_redis_client().keys("linked_sync:*")
+
+
+@pytest.mark.parametrize("end_backfill", [_stop_on_error, _finish], ids=["error", "success"])
+def test_one_failed_notification_does_not_skip_the_others(
+    profiles: list[UUID],
+    emit_event: MagicMock,
+    end_backfill: Callable[[UUID], None],
+) -> None:
+    primary, *secondaries = profiles
+    _start(emit_event, primary, "started")
+
+    emit_event.reset_mock()
+    emit_event.side_effect = [ConnectionError("redis went away"), None]
+    end_backfill(primary)
+
+    assert {user for user, _, _ in _runs(emit_event, *CLOSED)} == set(secondaries)
+    assert not get_redis_client().keys("linked_sync:*")
+
+
+def test_primary_that_finishes_during_registration_is_replaced(
+    profiles: list[UUID], emit_event: MagicMock, mocker: MockerFixture
+) -> None:
+    """Losing the lock to a primary that is gone a moment later must not leave a run nobody closes."""
+    first, second, _ = profiles
+    won = (True, "token", second)
+    mocker.patch(f"{MODULE}.try_become_primary", autospec=True, side_effect=[(False, "", first), won])
+
+    assert start_full_backfill(str(second))["status"] == "started"
+
+
+def test_register_secondary_needs_a_primary() -> None:
+    assert not register_secondary("garmin", PROVIDER_USER_ID, uuid4(), run_id="run", scope="backfill")
+    assert not get_redis_client().keys("linked_sync:*")

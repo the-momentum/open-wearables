@@ -9,9 +9,8 @@ from app.integrations.celery.tasks.garmin.backfill_timeout import _finalize_chai
 from app.integrations.redis_client import get_redis_client
 from app.schemas.sync_status import SyncScope, SyncSource, SyncStage, SyncStatus
 from app.services.providers.garmin.backfill_config import REDIS_TTL
-from app.services.providers.garmin.backfill_state import _get_key, set_trace_id
+from app.services.providers.garmin.backfill_state import _get_key
 from app.services.sync_coordination import (
-    get_secondary_user_ids,
     register_secondary,
     store_primary_token,
     try_become_primary,
@@ -33,8 +32,9 @@ def linked_backfill() -> tuple[UUID, UUID]:
     assert acquired
     store_primary_token("garmin", PROVIDER_USER_ID, primary_id, token, scope="backfill")
     get_redis_client().setex(_get_key(str(primary_id), "shared_provider_user_id"), REDIS_TTL, PROVIDER_USER_ID)
-    set_trace_id(str(secondary_id))
-    register_secondary("garmin", PROVIDER_USER_ID, secondary_id, scope="backfill")
+    assert register_secondary(
+        "garmin", PROVIDER_USER_ID, secondary_id, run_id=f"garmin_backfill_{secondary_id}", scope="backfill"
+    )
     return primary_id, secondary_id
 
 
@@ -47,7 +47,7 @@ def test_chain_stop_releases_shared_primary(linked_backfill: tuple[UUID, UUID]) 
         _finalize_chain_stop(str(primary_id), 0, ERROR_MSG)
 
     assert not redis.exists(_primary_lock_key())
-    assert get_secondary_user_ids("garmin", PROVIDER_USER_ID, scope="backfill") == []
+    assert not redis.keys(f"linked_sync:garmin:{PROVIDER_USER_ID}:*")
     assert not redis.exists(_get_key(str(primary_id), "shared_provider_user_id"))
 
 
