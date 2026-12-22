@@ -10349,6 +10349,32 @@
                         },
                         "title": "Replaceranges",
                         "type": "array"
+                      },
+                      "deletions": {
+                        "description": "Samples deleted on the device since the last sync, by id and record type. Only food and water items (dietary types and water) are removed; deletions of other types are ignored.",
+                        "items": {
+                          "description": "A sample the device's health store no longer holds (a HealthKit HKDeletedObject).",
+                          "properties": {
+                            "id": {
+                              "maxLength": 100,
+                              "minLength": 1,
+                              "title": "Id",
+                              "type": "string"
+                            },
+                            "type": {
+                              "title": "Type",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "type"
+                          ],
+                          "title": "DeletedRecord",
+                          "type": "object"
+                        },
+                        "title": "Deletions",
+                        "type": "array"
                       }
                     },
                     "title": "SyncRequestData",
@@ -24895,6 +24921,12 @@
             "type": "integer",
             "title": "Records Updated",
             "description": "Time-series rows refreshed in place",
+            "default": 0
+          },
+          "records_deleted": {
+            "type": "integer",
+            "title": "Records Deleted",
+            "description": "Food and water items removed as deleted on the device",
             "default": 0
           },
           "types": {
