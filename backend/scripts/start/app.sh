@@ -224,10 +224,6 @@ echo 'Running sleep external_id dedupe...'
 uv run python scripts/data_migrations/dedupe_sleep_by_external_id.py \
     || echo "Warning: sleep external_id dedupe failed — will retry on next startup."
 
-# Initialize archival settings
-echo 'Initializing archival settings...'
-uv run python scripts/init/seed_archival_settings.py
-
 # Register webhook event types with Svix (with retry, non-fatal)
 echo 'Registering webhook event types...'
 for i in 1 2 3; do
