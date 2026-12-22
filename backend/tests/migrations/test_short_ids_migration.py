@@ -75,6 +75,20 @@ class TestShortIdsMigration:
 
         assert short_id(db, "data_source", old_source(db, user_id, 2)) == 0
 
+    def test_a_user_with_more_sources_than_short_ids_stops_the_upgrade(self, db: Session, run: Step) -> None:
+        run(migration.downgrade)
+        user_id = old_user(db, 1)
+        db.execute(
+            text("""
+                INSERT INTO data_source (id, user_id, provider, device_model)
+                SELECT gen_random_uuid(), :user, 'apple', n::text FROM generate_series(1, 65537) n
+            """),
+            {"user": user_id},
+        )
+
+        with pytest.raises(RuntimeError, match="1 user\\(s\\) have more than 65536 data sources \\(up to 65537\\)"):
+            run(migration.upgrade)
+
     @pytest.mark.parametrize(("n", "expected"), [(0, 0), (32767, 32767), (32768, -1), (32769, -2), (65535, -32768)])
     def test_the_nth_short_id_continues_below_zero_past_the_maximum(self, db: Session, n: int, expected: int) -> None:
         assert db.execute(text("SELECT nth_short_id(:n, 32767)"), {"n": n}).scalar_one() == expected

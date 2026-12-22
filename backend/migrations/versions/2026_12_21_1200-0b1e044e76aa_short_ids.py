@@ -45,18 +45,50 @@ SHORT_ID_SQL = (
     END $$
     """,
     """
-    CREATE TRIGGER assign_short_id BEFORE INSERT ON "user"
-    FOR EACH ROW WHEN (NEW.short_id IS NULL) EXECUTE FUNCTION assign_user_short_id()
+    CREATE TRIGGER assign_short_id BEFORE INSERT ON "user" FOR EACH ROW EXECUTE FUNCTION assign_user_short_id()
     """,
     """
     CREATE TRIGGER assign_short_id BEFORE INSERT ON data_source
-    FOR EACH ROW WHEN (NEW.short_id IS NULL) EXECUTE FUNCTION assign_data_source_short_id()
+    FOR EACH ROW EXECUTE FUNCTION assign_data_source_short_id()
+    """,
+    # Until the old key columns go, a sample moved to another source or type keeps short ids that match
+    """
+    CREATE OR REPLACE FUNCTION restamp_series_sample_short_ids() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+        SELECT u.short_id, d.short_id INTO NEW.user_short_id, NEW.source_short_id
+        FROM data_source d JOIN "user" u ON u.id = d.user_id WHERE d.id = NEW.data_source_id;
+        NEW.type_short_id := NEW.series_type_definition_id;
+        RETURN NEW;
+    END $$
+    """,
+    """
+    CREATE TRIGGER restamp_short_ids BEFORE UPDATE OF data_source_id, series_type_definition_id ON series_sample
+    FOR EACH ROW EXECUTE FUNCTION restamp_series_sample_short_ids()
     """,
 )
+
+_SOURCES_PER_USER_LIMIT = 65536
 
 
 def upgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '5s'")
+    users_over, most = (
+        op.get_bind()
+        .execute(
+            sa.text("""
+                SELECT count(*), max(total) FROM (SELECT count(*) AS total FROM data_source GROUP BY user_id) per_user
+                WHERE total > :limit
+            """),
+            {"limit": _SOURCES_PER_USER_LIMIT},
+        )
+        .one()
+    )
+    if users_over:
+        raise RuntimeError(
+            f"{users_over} user(s) have more than {_SOURCES_PER_USER_LIMIT} data sources (up to {most}), more than"
+            " the short ids this upgrade numbers them with can hold. Merge or delete their duplicate data sources,"
+            " then upgrade again."
+        )
     op.add_column(
         "instance_settings",
         sa.Column("issued_user_short_ids", sa.BigInteger(), server_default=sa.text("0"), nullable=False),
@@ -66,10 +98,13 @@ def upgrade() -> None:
         "user", sa.Column("issued_source_short_ids", sa.Integer(), server_default=sa.text("0"), nullable=False)
     )
     op.add_column("data_source", sa.Column("short_id", sa.SmallInteger(), nullable=True))
-    # The triggers fire on inserts only; the backfill below updates
+    # Catalog-only: no default, so existing rows are not rewritten. New writes fill them.
+    op.add_column("series_sample", sa.Column("user_short_id", sa.Integer(), nullable=True))
+    op.add_column("series_sample", sa.Column("source_short_id", sa.SmallInteger(), nullable=True))
+    op.add_column("series_sample", sa.Column("type_short_id", sa.SmallInteger(), nullable=True))
+    # The triggers fire on inserts and on moves to another source or type; the backfill below does neither
     for statement in SHORT_ID_SQL:
         op.execute(statement)
-
     op.execute("""
         UPDATE "user" u SET short_id = nth_short_id(numbered.n, 2147483647)
         FROM (SELECT id, row_number() OVER (ORDER BY created_at, id) - 1 AS n FROM "user") numbered
@@ -97,14 +132,11 @@ def upgrade() -> None:
     op.alter_column("data_source", "short_id", nullable=False)
     op.create_unique_constraint("uq_data_source_user_short_id", "data_source", ["user_id", "short_id"])
 
-    # Catalog-only: no default, so existing rows are not rewritten. New writes fill them.
-    op.add_column("series_sample", sa.Column("user_short_id", sa.Integer(), nullable=True))
-    op.add_column("series_sample", sa.Column("source_short_id", sa.SmallInteger(), nullable=True))
-    op.add_column("series_sample", sa.Column("type_short_id", sa.SmallInteger(), nullable=True))
-
 
 def downgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '5s'")
+    op.execute("DROP TRIGGER restamp_short_ids ON series_sample")
+    op.execute("DROP FUNCTION restamp_series_sample_short_ids()")
     op.drop_column("series_sample", "type_short_id")
     op.drop_column("series_sample", "source_short_id")
     op.drop_column("series_sample", "user_short_id")

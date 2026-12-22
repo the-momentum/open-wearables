@@ -33,6 +33,11 @@ def set_issued_source_short_ids(db: Session, user: User, issued: int) -> None:
     )
 
 
+def user_numbered_apart_from_sources(db: Session) -> User:
+    set_issued_user_short_ids(db, 7000)
+    return UserFactory()
+
+
 def steps(user: User, value: int = 10, **fields: str) -> TimeSeriesSampleCreate:
     return TimeSeriesSampleCreate(
         user_id=user.id,
@@ -71,12 +76,13 @@ class TestUserShortIds:
         with pytest.raises(DBAPIError, match="integer out of range"), db.begin_nested():
             UserFactory()
 
-    def test_a_given_short_id_is_kept_and_takes_no_number(self, db: Session) -> None:
-        UserFactory()
-        before = issued_user_short_ids(db)
+    def test_a_given_short_id_is_replaced_by_the_next_number(self, db: Session) -> None:
+        before = UserFactory().short_id
 
-        assert UserFactory(short_id=-1_000_000).short_id == -1_000_000
-        assert issued_user_short_ids(db) == before
+        user = UserFactory(short_id=-1_000_000)
+        db.refresh(user)
+
+        assert user.short_id == before + 1
 
 
 class TestDataSourceShortIds:
@@ -130,7 +136,7 @@ class TestDataSourceShortIds:
 
 class TestSeriesSampleShortIds:
     def test_a_written_sample_carries_the_short_ids_of_its_user_source_and_type(self, db: Session) -> None:
-        user = UserFactory()
+        user = user_numbered_apart_from_sources(db)
         DataSourceFactory(user=user)
 
         DataPointSeriesRepository(SeriesSample).bulk_create(db, [steps(user)])
@@ -139,7 +145,7 @@ class TestSeriesSampleShortIds:
         assert (row.user_short_id, row.source_short_id, row.type_short_id) == (user.short_id, 1, STEPS)
 
     def test_a_sample_written_alone_carries_its_short_ids(self, db: Session) -> None:
-        user = UserFactory()
+        user = user_numbered_apart_from_sources(db)
 
         DataPointSeriesRepository(SeriesSample).create(db, steps(user))
 
@@ -147,7 +153,7 @@ class TestSeriesSampleShortIds:
         assert (row.user_short_id, row.source_short_id, row.type_short_id) == (user.short_id, 0, STEPS)
 
     def test_an_update_fills_the_short_ids_of_a_row_written_before_them(self, db: Session) -> None:
-        user = UserFactory()
+        user = user_numbered_apart_from_sources(db)
         repo = DataPointSeriesRepository(SeriesSample)
         repo.bulk_create(db, [steps(user)])
         db.execute(text("UPDATE series_sample SET user_short_id = NULL, source_short_id = NULL, type_short_id = NULL"))
@@ -156,6 +162,20 @@ class TestSeriesSampleShortIds:
 
         row = db.query(SeriesSample).populate_existing().one()
         assert (row.user_short_id, row.source_short_id, row.type_short_id) == (user.short_id, 0, STEPS)
+
+    def test_a_sample_moved_to_another_source_or_type_takes_its_short_ids(self, db: Session) -> None:
+        user = user_numbered_apart_from_sources(db)
+        DataPointSeriesRepository(SeriesSample).bulk_create(db, [steps(user)])
+        target = DataSourceFactory(user=user)
+        heart_rate = get_series_type_id(SeriesType.heart_rate)
+
+        db.execute(
+            text("UPDATE series_sample SET data_source_id = :target, series_type_definition_id = :type"),
+            {"target": target.id, "type": heart_rate},
+        )
+
+        row = db.query(SeriesSample).populate_existing().one()
+        assert (row.user_short_id, row.source_short_id, row.type_short_id) == (user.short_id, 1, heart_rate)
 
     def test_a_sample_of_a_source_deleted_meanwhile_fails_instead_of_vanishing(self, db: Session) -> None:
         repo = DataPointSeriesRepository(SeriesSample)
