@@ -86,12 +86,13 @@ def _release_shared_backfill_primary(
         return
     provider_user_id = raw if isinstance(raw, str) else raw.decode()
 
-    # Release first: nobody can register with this token afterwards, so the read below is complete.
-    token = release_primary_for_user("garmin", provider_user_id, UUID(user_id), scope="backfill")
-    if token:
-        _close_secondary_runs(user_id, provider_user_id, token, overall_status=overall_status, error=error)
-        clear_secondaries("garmin", provider_user_id, token, scope="backfill")
+    # Delete before the release: once the lock is free, this user can win it again and store a new value.
     get_redis_client().delete(_get_key(user_id, "shared_provider_user_id"))
+
+    # Release before the read: nobody can register with this token afterwards, so the read is complete.
+    token = release_primary_for_user("garmin", provider_user_id, UUID(user_id), scope="backfill")
+    if token and _close_secondary_runs(user_id, provider_user_id, token, overall_status=overall_status, error=error):
+        clear_secondaries("garmin", provider_user_id, token, scope="backfill")
 
 
 def _close_secondary_runs(
@@ -101,8 +102,11 @@ def _close_secondary_runs(
     *,
     overall_status: SyncStatus,
     error: str | None,
-) -> None:
-    """Emit the closing event to every run registered under *token*. Never raises."""
+) -> bool:
+    """Emit the closing event to every run registered under *token*. Never raises.
+
+    Returns False when the runs could not be read, so none of them was notified.
+    """
     try:
         secondary_runs = get_secondary_runs("garmin", provider_user_id, token, scope="backfill")
     except Exception as exc:
@@ -112,7 +116,7 @@ def _close_secondary_runs(
             user_id=primary_user_id,
             exc_info=exc,
         )
-        return
+        return False
 
     for run_id, secondary_id in secondary_runs.items():
         try:
@@ -147,6 +151,7 @@ def _close_secondary_runs(
                 run_id=run_id,
                 exc_info=exc,
             )
+    return True
 
 
 def _join_shared_backfill(provider_user_id: str, user_id: UUID, run_id: str) -> tuple[str | None, UUID | None]:

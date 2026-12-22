@@ -1,6 +1,7 @@
 """A linked Garmin backfill only ever closes the secondary runs that were waiting on it."""
 
 from collections.abc import Callable
+from typing import Any
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
@@ -16,7 +17,7 @@ from app.integrations.celery.tasks.garmin.backfill_task import (
 from app.integrations.celery.tasks.garmin.backfill_timeout import _finalize_chain_stop
 from app.integrations.redis_client import get_redis_client
 from app.schemas.sync_status import SyncStatus
-from app.services.sync_coordination import register_secondary
+from app.services.sync_coordination import register_secondary, release_primary_for_user
 from tests.factories import UserConnectionFactory, UserFactory
 
 MODULE = "app.integrations.celery.tasks.garmin.backfill_task"
@@ -126,6 +127,47 @@ def test_one_failed_notification_does_not_skip_the_others(
 
     assert {user for user, _, _ in _runs(emit_event, *CLOSED)} == set(secondaries)
     assert not get_redis_client().keys("linked_sync:*")
+
+
+def test_backfill_restarted_during_release_can_still_release_its_own_lock(
+    profiles: list[UUID], emit_event: MagicMock, mocker: MockerFixture
+) -> None:
+    """The same user may win the shared lock again the moment the finished backfill lets go of it."""
+    primary = profiles[0]
+    _start(emit_event, primary, "started")
+
+    def release_then_restart(*args: Any, **kwargs: Any) -> str | None:
+        token = release_primary_for_user(*args, **kwargs)
+        _start(emit_event, primary, "started")
+        return token
+
+    release = mocker.patch(f"{MODULE}.release_primary_for_user", autospec=True, side_effect=release_then_restart)
+    _stop_on_error(primary)
+    release.side_effect = release_primary_for_user
+    assert get_redis_client().exists(LOCK_KEY)
+
+    _stop_on_error(primary)
+
+    assert not get_redis_client().exists(LOCK_KEY)
+
+
+@pytest.mark.parametrize("end_backfill", [_stop_on_error, _finish], ids=["error", "success"])
+def test_failed_read_keeps_the_secondary_runs(
+    profiles: list[UUID],
+    emit_event: MagicMock,
+    mocker: MockerFixture,
+    end_backfill: Callable[[UUID], None],
+) -> None:
+    primary, *secondaries = profiles
+    opened = _start(emit_event, primary, "started")
+    mocker.patch(f"{MODULE}.get_secondary_runs", autospec=True, side_effect=ConnectionError("redis went away"))
+
+    end_backfill(primary)
+
+    redis = get_redis_client()
+    assert not redis.exists(LOCK_KEY)
+    [runs_key] = redis.keys("linked_sync:*")
+    assert redis.hgetall(runs_key) == {opened[user]: str(user) for user in secondaries}
 
 
 def test_primary_that_finishes_during_registration_is_replaced(
