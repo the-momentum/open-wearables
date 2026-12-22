@@ -2,7 +2,7 @@ from decimal import Decimal
 from typing import Annotated, Any, TypeVar
 from uuid import UUID
 
-from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Integer, Numeric, SmallInteger, String, text
+from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Numeric, SmallInteger, String, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import mapped_column
 
@@ -30,8 +30,8 @@ json_object = Annotated[dict[str, Any], mapped_column(JSONB)]
 int_zero = Annotated[int, mapped_column(server_default=text("0"))]
 bigint_zero = Annotated[int, mapped_column(BigInteger, server_default=text("0"))]
 smallint = Annotated[int, mapped_column(SmallInteger)]
-# Numbered on insert by the triggers in app/models/short_ids.py
-short_id_int = Annotated[int, mapped_column(Integer, server_default=FetchedValue())]
+# Numbered on insert by a database trigger (migration 0b1e044e76aa)
+short_id_int = Annotated[int, mapped_column(server_default=FetchedValue())]
 short_id_small = Annotated[int, mapped_column(SmallInteger, server_default=FetchedValue())]
 bool_true = Annotated[bool, mapped_column(server_default=text("true"))]
 bool_false = Annotated[bool, mapped_column(server_default=text("false"))]

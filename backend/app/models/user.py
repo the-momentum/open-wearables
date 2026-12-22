@@ -18,7 +18,7 @@ class User(BaseDbModel):
 
     id: Mapped[PrimaryKey[UUID]]
     short_id: Mapped[short_id_int]
-    next_source_short_id: Mapped[int_zero]
+    issued_source_short_ids: Mapped[int_zero]
 
     first_name: Mapped[str_100 | None]
     last_name: Mapped[str_100 | None]

@@ -24,7 +24,7 @@ class InstanceSettings(BaseDbModel):
     - app_health_types: SDK health data types the Connect app asks a phone for; null asks for
       every type the app knows.
     - app_sync_days_back: how many days of history the app's first sync reads; null reads all of it.
-    - next_user_short_id: the short id the next user gets (app/models/short_ids.py).
+    - issued_user_short_ids: how many user short ids were handed out (migration 0b1e044e76aa).
     """
 
     __tablename__ = "instance_settings"
@@ -41,4 +41,4 @@ class InstanceSettings(BaseDbModel):
     app_health_types: Mapped[list[str] | None] = mapped_column(ARRAY(String))
     app_sync_days_back: Mapped[int | None]
     updated_at: Mapped[datetime | None]
-    next_user_short_id: Mapped[bigint_zero]
+    issued_user_short_ids: Mapped[bigint_zero]

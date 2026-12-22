@@ -36,8 +36,6 @@ from .user_connection import UserConnection
 from .user_invitation_code import UserInvitationCode
 from .workout_details import WorkoutDetails
 
-from . import short_ids as short_ids  # registers the triggers that number users and sources
-
 # Single source of truth mapping detail_type -> concrete model, derived from the
 # EventRecordDetail subclasses defined above. Adding a new detail model (and
 # importing it here, as every model must be for the ORM) registers it automatically.

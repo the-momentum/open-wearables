@@ -1,9 +1,5 @@
-import importlib.util
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
-from types import ModuleType
-from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -12,19 +8,9 @@ from alembic.operations import Operations
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-_VERSIONS = Path(__file__).resolve().parents[2] / "migrations/versions"
+from tests.utils.migrations import load_migration
 
-
-def _load_migration(path: Path) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(path.stem, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = cast(ModuleType, importlib.util.module_from_spec(spec))
-    spec.loader.exec_module(module)
-    return module
-
-
-migration = _load_migration(_VERSIONS / "2026_12_21_1200-0b1e044e76aa_short_ids.py")
+migration = load_migration("2026_12_21_1200-0b1e044e76aa_short_ids.py")
 
 Step = Callable[[Callable[[], None]], None]
 _START = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -87,14 +73,8 @@ class TestShortIdsMigration:
 
         run(migration.upgrade)
 
-        assert (
-            db.execute(text('SELECT next_source_short_id FROM "user" WHERE id = :id'), {"id": user_id}).scalar_one()
-            == 0
-        )
+        assert short_id(db, "data_source", old_source(db, user_id, 2)) == 0
 
-    @pytest.mark.parametrize(
-        ("position", "expected"),
-        [(0, 0), (32767, 32767), (32768, -1), (32769, -2), (65535, -32768)],
-    )
-    def test_positions_past_the_maximum_continue_below_zero(self, db: Session, position: int, expected: int) -> None:
-        assert db.execute(text(f"SELECT {migration._nth(str(position), 32767)}")).scalar_one() == expected
+    @pytest.mark.parametrize(("n", "expected"), [(0, 0), (32767, 32767), (32768, -1), (32769, -2), (65535, -32768)])
+    def test_the_nth_short_id_continues_below_zero_past_the_maximum(self, db: Session, n: int, expected: int) -> None:
+        assert db.execute(text("SELECT nth_short_id(:n, 32767)"), {"n": n}).scalar_one() == expected
