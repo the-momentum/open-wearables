@@ -29,7 +29,14 @@ from app.constants.workout_types import get_unified_sdk_workout_type
 from app.database import DbSession
 from app.repositories.sdk_batch_repository import sdk_batch_repository
 from app.repositories.user_connection_repository import UserConnectionRepository
-from app.schemas.enums import DeviceType, EventCategory, ProviderName, SeriesType, daily_total_flag
+from app.schemas.enums import (
+    DeviceType,
+    EventCategory,
+    ProviderName,
+    SdkBatchStatus,
+    SeriesType,
+    daily_total_flag,
+)
 from app.schemas.model_crud.activities import (
     EventRecordCreate,
     EventRecordDetailCreate,
@@ -173,6 +180,10 @@ class InvalidRecord(TypedDict):
     loc: str
     msg: str | None
     type: str | None
+
+
+class SdkBatchDiscardedError(Exception):
+    """The user deleted the provider's data after the batch arrived, so it must not go in."""
 
 
 class LoadDataResult(TypedDict):
@@ -682,13 +693,38 @@ class ImportService:
                 logger.info("SDK replace range skipped", user_id=str(user_id), record_type=replace.type)
                 continue
             written.add_replaced(series_type, replace.start, replace.end)
-            for start, end in newer.outside(series_type, replace.start, replace.end):
+            for start, end in newer.not_replaced(series_type, replace.start, replace.end):
+                keep = newer.samples_between(series_type, start, end)
                 count, days = self.timeseries_service.delete_range(
-                    db_session, user_id, provider, series_type, start, end
+                    db_session, user_id, provider, series_type, start, end, keep
                 )
                 replaced += count
                 touched.setdefault(series_type, set()).update(days)
         return replaced, touched
+
+    @staticmethod
+    def _check_not_discarded(db_session: DbSession, batch_id: UUID | None) -> None:
+        state = sdk_batch_repository.get_state(db_session, batch_id) if batch_id else None
+        if state is not None and state.status == SdkBatchStatus.DISCARDED:
+            raise SdkBatchDiscardedError
+
+    def _in_order[SampleT: TimeSeriesSampleCreate](
+        self, db_session: DbSession, samples: list[SampleT], newer: SeriesWrites, written: SeriesWrites | None
+    ) -> list[SampleT]:
+        """The samples without those newer batches decided; the rest are added to ``written``. Values of a workout
+        session are not samples and stay."""
+        if not samples or (not newer and written is None):
+            return samples
+        kept = []
+        for sample, source_id in zip(samples, self.timeseries_service.source_ids(db_session, samples), strict=True):
+            if sample.session is None and source_id is not None:
+                key = (source_id, sample.recorded_at)
+                if newer.decides(sample.series_type, key):
+                    continue
+                if written is not None:
+                    written.add_sample(sample.series_type, key)
+            kept.append(sample)
+        return kept
 
     def load_data(
         self,
@@ -748,6 +784,15 @@ class ImportService:
             rjson.type or "" for rjson in records if get_series_type_from_metric_type(rjson.type or "") is None
         )
 
+        batch_uuid = as_uuid(batch_id)
+        if request.provider in ProviderName:
+            sdk_batch_repository.lock(db_session, UUID(user_id), request.provider)
+        self._check_not_discarded(db_session, batch_uuid)
+        newer = SeriesWrites.from_json(sdk_batch_repository.written_since(db_session, batch_uuid) if batch_uuid else [])
+        # Only an older batch that can still go in reads them
+        track = batch_uuid is not None and sdk_batch_repository.has_older_open(db_session, batch_uuid)
+        written = SeriesWrites()
+
         # Process meals in batch
         meal_bundles = list(self._build_meal_bundles(correlation_records, nutrient_records, request.provider, user_id))
         if meal_bundles:
@@ -764,13 +809,6 @@ class ImportService:
             for rjson in reproductive_records:
                 if rjson.type and rjson.id:
                     widen(rjson.type, rjson.startDate, rjson.endDate)
-
-        batch_uuid = as_uuid(batch_id)
-        if request.data.replaceRanges and request.provider in ProviderName:
-            # Before the newer writes are read, so none of a batch replacing the same day is missed
-            self.timeseries_service.lock_replacement(db_session, UUID(user_id), ProviderName(request.provider))
-        newer = SeriesWrites.from_json(sdk_batch_repository.written_since(db_session, batch_uuid) if batch_uuid else [])
-        written = SeriesWrites()
 
         # Before any sample is written, in their transaction, so the batch refills each range with what the device holds
         records_replaced, replaced_days = self._replace_ranges(
@@ -812,6 +850,7 @@ class ImportService:
                 widen("workouts", record.start_datetime, record.end_datetime)
 
             # Bulk create time series samples
+            time_series_samples = self._in_order(db_session, time_series_samples, newer, written if track else None)
             if time_series_samples:
                 counts = self.timeseries_service.bulk_create_samples(db_session, time_series_samples)
                 records_saved += len(time_series_samples)
@@ -823,8 +862,7 @@ class ImportService:
         samples = self._build_statistic_bundles(records, request.provider, user_id, request.sdkVersion)
         # A series HealthKit condensed from samples already stored would count them twice
         samples = drop_condensed_series(db_session, samples)
-        fresh = newer.split(samples)
-        samples = [*fresh.write, *self.timeseries_service.without_stored(db_session, fresh.write_if_missing)]
+        samples = self._in_order(db_session, samples, newer, written if track else None)
         if samples:
             counts = self.timeseries_service.bulk_create_samples(db_session, samples)
             records_saved += len(samples)
@@ -833,13 +871,12 @@ class ImportService:
             types.update(sample.series_type.value for sample in samples)
             for sample in samples:
                 widen(sample.series_type.value, sample.recorded_at, sample.recorded_at)
-            written.add_samples(samples)
 
         # After the refill: only a day the batch left empty loses its summary, the rollup redoes the others
         for series_type, days in replaced_days.items():
             self.timeseries_service.delete_emptied_day_aggregates(db_session, series_type, days)
 
-        if batch_uuid:
+        if batch_uuid and track:
             sdk_batch_repository.record_written(db_session, batch_uuid, written.to_json())
 
         # Commit all workout and timeseries changes in one transaction
@@ -847,6 +884,9 @@ class ImportService:
 
         # Process sleep (count sleep segments from input)
         # Sleep a busy lock deferred to a retrying task is not counted as saved here.
+        if request.data.sleep:
+            # The commit above released the lock, so the user may have deleted the data since
+            self._check_not_discarded(db_session, batch_uuid)
         if request.data.sleep and save_sleep(db_session, request, user_id):
             sleep_saved = len(request.data.sleep)
             for segment in request.data.sleep:
@@ -1014,6 +1054,10 @@ class ImportService:
                 response=f"Validation failed: {first.get('msg', 'invalid payload')}",
                 user_id=user_id,
             )
+
+        except SdkBatchDiscardedError:
+            db_session.rollback()
+            raise
 
         except Exception as e:
             if is_transient_error(e):

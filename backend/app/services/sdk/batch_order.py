@@ -1,54 +1,48 @@
 """Keeps an SDK batch that runs late from undoing what the device sent after it.
 
-A retry or a requeue can run a batch hours after a newer one went in. Each batch leaves on its record what it
-wrote per series, and an older batch works around that.
+A retry or a requeue can run a batch hours after a newer one went in. While an older batch is still open, each
+newer one leaves on its record the ranges it replaced and the samples it wrote, and the older one works around them.
 """
 
-from collections.abc import Collection, Iterable
-from datetime import datetime, timedelta
-from typing import NamedTuple
+from collections.abc import Iterable
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import UUID
 
 from app.schemas.enums import SeriesType
-from app.schemas.model_crud.activities import TimeSeriesSampleCreate
 
 type TimeRange = tuple[datetime, datetime]  # start included, end not
+type SampleKey = tuple[UUID, datetime]  # data source and time, within one series
 
-# The finest step of a stored timestamp, to turn the last sample's time into an excluded end
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _TICK = timedelta(microseconds=1)
 
 
-class SampleSplit[SampleT: TimeSeriesSampleCreate](NamedTuple):
-    write: list[SampleT]
-    # Newer batches wrote around these times, so what is stored wins
-    write_if_missing: list[SampleT]
-
-
 class SeriesWrites:
-    """Per series, the ranges batches replaced in full and the ranges their samples span."""
+    """Per series, the ranges batches replaced in full and the samples they wrote."""
 
     def __init__(self) -> None:
         self._replaced: dict[str, list[TimeRange]] = {}
-        self._spans: dict[str, list[TimeRange]] = {}
+        self._samples: dict[str, set[SampleKey]] = {}
+
+    def __bool__(self) -> bool:
+        return bool(self._replaced or self._samples)
 
     def add_replaced(self, series_type: SeriesType, start: datetime, end: datetime) -> None:
         self._replaced.setdefault(series_type.value, []).append((start, end))
 
-    def add_samples(self, samples: Iterable[TimeSeriesSampleCreate]) -> None:
-        """One range per series, from its first to its last sample."""
-        spans: dict[str, TimeRange] = {}
-        for sample in samples:
-            at = sample.recorded_at
-            first, end = spans.get(sample.series_type.value, (at, at))
-            spans[sample.series_type.value] = (min(first, at), max(end, at + _TICK))
-        for series, span in spans.items():
-            self._spans.setdefault(series, []).append(span)
+    def add_sample(self, series_type: SeriesType, key: SampleKey) -> None:
+        self._samples.setdefault(series_type.value, set()).add(key)
 
-    def outside(self, series_type: SeriesType, start: datetime, end: datetime) -> list[TimeRange]:
-        """The parts of ``[start, end)`` these batches neither replaced nor wrote samples around."""
+    def decides(self, series_type: SeriesType, key: SampleKey) -> bool:
+        """Whether an older batch must leave this sample as it is: written since, or in a range replaced since."""
+        replaced = self._replaced.get(series_type.value, [])
+        return key in self._samples.get(series_type.value, ()) or any(start <= key[1] < end for start, end in replaced)
+
+    def not_replaced(self, series_type: SeriesType, start: datetime, end: datetime) -> list[TimeRange]:
+        """The parts of ``[start, end)`` outside the replaced ranges."""
         free = []
-        for taken_start, taken_end in sorted(
-            [*self._replaced.get(series_type.value, []), *self._spans.get(series_type.value, [])]
-        ):
+        for taken_start, taken_end in sorted(self._replaced.get(series_type.value, [])):
             if start >= end:
                 break
             if start < taken_start:
@@ -58,40 +52,43 @@ class SeriesWrites:
             free.append((start, end))
         return free
 
-    def split[SampleT: TimeSeriesSampleCreate](self, samples: Collection[SampleT]) -> SampleSplit[SampleT]:
-        """An older batch's samples, without those in a range replaced since: the device deleted or resent them."""
-        result: SampleSplit[SampleT] = SampleSplit([], [])
-        for sample in samples:
-            series = sample.series_type.value
-            if _within(self._replaced.get(series, []), sample.recorded_at):
-                continue
-            if _within(self._spans.get(series, []), sample.recorded_at):
-                result.write_if_missing.append(sample)
-            else:
-                result.write.append(sample)
-        return result
+    def samples_between(self, series_type: SeriesType, start: datetime, end: datetime) -> list[SampleKey]:
+        return [key for key in self._samples.get(series_type.value, ()) if start <= key[1] < end]
 
-    def to_json(self) -> dict[str, dict[str, list[list[str]]]]:
+    def to_json(self) -> dict[str, Any]:
+        """Times as microseconds since 1970, grouped by source: a batch can hold thousands of samples."""
+        samples: dict[str, dict[str, list[int]]] = {}
+        for series, keys in self._samples.items():
+            by_source = samples.setdefault(series, {})
+            for source_id, at in sorted(keys):
+                by_source.setdefault(str(source_id), []).append(_to_micros(at))
         return {
-            name: {
-                series: [[start.isoformat(), end.isoformat()] for start, end in ranges]
-                for series, ranges in held.items()
-            }
-            for name, held in (("replaced", self._replaced), ("spans", self._spans))
+            "replaced": {
+                series: [[_to_micros(start), _to_micros(end)] for start, end in ranges]
+                for series, ranges in self._replaced.items()
+            },
+            "samples": samples,
         }
 
     @classmethod
-    def from_json(cls, records: Iterable[dict[str, dict[str, list[list[str]]]]]) -> "SeriesWrites":
+    def from_json(cls, records: Iterable[dict[str, Any]]) -> "SeriesWrites":
         """The writes of several batches together."""
         writes = cls()
         for record in records:
-            for name, held in (("replaced", writes._replaced), ("spans", writes._spans)):
-                for series, ranges in record.get(name, {}).items():
-                    held.setdefault(series, []).extend(
-                        (datetime.fromisoformat(start), datetime.fromisoformat(end)) for start, end in ranges
-                    )
+            for series, ranges in record["replaced"].items():
+                writes._replaced.setdefault(series, []).extend(
+                    (_from_micros(start), _from_micros(end)) for start, end in ranges
+                )
+            for series, by_source in record["samples"].items():
+                writes._samples.setdefault(series, set()).update(
+                    (UUID(source_id), _from_micros(at)) for source_id, times in by_source.items() for at in times
+                )
         return writes
 
 
-def _within(ranges: list[TimeRange], at: datetime) -> bool:
-    return any(start <= at < end for start, end in ranges)
+def _to_micros(at: datetime) -> int:
+    return (at - _EPOCH) // _TICK
+
+
+def _from_micros(micros: int) -> datetime:
+    return _EPOCH + micros * _TICK

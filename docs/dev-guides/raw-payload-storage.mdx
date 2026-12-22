@@ -158,7 +158,7 @@ With `RAW_PAYLOAD_STORAGE=disabled` the object only exists to carry the payload,
 
 The endpoint records every batch in the `sdk_batch` table before it answers `202`, and the worker marks it `ingested` or `failed`.
 
-A batch can run late, after newer ones from the same user. It then leaves alone the samples a newer batch replaced and only fills gaps in the ranges newer batches wrote. Other records, such as workouts, sleep, meals and reproductive health entries, are matched by id, so a late batch can put back an older version of one that changed in between.
+A batch can run late, after newer ones from the same user. It then leaves alone the samples newer batches wrote and the ranges they replaced. Other records, such as workouts, sleep, meals and reproductive health entries, are matched by id, so a late batch can put back an older version of one that changed in between.
 
 A batch counts as stored when its body is in S3: with `SDK_PAYLOAD_S3_OFFLOAD=true`, or with `RAW_PAYLOAD_STORAGE=s3` when the payload is under the archive size limit.
 

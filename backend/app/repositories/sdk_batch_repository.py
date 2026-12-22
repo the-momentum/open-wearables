@@ -3,11 +3,13 @@ from datetime import datetime, timezone
 from typing import Any, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, exists, select, update
+from sqlalchemy.orm import aliased
 
 from app.database import DbSession
 from app.models import SdkBatch
-from app.schemas.enums import SdkBatchStatus
+from app.repositories.data_source_repository import DataSourceRepository
+from app.schemas.enums import ProviderName, SdkBatchStatus
 
 # A batch in one of these takes no other outcome
 _CLOSED = (SdkBatchStatus.INGESTED, SdkBatchStatus.DISCARDED)
@@ -35,6 +37,11 @@ class ClaimedBatch(NamedTuple):
 
 class SdkBatchRepository:
     """Every change but record_written commits: a batch's state has to outlive the task that made it."""
+
+    def lock(self, db_session: DbSession, user_id: UUID, provider: str) -> None:
+        """Serialize imports, disconnects and purges of one user and provider until the transaction ends. A state or
+        a newer batch's writes read before taking it may already be out of date."""
+        DataSourceRepository.lock_users(db_session, ProviderName(provider), {user_id})
 
     def create(
         self,
@@ -71,6 +78,24 @@ class SdkBatchRepository:
         """Left to the caller to commit, together with the samples it describes."""
         db_session.execute(update(SdkBatch).where(SdkBatch.id == batch_id).values(written=written))
 
+    def has_older_open(self, db_session: DbSession, batch_id: UUID) -> bool:
+        """Whether a batch the same user and provider sent before this one can still go in. A failed one can: its
+        message may still be queued."""
+        batch = aliased(SdkBatch)
+        return bool(
+            db_session.scalar(
+                select(
+                    exists().where(
+                        batch.id == batch_id,
+                        SdkBatch.user_id == batch.user_id,
+                        SdkBatch.provider == batch.provider,
+                        SdkBatch.created_at < batch.created_at,
+                        SdkBatch.status.notin_(_CLOSED),
+                    )
+                )
+            )
+        )
+
     def written_since(self, db_session: DbSession, batch_id: UUID) -> list[dict[str, Any]]:
         """What the batches the same user and provider sent after this one have written so far."""
         batch = (
@@ -88,6 +113,7 @@ class SdkBatchRepository:
 
     def mark_connection_revoked(self, db_session: DbSession, user_id: UUID, provider: str) -> None:
         """Keep the batches that arrived before a disconnect from connecting the provider again."""
+        self.lock(db_session, user_id, provider)
         db_session.execute(
             update(SdkBatch)
             .where(SdkBatch.user_id == user_id, SdkBatch.provider == provider, SdkBatch.status.notin_(_CLOSED))
@@ -97,7 +123,9 @@ class SdkBatchRepository:
 
     def discard_open(self, db_session: DbSession, user_id: UUID, provider: str) -> None:
         """Close the batches that have not gone in, so a late run can't bring deleted data back. Failed ones too:
-        their message may still be queued."""
+        their message may still be queued. Waits for an import that is already writing, so a delete that follows
+        removes what it wrote."""
+        self.lock(db_session, user_id, provider)
         db_session.execute(
             update(SdkBatch)
             .where(SdkBatch.user_id == user_id, SdkBatch.provider == provider, SdkBatch.status.notin_(_CLOSED))
@@ -109,7 +137,7 @@ class SdkBatchRepository:
         # Whatever an earlier attempt recorded: the data is in now.
         db_session.execute(
             update(SdkBatch)
-            .where(SdkBatch.id == batch_id)
+            .where(SdkBatch.id == batch_id, SdkBatch.status != SdkBatchStatus.DISCARDED)
             .values(status=SdkBatchStatus.INGESTED, error=None, updated_at=datetime.now(timezone.utc))
         )
         db_session.commit()
@@ -169,11 +197,24 @@ class SdkBatchRepository:
         db_session.commit()
         return stale
 
-    def purge(self, db_session: DbSession, statuses: Collection[SdkBatchStatus], cutoff: datetime, limit: int) -> int:
-        """Delete up to limit batches in one of statuses last touched before the cutoff."""
+    def purge(
+        self,
+        db_session: DbSession,
+        statuses: Collection[SdkBatchStatus],
+        cutoff: datetime,
+        limit: int,
+        *,
+        keep_written: bool = False,
+    ) -> int:
+        """Delete up to limit batches in one of statuses last touched before the cutoff; with keep_written, not
+        those whose writes an older batch may still have to work around."""
         stale_ids = (
             select(SdkBatch.id)
-            .where(SdkBatch.status.in_(statuses), SdkBatch.updated_at < cutoff)
+            .where(
+                SdkBatch.status.in_(statuses),
+                SdkBatch.updated_at < cutoff,
+                *([SdkBatch.written.is_(None)] if keep_written else []),
+            )
             .limit(limit)
             .scalar_subquery()
         )

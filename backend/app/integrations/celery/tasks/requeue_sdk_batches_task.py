@@ -17,7 +17,7 @@ logger = get_logger(__name__)
 # Batches one claim takes. A sweep claims until none is left or it runs out of time.
 CLAIM_CHUNK = 500
 CLAIM_TIME_BUDGET_SECONDS = 300
-# How long the record of an ingested batch is kept at least
+# How long the record of an ingested batch is kept when no older batch needs it
 INGESTED_RETENTION = timedelta(hours=24)
 
 # Rows one purge statement deletes, so no single transaction runs long. A sweep keeps deleting
@@ -115,23 +115,21 @@ def _report_given_up(batch: ClaimedBatch) -> None:
 
 
 def _purge(now: datetime) -> int:
-    # An older batch that still runs has to find what newer ones wrote, so their records outlive its last requeue.
+    # An older batch that still runs has to find what newer ones wrote, so those records stay as long as its own does.
     last_run = timedelta(minutes=settings.sdk_batch_stale_after_minutes) * (settings.sdk_batch_max_requeues + 2)
+    kept = max(timedelta(days=settings.sdk_batch_failed_retention_days), last_run)
     rules = (
-        ((SdkBatchStatus.INGESTED,), now - max(INGESTED_RETENTION, last_run)),
+        ((SdkBatchStatus.INGESTED,), now - INGESTED_RETENTION, True),
         # A received batch this old was never finished: with an inline body it cannot be, and an
         # offloaded one was marked failed by the requeue limit long before.
-        (
-            (SdkBatchStatus.FAILED, SdkBatchStatus.RECEIVED, SdkBatchStatus.DISCARDED),
-            now - timedelta(days=settings.sdk_batch_failed_retention_days),
-        ),
+        (tuple(SdkBatchStatus), now - kept, False),
     )
     purged = 0
     deadline = time.monotonic() + PURGE_TIME_BUDGET_SECONDS
     with SessionLocal() as db:
-        for statuses, cutoff in rules:
+        for statuses, cutoff, keep_written in rules:
             while time.monotonic() < deadline:
-                deleted = sdk_batch_repository.purge(db, statuses, cutoff, PURGE_CHUNK)
+                deleted = sdk_batch_repository.purge(db, statuses, cutoff, PURGE_CHUNK, keep_written=keep_written)
                 purged += deleted
                 if deleted < PURGE_CHUNK:
                     break

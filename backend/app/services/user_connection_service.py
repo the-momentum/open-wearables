@@ -115,9 +115,10 @@ class UserConnectionService(
         if oauth:
             self.deregister_from_provider(db_session, user_id, provider, oauth)
 
-        updated = self.crud.disconnect(db_session, user_id, provider)
+        # First, so a batch being processed either connects before the revoke below or sees the mark
         if provider in SDK_PROVIDERS:
             sdk_batch_repository.mark_connection_revoked(db_session, user_id, provider)
+        updated = self.crud.disconnect(db_session, user_id, provider)
         if updated:
             connection = self.crud.get_by_user_and_provider(db_session, user_id, provider)
             logger.info(

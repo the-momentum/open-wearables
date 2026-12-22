@@ -43,6 +43,6 @@ class SdkBatch(BaseDbModel):
     error: Mapped[str | None]
     # Set when the user disconnected after the batch arrived: its data still goes in, the connection stays revoked.
     connection_revoked: Mapped[bool] = mapped_column(default=False, server_default=false())
-    # The series ranges the batch wrote (SeriesWrites), saved with its samples; an older batch works around them.
+    # What the batch wrote (SeriesWrites), saved with its samples while an older batch is open, for that one to keep.
     written: Mapped[json_object | None]
     updated_at: Mapped[datetime]

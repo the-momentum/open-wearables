@@ -159,10 +159,11 @@ class TestPurge:
 
         assert {row.id for row in sweep_db.query(SdkBatch).all()} == {new_ingested.id, recent_failed.id}
 
-    def test_an_ingested_record_outlives_the_last_requeue_of_an_older_batch(
-        self, mocker: MockerFixture, sweep_db: Session, mock_task: MagicMock
-    ) -> None:
-        mocker.patch.object(settings, "sdk_batch_stale_after_minutes", 24 * 60)
-        _add(sweep_db, age=timedelta(days=4), status=SdkBatchStatus.INGESTED)
+    def test_an_ingested_record_an_older_batch_needs_is_kept(self, sweep_db: Session, mock_task: MagicMock) -> None:
+        age = INGESTED_RETENTION + timedelta(minutes=1)
+        needed = _add(sweep_db, age=age, status=SdkBatchStatus.INGESTED, written={"replaced": {}, "samples": {}})
+        _add(sweep_db, age=age, status=SdkBatchStatus.INGESTED)
 
-        assert requeue_sdk_batches()["purged"] == 0
+        assert requeue_sdk_batches()["purged"] == 1
+
+        assert [row.id for row in sweep_db.query(SdkBatch)] == [needed.id]

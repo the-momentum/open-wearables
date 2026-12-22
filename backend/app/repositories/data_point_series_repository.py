@@ -325,6 +325,10 @@ _DELETE_RANGE = text("""
     USING data_source d
     WHERE d.id = s.data_source_id AND d.user_id = :user_id AND d.provider = :provider
       AND s.series_type_definition_id = :type_id AND s.recorded_at >= :start AND s.recorded_at < :end
+      AND NOT EXISTS (
+          SELECT 1 FROM unnest(CAST(:kept_sources AS uuid[]), CAST(:kept_times AS timestamptz[])) AS k(source_id, at)
+          WHERE k.source_id = s.data_source_id AND k.at = s.recorded_at
+      )
     RETURNING s.data_source_id, s.recorded_at, s.zone_offset
 """)
 # A day the range emptied keeps no computed aggregate: the rollup only replaces the days it still finds samples in.
@@ -352,14 +356,6 @@ _DELETE_SAMPLES = text("""
     DELETE FROM series_sample s
     USING unnest(CAST(:type_ids AS int[]), CAST(:times AS timestamptz[])) AS k(type_id, recorded_at)
     WHERE s.data_source_id = :source_id AND s.series_type_definition_id = k.type_id AND s.recorded_at = k.recorded_at
-""")
-
-_STORED_KEYS = text("""
-    SELECT s.data_source_id, s.series_type_definition_id, s.recorded_at
-    FROM unnest(CAST(:source_ids AS uuid[]), CAST(:type_ids AS int[]), CAST(:times AS timestamptz[]))
-        AS k(source_id, type_id, recorded_at)
-    JOIN series_sample s ON s.data_source_id = k.source_id AND s.series_type_definition_id = k.type_id
-        AND s.recorded_at = k.recorded_at
 """)
 
 
@@ -489,23 +485,10 @@ class DataPointSeriesRepository(
         )
         return counts
 
-    def without_stored[SampleT: TimeSeriesSampleCreate](
-        self, db_session: DbSession, creators: list[SampleT]
-    ) -> list[SampleT]:
-        """The samples whose source holds no value of their type at their time yet."""
-        if not creators:
-            return []
+    def source_ids(self, db_session: DbSession, creators: Sequence[TimeSeriesSampleCreate]) -> list[UUID | None]:
+        """The data source each sample is stored under, created when missing."""
         source_map = self.data_source_repo.resolve_creators(db_session, creators)
-        keys = [
-            (source_map.get(DataSourceIdentity.of(c)), get_series_type_id(c.series_type), c.recorded_at)
-            for c in creators
-        ]
-        source_ids, type_ids, times = zip(*keys, strict=True)
-        rows = db_session.execute(
-            _STORED_KEYS, {"source_ids": list(source_ids), "type_ids": list(type_ids), "times": list(times)}
-        )
-        stored = {tuple(row) for row in rows}
-        return [creator for creator, key in zip(creators, keys, strict=True) if key not in stored]
+        return [source_map.get(DataSourceIdentity.of(creator)) for creator in creators]
 
     def stored_in_windows(
         self, db_session: DbSession, user_id: UUID, windows: Sequence[StoredWindow]
@@ -566,13 +549,22 @@ class DataPointSeriesRepository(
         type_id: int,
         start: datetime,
         end: datetime,
+        keep: Collection[tuple[UUID, datetime]] = (),
     ) -> tuple[int, set[tuple[UUID, date]]]:
-        """Delete the samples of one type every source of the user's provider holds in ``[start, end)`` and queue
-        their days for the rollup; returns how many went and the (source, local day) pairs they left. The caller
-        commits."""
+        """Delete the samples of one type every source of the user's provider holds in ``[start, end)``, except the
+        (source, time) pairs in ``keep``, and queue their days for the rollup; returns how many went and the
+        (source, local day) pairs they left. The caller commits."""
         rows = db_session.execute(
             _DELETE_RANGE,
-            {"user_id": user_id, "provider": provider.value, "type_id": type_id, "start": start, "end": end},
+            {
+                "user_id": user_id,
+                "provider": provider.value,
+                "type_id": type_id,
+                "start": start,
+                "end": end,
+                "kept_sources": [source_id for source_id, _ in keep],
+                "kept_times": [at for _, at in keep],
+            },
         ).all()
         days = {(row.data_source_id, local_date(row.recorded_at, row.zone_offset)) for row in rows}
         mark_dirty_days(db_session, days)

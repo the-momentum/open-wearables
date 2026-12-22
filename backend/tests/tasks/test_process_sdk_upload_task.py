@@ -209,7 +209,7 @@ class TestOffloadedPayload:
         mock_get_payload.assert_called_once_with(_PAYLOAD_REF)
         assert result["reason"] == "user_not_found"
 
-    def test_read_failure_propagates(self, mocker: MockerFixture) -> None:
+    def test_read_failure_propagates(self, mocker: MockerFixture, worker_db: Session) -> None:
         """Swallowing this would drop the batch silently; raising reports it to Sentry."""
         mock_get_payload = mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True)
         mock_get_payload.side_effect = RuntimeError("S3 unavailable")
@@ -223,7 +223,7 @@ class TestOffloadedPayload:
                 payload_ref=_PAYLOAD_REF,
             )
 
-    def test_neither_content_nor_reference_is_reported(self) -> None:
+    def test_neither_content_nor_reference_is_reported(self, worker_db: Session) -> None:
         result = process_sdk_upload(
             content=None,
             content_type="application/json",
@@ -577,7 +577,7 @@ class TestRetries:
         )
         assert [c.batch_id for c in claimed.claimed] == [batch.id]
 
-    def test_a_statement_timeout_is_not_retried(
+    def test_a_statement_timeout_is_retried(
         self, mocker: MockerFixture, worker_db: Session, worker_request: None
     ) -> None:
         batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
@@ -586,14 +586,14 @@ class TestRetries:
         mock_import.import_data_from_request.side_effect = OperationalError(
             "SELECT 1", {}, QueryCanceled("canceling statement due to statement timeout")
         )
-        mock_retry = mocker.patch.object(process_sdk_upload, "retry", autospec=True)
+        mock_retry = mocker.patch.object(process_sdk_upload, "retry", autospec=True, side_effect=Retry())
 
-        with pytest.raises(OperationalError):
+        with pytest.raises(Retry):
             _run(batch, content=None, payload_ref=_PAYLOAD_REF)
 
-        mock_retry.assert_not_called()
+        mock_retry.assert_called_once()
         worker_db.refresh(batch)
-        assert batch.status == SdkBatchStatus.FAILED
+        assert batch.status == SdkBatchStatus.RECEIVED
 
     def test_the_task_acks_early(self) -> None:
         """sdk_sync runs on a threads pool: a late ack would redeliver a worker-killing batch with no limit."""
@@ -728,6 +728,27 @@ def _heart_rate(readings: dict[str, float], *, replace_day: bool = False) -> str
     return json.dumps({"provider": "apple", "sdkVersion": "1.0.0", "syncTimestamp": f"{_DAY}T12:00:00Z", "data": data})
 
 
+def _workout_distance(value: float) -> str:
+    """A workout whose distance the backend keeps as a sample at the workout's end."""
+    workout = {
+        "id": str(uuid4()),
+        "type": "running",
+        "startDate": f"{_DAY}T08:00:00Z",
+        "endDate": f"{_DAY}T09:00:00Z",
+        "zoneOffset": "+00:00",
+        "source": {"appId": "com.apple.health", "deviceModel": "Watch7,1", "deviceType": "watch"},
+        "values": [{"type": "totalDistance", "value": value, "unit": "m"}],
+    }
+    return json.dumps(
+        {
+            "provider": "apple",
+            "sdkVersion": "1.0.0",
+            "syncTimestamp": f"{_DAY}T12:00:00Z",
+            "data": {"workouts": [workout]},
+        }
+    )
+
+
 def _stored_heart_rate(db: Session, user: Any) -> dict[str, float]:
     rows = (
         db.query(SeriesSample.recorded_at, SeriesSample.value)
@@ -773,7 +794,7 @@ class TestLateBatch:
     ) -> None:
         user, older, newer = batches
         stale = _add_batch(worker_db, user, created_at=datetime.now(timezone.utc) - timedelta(hours=1))
-        _run(stale, content=_heart_rate({"06:00": 50, "20:00": 99}))
+        _run(stale, content=_heart_rate({"06:00": 50, "08:30": 55, "08:45": 56, "20:00": 99}))
         _run(newer, content=_heart_rate({"08:00": 65, "09:00": 70}))
 
         _run(older, content=_heart_rate({"06:00": 51, "08:30": 66, "09:00": 1}, replace_day=True))
@@ -790,8 +811,71 @@ class TestLateBatch:
 
         assert _stored_heart_rate(worker_db, user) == {"08:00": 65}
 
+    def test_workout_samples_keep_their_order_too(
+        self, worker_db: Session, batches: tuple[Any, SdkBatch, SdkBatch]
+    ) -> None:
+        user, older, newer = batches
+        _run(newer, content=_workout_distance(300))
+
+        _run(older, content=_workout_distance(100))
+
+        values = {
+            float(value)
+            for (value,) in worker_db.query(SeriesSample.value)
+            .join(DataSource, SeriesSample.data_source_id == DataSource.id)
+            .filter(DataSource.user_id == user.id)
+        }
+        assert values == {300}
+
+    def test_writes_are_recorded_only_while_an_older_batch_is_open(
+        self, worker_db: Session, batches: tuple[Any, SdkBatch, SdkBatch]
+    ) -> None:
+        _, older, newer = batches
+        _run(older, content=_heart_rate({"08:00": 60}))
+        _run(newer, content=_heart_rate({"08:00": 65}))
+
+        worker_db.refresh(older)
+        worker_db.refresh(newer)
+        assert older.written is None
+        assert newer.written is None
+
 
 class TestBatchAfterDisconnect:
+    def test_a_purge_while_the_body_loads_stops_the_batch(self, mocker: MockerFixture, worker_db: Session) -> None:
+        user = UserFactory()
+        UserConnectionFactory(user=user, provider="apple")
+        batch = _add_batch(worker_db, user, payload_ref=_PAYLOAD_REF)
+
+        def load(ref: str) -> str:
+            user_connection_service.purge_provider_data(worker_db, user.id, "apple")
+            return _heart_rate({"08:00": 60})
+
+        mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True, side_effect=load)
+        mocker.patch(f"{_MODULE}.delete_payload_from_s3", autospec=True)
+
+        assert _run(batch, content=None, payload_ref=_PAYLOAD_REF)["reason"] == "discarded"
+
+        assert _stored_heart_rate(worker_db, user) == {}
+        connection = user_connection_service.get_connection(worker_db, user.id, "apple")
+        assert connection is not None
+        assert connection.status == ConnectionStatus.REVOKED
+        worker_db.refresh(batch)
+        assert batch.status == SdkBatchStatus.DISCARDED
+
+    def test_an_unreadable_state_stops_the_batch(
+        self, mocker: MockerFixture, worker_db: Session, worker_request: None
+    ) -> None:
+        """Going on without it could bring back data the user deleted."""
+        batch = _add_batch(worker_db, UserFactory(), payload_ref=_PAYLOAD_REF)
+        mocker.patch(f"{_MODULE}._batch_state", autospec=True, side_effect=OperationalError("SELECT", {}, Exception()))
+        mock_import = mocker.patch(f"{_MODULE}.sdk_import_service", autospec=True)
+        mocker.patch.object(process_sdk_upload, "retry", autospec=True, side_effect=Retry())
+
+        with pytest.raises(Retry):
+            _run(batch, content=None, payload_ref=_PAYLOAD_REF)
+
+        mock_import.import_data_from_request.assert_not_called()
+
     def test_deleted_data_does_not_come_back(self, worker_db: Session) -> None:
         user = UserFactory()
         UserConnectionFactory(user=user, provider="apple")

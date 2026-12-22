@@ -18,7 +18,6 @@ from psycopg import OperationalError as PsycopgOperationalError
 from psycopg.errors import (
     ForeignKeyViolation,
     ProgramLimitExceeded,
-    QueryCanceled,
     StatementTooComplex,
     UniqueViolation,
 )
@@ -431,9 +430,9 @@ TRANSIENT_AWS_CODES = {
     "AccessDenied",
 }
 
-# psycopg files these under OperationalError too, but the same statement hits them again: a
-# statement timeout on an oversized batch, or a query past a server limit.
-DETERMINISTIC_DATABASE_ERRORS = (QueryCanceled, ProgramLimitExceeded, StatementTooComplex)
+# psycopg files these under OperationalError too, but the same statement hits a server limit again. A statement
+# timeout is not one of them: it can come from waiting for a lock or an overloaded database.
+DETERMINISTIC_DATABASE_ERRORS = (ProgramLimitExceeded, StatementTooComplex)
 
 
 def is_transient_error(exc: BaseException) -> bool:
