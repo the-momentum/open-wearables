@@ -300,6 +300,7 @@ class TestSDKSyncState:
             {
                 "type": "heart_rate",
                 "kind": "series",
+                "sdkTypes": ["HKQuantityTypeIdentifierHeartRate"],
                 "historicalSyncCompleted": False,
                 "coveredRange": {"startDate": "2026-10-20T00:00:00Z", "endDate": "2026-10-30T18:00:00Z"},
                 "exportedRange": None,
@@ -336,6 +337,29 @@ class TestSDKSyncState:
 
         assert types["heart_rate"]["historicalSyncCompleted"] is False
         assert types["weight"]["historicalSyncCompleted"] is None
+
+    @pytest.mark.parametrize(
+        ("provider", "data_type", "kind", "sdk_types"),
+        [
+            (
+                "apple",
+                "exercise_time",
+                DataTypeKind.SERIES,
+                ["HKQuantityTypeIdentifierAppleExerciseTime", "HKQuantityTypeIdentifierAppleMoveTime"],
+            ),
+            ("apple", "sleep", DataTypeKind.EVENT, ["HKCategoryTypeIdentifierSleepAnalysis"]),
+            ("health_connect", "heart_rate", DataTypeKind.SERIES, ["HEART_RATE"]),
+            ("health_connect", "workout", DataTypeKind.EVENT, ["WORKOUT"]),
+            ("samsung", "reproductive_health", DataTypeKind.EVENT, []),
+        ],
+    )
+    def test_each_type_names_the_device_types_behind_it(
+        self, client: TestClient, db: Session, provider: str, data_type: str, kind: DataTypeKind, sdk_types: list[str]
+    ) -> None:
+        user = UserFactory()
+        _hold(db, user.id, _at(1), _at(30), data_type=data_type, kind=kind, provider=provider)
+
+        assert _types(_get(client, user.id, provider=provider))[data_type]["sdkTypes"] == sdk_types
 
     def test_provider_alias_is_normalized(self, client: TestClient, db: Session) -> None:
         user = UserFactory()
