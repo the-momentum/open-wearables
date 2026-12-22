@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Unlink from '@lucide/svelte/icons/unlink';
-	import { ICON } from '$lib/components/ui/icon';
-	import ActionMenu from '$lib/components/ui/ActionMenu.svelte';
-	import { menuItemClass } from '$lib/components/ui/menu';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import ActionMenu from '#lib/components/ui/ActionMenu.svelte';
+	import { menuItemClass } from '#lib/components/ui/menu.ts';
 
 	let { label, onrevoke, onpurge }: { label: string; onrevoke: () => void; onpurge: () => void } =
 		$props();

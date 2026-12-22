@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { ICON } from '$lib/components/ui/icon';
+	import { ICON } from '#lib/components/ui/icon.ts';
 
 	let {
 		inserted,

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import logo from '$lib/assets/logo.svg?raw';
-	import { avatarTone } from '$lib/users/avatar';
-	import { cn } from '$lib/utils/cn';
+	import logo from '#lib/assets/logo.svg?raw';
+	import { avatarTone } from '#lib/users/avatar.ts';
+	import { cn } from '#lib/utils/cn.ts';
 
 	let {
 		provider,

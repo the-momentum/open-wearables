@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MICRO } from '$lib/components/ui/typography';
+	import { MICRO } from '#lib/components/ui/typography.ts';
 
 	let {
 		lines,

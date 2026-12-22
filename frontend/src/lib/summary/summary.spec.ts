@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calendarTicks, ticksClear } from '$lib/charts/ticks';
+import { calendarTicks, ticksClear } from '#lib/charts/ticks.ts';
 import {
 	ALL_TIME,
 	lastDays,
@@ -10,7 +10,7 @@ import {
 	periodWindow,
 	spanDays,
 	weekStart
-} from '$lib/filters/period';
+} from '#lib/filters/period.ts';
 import { narrowToProvider } from './narrow';
 import { toRows, totalsFromTimeline } from './timeline';
 import type { DataTimeline } from './types';

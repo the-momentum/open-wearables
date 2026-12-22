@@ -65,28 +65,57 @@ Why might ngrok be needed for the OAuth flow? Because Garmin's OAuth callback re
 
 <AccordionGroup>
   <Accordion title="OAuth Flow Testing">
+    The provider sends the user back to a callback on your backend, which Open Wearables builds from `API_BASE_URL`:
+
+    ```
+    {API_BASE_URL}/api/v1/oauth/{provider}/callback
+    ```
+
+    Register this exact URL in the provider's developer portal.
+
     **Garmin (requires HTTPS):**
-    
-    Garmin OAuth requires HTTPS, so you need ngrok:
-    
+
     1. Start ngrok: `ngrok http 8000`
-    2. Copy the HTTPS URL (e.g., `https://abc123.ngrok-free.app`)
-    3. Use it as the `redirect_uri` parameter:
-    
-    ```bash
-    curl "http://localhost:8000/api/v1/oauth/garmin/authorize?user_id=USER_ID&redirect_uri=https://abc123.ngrok-free.app/oauth/callback" \
-      -H "X-Open-Wearables-API-Key: YOUR_API_KEY"
-    ```
-    
+    2. Set the HTTPS URL in `backend/config/.env`:
+
+       ```bash
+       API_BASE_URL=https://abc123.ngrok-free.app
+       ```
+
+    3. Run `docker compose up -d` so the backend picks up the new value
+    4. In the Garmin developer portal, register `https://abc123.ngrok-free.app/api/v1/oauth/garmin/callback`
+    5. Get the authorization URL and open it in a browser:
+
+       ```bash
+       curl "http://localhost:8000/api/v1/oauth/garmin/authorize?user_id=USER_ID" \
+         -H "X-Open-Wearables-API-Key: YOUR_API_KEY"
+       ```
+
+       The response looks like this. Open the `authorization_url` from your own response, because `state` and `code_challenge` are different every time:
+
+       ```json
+       {
+         "authorization_url": "https://connect.garmin.com/oauth2Confirm?response_type=code&client_id=YOUR_GARMIN_CLIENT_ID&redirect_uri=https://abc123.ngrok-free.app/api/v1/oauth/garmin/callback&state=mOPCgPGCmn7FBmZUsEhGM5-XG3co5L0aFEyWcZ8NnFA&code_challenge=vIdDeWB-o9VAIdlOUMOtz4d6ia43cnWv_meb4Xz_xpQ&code_challenge_method=S256",
+         "state": "mOPCgPGCmn7FBmZUsEhGM5-XG3co5L0aFEyWcZ8NnFA"
+       }
+       ```
+
     **Polar & Suunto (HTTP works):**
-    
-    These providers don't require HTTPS, so you can test locally without ngrok:
-    
+
+    These providers don't require HTTPS, so you can test locally without ngrok. Keep the default `API_BASE_URL=http://localhost:8000` and register `http://localhost:8000/api/v1/oauth/polar/callback` (or `.../suunto/callback`):
+
     ```bash
-    # Use localhost directly
-    curl "http://localhost:8000/api/v1/oauth/polar/authorize?user_id=USER_ID&redirect_uri=http://localhost:8000/oauth/callback" \
+    curl "http://localhost:8000/api/v1/oauth/polar/authorize?user_id=USER_ID" \
       -H "X-Open-Wearables-API-Key: YOUR_API_KEY"
     ```
+
+    <Note>
+      `redirect_uri` is not the provider callback. It is an optional parameter of `authorize` that says where the user lands after OAuth, for example `http://localhost:3000/connected` in your own app. An HTTP or HTTPS URL is matched by origin, which must be that of `FRONTEND_URL`, one of `CORS_ORIGINS`, or an entry in `OAUTH_REDIRECT_ALLOWLIST`. An app callback such as `myapp://oauth/callback` must match an entry in `OAUTH_REDIRECT_ALLOWLIST`, including the port if there is one; only the query string and fragment are ignored. Anything else gets a `400`.
+    </Note>
+
+    <Note>
+      If your `.env` still has `GARMIN_REDIRECT_URI` or another `*_REDIRECT_URI`, remove it. These variables are deprecated and override the URL built from `API_BASE_URL`.
+    </Note>
   </Accordion>
   
   <Accordion title="Webhook Testing">

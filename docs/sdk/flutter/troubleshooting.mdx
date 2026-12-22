@@ -48,6 +48,8 @@ keywords: ["flutter healthkit troubleshooting", "flutter health connect issues",
 
     2. **Set provider before requesting authorization:**
        ```dart
+       import 'package:open_wearables_health_sdk/health_data_type.dart';
+
        await OpenWearablesHealthSdk.setProvider(AndroidHealthProvider.healthConnect);
        final authorized = await OpenWearablesHealthSdk.requestAuthorization(
          types: [
@@ -56,8 +58,8 @@ keywords: ["flutter healthkit troubleshooting", "flutter health connect issues",
            HealthDataType.sleep,
          ],
        );
-       // authorized == true  → permissions dialog was shown and accepted
-       // authorized == false → user denied or dialog failed to appear
+       // Android: true if at least one type was granted.
+       // false: none was, or the permission dialog couldn't open - check the SDK logs
        print('Permissions granted: $authorized');
        ```
 

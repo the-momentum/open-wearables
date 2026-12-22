@@ -231,7 +231,6 @@ class XMLService:
         device_info = self._extract_device_info(document.get("device", ""))
 
         sample = TimeSeriesSampleCreate(
-            external_id=None,
             user_id=user_id,
             source="apple_health_xml",
             device_model=device_info.device_model,

@@ -1,4 +1,4 @@
-import { isoDay } from '$lib/utils/datetime';
+import { isoDay } from '#lib/utils/datetime.ts';
 
 export type PeriodMode = 'all' | 'day' | 'range';
 

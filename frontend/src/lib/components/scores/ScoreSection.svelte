@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { windowOf } from '$lib/charts/geometry';
-	import LineChart from '$lib/components/charts/LineChart.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import FieldGroups from '$lib/components/ui/FieldGroups.svelte';
-	import { categorySpec } from '$lib/scores/categories';
-	import type { DetailSection } from '$lib/scores/details';
-	import { formatLocalTime, showDecimal } from '$lib/utils/format';
+	import { windowOf } from '#lib/charts/geometry.ts';
+	import LineChart from '#lib/components/charts/LineChart.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import FieldGroups from '#lib/components/ui/FieldGroups.svelte';
+	import { categorySpec } from '#lib/scores/categories.ts';
+	import type { DetailSection } from '#lib/scores/details.ts';
+	import { formatLocalTime, showDecimal } from '#lib/utils/format.ts';
 
 	let {
 		section,

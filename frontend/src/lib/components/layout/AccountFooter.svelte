@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '$lib/utils/cn';
+	import { cn } from '#lib/utils/cn.ts';
 	import AccountBadge from './AccountBadge.svelte';
 	import AppVersion from './AppVersion.svelte';
 	import LogoutButton from './LogoutButton.svelte';

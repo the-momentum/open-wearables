@@ -1,20 +1,20 @@
 <script lang="ts">
 	import Scale from '@lucide/svelte/icons/scale';
 	import { page } from '$app/state';
-	import { bodyGroups, composition } from '$lib/body/metrics';
-	import VitalTrends from '$lib/components/body/VitalTrends.svelte';
-	import FilterBar from '$lib/components/filters/FilterBar.svelte';
-	import ProviderMark from '$lib/components/providers/ProviderMark.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import FieldGroups from '$lib/components/ui/FieldGroups.svelte';
-	import Figures from '$lib/components/ui/Figures.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { RESULTS } from '$lib/components/ui/table';
-	import { providerLabel } from '$lib/providers/labels';
-	import { cn } from '$lib/utils/cn';
-	import { withParams } from '$lib/utils/url';
+	import { bodyGroups, composition } from '#lib/body/metrics.ts';
+	import VitalTrends from '#lib/components/body/VitalTrends.svelte';
+	import FilterBar from '#lib/components/filters/FilterBar.svelte';
+	import ProviderMark from '#lib/components/providers/ProviderMark.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import FieldGroups from '#lib/components/ui/FieldGroups.svelte';
+	import Figures from '#lib/components/ui/Figures.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { RESULTS } from '#lib/components/ui/table.ts';
+	import { providerLabel } from '#lib/providers/labels.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { withParams } from '#lib/utils/url.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import FilterGroup from '$lib/components/filters/FilterGroup.svelte';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import { categoryLabel } from '$lib/scores/categories';
+	import FilterGroup from '#lib/components/filters/FilterGroup.svelte';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import { categoryLabel } from '#lib/scores/categories.ts';
 
 	let {
 		category,
@@ -32,7 +32,7 @@
 			{options}
 			onselect={(next) =>
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefFor resolves
-				goto(hrefFor({ category: next || null }), { noScroll: true })}
+				goto(hrefFor({ category: next || null }), { reset: false })}
 		/>
 	</FilterGroup>
 {/if}

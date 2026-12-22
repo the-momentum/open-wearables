@@ -1,4 +1,4 @@
-import { DAY_MS } from '$lib/filters/period';
+import { DAY_MS } from '#lib/filters/period.ts';
 
 export type DayWindow = { from: Date; to: Date };
 

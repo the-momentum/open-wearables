@@ -1,10 +1,10 @@
 <script lang="ts">
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Hint from '$lib/components/ui/Hint.svelte';
-	import { connectionNote, connectionTone } from '$lib/connections/status';
-	import { cn } from '$lib/utils/cn';
-	import { humanise } from '$lib/utils/text';
-	import type { UserConnection } from '$lib/users/types';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Hint from '#lib/components/ui/Hint.svelte';
+	import { connectionNote, connectionTone } from '#lib/connections/status.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { humanise } from '#lib/utils/text.ts';
+	import type { UserConnection } from '#lib/users/types.ts';
 
 	let {
 		connections,

@@ -1,5 +1,5 @@
 import { apiGet } from './api';
-import type { BodySummary } from '$lib/body/types';
+import type { BodySummary } from '#lib/body/types.ts';
 
 /**
  * Seven days, not one: a resting pulse and an HRV wander enough day to day that

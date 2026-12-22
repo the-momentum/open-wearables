@@ -1,6 +1,6 @@
 <script lang="ts">
-	import LegendItem from '$lib/components/charts/LegendItem.svelte';
-	import { phaseLabel, phaseShade, PHASE_ORDER } from '$lib/cycles/phases';
+	import LegendItem from '#lib/components/charts/LegendItem.svelte';
+	import { phaseLabel, phaseShade, PHASE_ORDER } from '#lib/cycles/phases.ts';
 </script>
 
 <!-- One legend for the whole list: the bars are the same four colours all the

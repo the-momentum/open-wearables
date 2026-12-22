@@ -1,8 +1,8 @@
 <script lang="ts">
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import { paginationItems, type PageItem, type PageSize } from '$lib/lists/pagination';
-	import { cn } from '$lib/utils/cn';
+	import { paginationItems, type PageItem, type PageSize } from '#lib/lists/pagination.ts';
+	import { cn } from '#lib/utils/cn.ts';
 	import { ICON } from './icon';
 	import PageSizeSelect from './PageSizeSelect.svelte';
 	import { STEP, STEP_SPENT } from './typography';
@@ -61,7 +61,7 @@
 		);
 </script>
 
-<!-- Hrefs come from the caller, which resolves them. Every step is noscroll:
+<!-- Hrefs come from the caller, which resolves them. Every step keeps the scroll position:
      this bar sits under the list, so jumping to the top of the page puts the
      control the reader just used out of reach. -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -76,7 +76,7 @@
 						href={hrefFor?.(item)}
 						aria-label="Page {item}"
 						aria-current={item === page ? 'page' : undefined}
-						data-sveltekit-noscroll
+						data-sveltekit-reset="false"
 						class={chip(item === page)}
 					>
 						{item}
@@ -114,7 +114,7 @@
 				href={previousHref}
 				rel="prev"
 				aria-label="Previous page"
-				data-sveltekit-noscroll
+				data-sveltekit-reset="false"
 				class={STEP}
 			>
 				<ChevronLeft size={ICON.md} aria-hidden="true" />
@@ -141,7 +141,13 @@
 		{/if}
 
 		{#if nextHref}
-			<a href={nextHref} rel="next" aria-label="Next page" data-sveltekit-noscroll class={STEP}>
+			<a
+				href={nextHref}
+				rel="next"
+				aria-label="Next page"
+				data-sveltekit-reset="false"
+				class={STEP}
+			>
 				<ChevronRight size={ICON.md} aria-hidden="true" />
 			</a>
 		{:else}

@@ -1,15 +1,15 @@
 <script lang="ts">
 	import Database from '@lucide/svelte/icons/database';
-	import { ICON } from '$lib/components/ui/icon';
-	import Skeleton from '$lib/components/ui/Skeleton.svelte';
-	import Fact from '$lib/components/ui/Fact.svelte';
-	import Facts from '$lib/components/ui/Facts.svelte';
-	import { CAPTION, MICRO } from '$lib/components/ui/typography';
-	import { formatDuration, formatWindow } from '$lib/syncs/format';
-	import type { SyncRunDetail } from '$lib/syncs/types';
-	import { DASH } from '$lib/utils/format';
-	import { resource } from '$lib/utils/resource.svelte';
-	import { humanise } from '$lib/utils/text';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
+	import Fact from '#lib/components/ui/Fact.svelte';
+	import Facts from '#lib/components/ui/Facts.svelte';
+	import { CAPTION, MICRO } from '#lib/components/ui/typography.ts';
+	import { formatDuration, formatWindow } from '#lib/syncs/format.ts';
+	import type { SyncRunDetail } from '#lib/syncs/types.ts';
+	import { DASH } from '#lib/utils/format.ts';
+	import { resource } from '#lib/utils/resource.svelte.ts';
+	import { humanise } from '#lib/utils/text.ts';
 	import RunStatus from './RunStatus.svelte';
 	import SavedCounts from './SavedCounts.svelte';
 

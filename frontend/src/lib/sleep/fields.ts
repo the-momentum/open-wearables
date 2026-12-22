@@ -1,8 +1,8 @@
 import BedDouble from '@lucide/svelte/icons/bed-double';
 import Gauge from '@lucide/svelte/icons/gauge';
-import { maybe, toFieldGroups, type GroupSpec } from '$lib/events/fields';
-import type { FieldGroup } from '$lib/components/ui/FieldGroups.svelte';
-import { formatDuration, formatNumber } from '$lib/utils/format';
+import { maybe, toFieldGroups, type GroupSpec } from '#lib/events/fields.ts';
+import type { FieldGroup } from '#lib/components/ui/FieldGroups.svelte';
+import { formatDuration, formatNumber } from '#lib/utils/format.ts';
 import type { SleepSession } from './types';
 
 /**

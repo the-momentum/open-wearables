@@ -77,7 +77,7 @@ On iOS, the Flutter SDK is a **wrapper around the [native iOS SDK](/sdk/ios)** (
 
     ```yaml
     dependencies:
-      open_wearables_health_sdk: ^0.0.25
+      open_wearables_health_sdk: ^0.0.28
     ```
 
     Then run:
@@ -119,7 +119,7 @@ On iOS, the Flutter SDK is a **wrapper around the [native iOS SDK](/sdk/ios)** (
   </Step>
 
   <Step title="Android Configuration">
-    The SDK's Android module handles most configuration automatically. Make sure your `android/app/build.gradle` has:
+    Make sure your `android/app/build.gradle` has:
 
     ```groovy
     android {
@@ -130,7 +130,39 @@ On iOS, the Flutter SDK is a **wrapper around the [native iOS SDK](/sdk/ios)** (
     }
     ```
 
-    No additional permissions or manifest entries are needed — the SDK's `AndroidManifest.xml` merges automatically.
+    The SDK's permissions merge into your manifest automatically. For Health Connect, add these aliases inside `<application>` in `android/app/src/main/AndroidManifest.xml`:
+
+    ```xml
+    <!-- Health Connect: permissions rationale (Android 14+) -->
+    <activity-alias
+        android:name="ViewPermissionUsageActivity"
+        android:exported="true"
+        android:targetActivity=".MainActivity"
+        android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+            <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+        </intent-filter>
+    </activity-alias>
+
+    <!-- Health Connect: permissions rationale (Android 13 and older) -->
+    <activity-alias
+        android:name="ShowPermissionRationaleActivity"
+        android:exported="true"
+        android:targetActivity=".MainActivity">
+        <intent-filter>
+            <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+        </intent-filter>
+    </activity-alias>
+    ```
+
+    Then make `MainActivity` extend `FlutterFragmentActivity`, which the Health Connect permission dialog needs:
+
+    ```kotlin
+    import io.flutter.embedding.android.FlutterFragmentActivity
+
+    class MainActivity : FlutterFragmentActivity()
+    ```
   </Step>
 </Steps>
 
@@ -139,6 +171,7 @@ On iOS, the Flutter SDK is a **wrapper around the [native iOS SDK](/sdk/ios)** (
 Here's the minimal code to get health sync working:
 
 ```dart
+import 'package:open_wearables_health_sdk/health_data_type.dart';
 import 'package:open_wearables_health_sdk/open_wearables_health_sdk.dart';
 
 class HealthService {
@@ -186,21 +219,27 @@ On Android, you need to select a health data provider before requesting permissi
 
 ```dart
 import 'dart:io';
+import 'package:flutter/services.dart';
 
 if (Platform.isAndroid) {
-  // Check available providers
+  // List the supported providers
   final providers = await OpenWearablesHealthSdk.getAvailableProviders();
   for (final p in providers) {
     print('${p.displayName} (${p.id})');
   }
 
-  // Set the provider (samsung or google/Health Connect)
-  await OpenWearablesHealthSdk.setProvider(AndroidHealthProvider.healthConnect);
+  try {
+    await OpenWearablesHealthSdk.setProvider(AndroidHealthProvider.healthConnect);
+  } on PlatformException catch (e) {
+    if (e.code != 'provider_unavailable') rethrow;
+    // Health Connect isn't available, so use Samsung Health
+    await OpenWearablesHealthSdk.setProvider(AndroidHealthProvider.samsungHealth);
+  }
 }
 ```
 
 <Note>
-  `AndroidHealthProvider.samsungHealth` maps to Samsung Health, and `AndroidHealthProvider.healthConnect` maps to Google Health Connect. Use `getAvailableProviders()` to check which are installed on the device.
+  `AndroidHealthProvider.samsungHealth` maps to Samsung Health, and `AndroidHealthProvider.healthConnect` maps to Google Health Connect. Up to version 0.0.28, `getAvailableProviders()` lists both even when one isn't installed, so handle the error from `setProvider()`. For a version that remembers the choice and handles a device with neither provider, see [Android Provider Selection](/sdk/flutter/integration#android-provider-selection).
 </Note>
 
 ## Log Level

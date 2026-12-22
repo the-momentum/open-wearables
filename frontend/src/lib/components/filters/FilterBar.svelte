@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import type { Period } from '$lib/filters/period';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
+	import type { Period } from '#lib/filters/period.ts';
 	import FilterGroup from './FilterGroup.svelte';
 	import PeriodFilter from './PeriodFilter.svelte';
 
@@ -27,7 +27,7 @@
 	} = $props();
 
 	// Links, not buttons: the server does the narrowing, so the choice has to
-	// reach a load. `Segmented` marks them noscroll, which is what keeps the
+	// reach a load. `Segmented` marks them `data-sveltekit-reset="false"`, which is what keeps the
 	// reader in place.
 	const items = $derived([
 		{ value: '', label: 'All', href: hrefFor({ provider: null }) },

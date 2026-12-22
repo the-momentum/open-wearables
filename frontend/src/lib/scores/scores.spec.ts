@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localDayKey } from '$lib/utils/format';
+import { localDayKey } from '#lib/utils/format.ts';
 import { byCategory, componentsOf, knownCategory, rawReading, scoreOf } from './categories';
 import { detailSections, hasDetail } from './details';
 import { groupByDay } from './group';

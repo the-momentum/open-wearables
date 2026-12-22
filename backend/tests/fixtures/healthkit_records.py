@@ -55,12 +55,17 @@ def healthkit_record(
     return record
 
 
-def load_healthkit_records(db: Session, user_id: str, records: list[dict[str, Any]]) -> LoadDataResult:
+def load_healthkit_records(
+    db: Session, user_id: str, records: list[dict[str, Any]], replace_ranges: list[dict[str, str]] | None = None
+) -> LoadDataResult:
+    data: dict[str, Any] = {"records": records}
+    if replace_ranges is not None:
+        data["replaceRanges"] = replace_ranges
     payload = {
         "provider": "apple",
         "sdkVersion": "0.17.0",
         "syncTimestamp": _iso(datetime.now(timezone.utc)),
-        "data": {"records": records},
+        "data": data,
     }
     return ImportService().load_data(db, payload, user_id)
 

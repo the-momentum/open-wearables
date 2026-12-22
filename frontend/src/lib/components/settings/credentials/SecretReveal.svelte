@@ -1,8 +1,8 @@
 <script lang="ts">
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import CopyField from '$lib/components/ui/CopyField.svelte';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import CopyField from '#lib/components/ui/CopyField.svelte';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
 
 	let { secret }: { secret?: { title: string; fields: { label: string; value: string }[] } } =
 		$props();

@@ -858,8 +858,9 @@ Key differences and limitations to be aware of when working with each provider:
   - Daily activity: steps, active calories, and walking/running distance from `/v3/users/activities`
   - Health scores: sleep score, Nightly Recharge (recovery), Cardio Load (strain)
   - Sleepwise Alertness and Circadian Bedtime scores require an active **Polar Sleepwise** subscription
-  - Body temperature, sleep skin temperature, SpO2, and wrist ECG (HRV RMSSD) require a **Polar Elixir** device
-  - HRV RMSSD available from Elixir SpO2 spot tests and wrist ECG measurements; not available from standard devices; SDNN not provided
+  - Body temperature, sleep skin temperature, SpO2, and wrist ECG require a **Polar Elixir** device
+  - Overnight HRV (RMSSD) and breathing rate come from Nightly Recharge, which does not need an Elixir device: one average per night, plus 5-minute samples for nights with a stored sleep record
+  - Elixir SpO2 spot tests and wrist ECG measurements add their own HRV RMSSD readings; SDNN not provided
   - All 175 Polar `detailed_sport_info` values mapped to the unified workout taxonomy
   - Exercises fetched from `/v3/exercises` (all exercises in Polar Flow for the connected user; no date filter)
 </Accordion>

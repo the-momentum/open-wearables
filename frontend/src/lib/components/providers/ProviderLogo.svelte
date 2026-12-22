@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { ProviderBrand } from '$lib/providers/labels';
-	import { publicApiUrl } from '$lib/config/public-api';
+	import type { ProviderBrand } from '#lib/providers/labels.ts';
+	import { publicApiUrl } from '#lib/config/public-api.ts';
 	import ProviderMark from './ProviderMark.svelte';
-	import { cn } from '$lib/utils/cn';
+	import { cn } from '#lib/utils/cn.ts';
 
 	let {
 		provider,

@@ -8,8 +8,8 @@ import Shield from '@lucide/svelte/icons/shield';
 import Trophy from '@lucide/svelte/icons/trophy';
 import Zap from '@lucide/svelte/icons/zap';
 import type { Component } from 'svelte';
-import { DASH, formatDecimal, showDecimal } from '$lib/utils/format';
-import { humanise } from '$lib/utils/text';
+import { DASH, formatDecimal, showDecimal } from '#lib/utils/format.ts';
+import { humanise } from '#lib/utils/text.ts';
 import type { HealthScore } from './types';
 
 export type CategorySpec = {

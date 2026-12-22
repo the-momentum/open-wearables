@@ -19,9 +19,6 @@ from app.models import (
     EventRecord,
     EventRecordAggregate,
     SeriesAggregate,
-    SeriesSample,
-    SeriesSampleBackup,
-    SeriesTypeDefinition,
     WorkoutDetails,
 )
 from app.models.archival_setting import ArchivalSetting
@@ -36,7 +33,6 @@ from app.schemas.enums import (
     ComputedBy,
     ProviderName,
     SeriesType,
-    get_series_type_from_id,
     get_series_type_id,
 )
 from app.schemas.utils import ArchivalSettingUpdate
@@ -47,8 +43,6 @@ from tests.factories import (
     DataPointSeriesFactory,
     DataSourceFactory,
     EventRecordFactory,
-    SeriesTypeDefinitionFactory,
-    provider_day,
 )
 
 AT = datetime(2025, 6, 1, 8, tzinfo=timezone.utc)
@@ -149,46 +143,23 @@ class TestBackfillSteps:
         # Oura's workout energy has no established series yet: it stays in the column only.
         assert _session_rows(db, oura) == {}
 
-    def test_only_legacy_garmin_epochs_get_their_width(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.GARMIN)
-        steps = SeriesTypeDefinitionFactory.get_or_create_steps()
-        epoch = DataPointSeriesFactory(
-            mapping=source, series_type=steps, recorded_at=AT, external_id=f"3952-{int(AT.timestamp()):x}"
-        )
-        other = DataPointSeriesFactory(
-            mapping=source, series_type=steps, recorded_at=AT.replace(hour=9), external_id="x"
-        )
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert {s.recorded_at: s.window_seconds for s in db.query(SeriesSample)} == {
-            epoch.recorded_at: 900,
-            other.recorded_at: None,
-        }
-
-    def test_big_sources_go_a_batch_at_a_time(self, db: Session) -> None:
-        """No statement covers a whole source: Suunto speeds and Garmin epochs go a batch at a time."""
+    def test_big_sources_go_a_batch_at_a_time(self, mocker: MockerFixture, db: Session) -> None:
+        """No statement covers a whole source: Suunto speeds go a batch at a time."""
         suunto = DataSourceFactory(provider=ProviderName.SUUNTO)
         workouts = [
             EventRecordFactory(category="workout", data_source=suunto, start_datetime=AT + timedelta(days=n))
             for n in range(3)
         ]
         db.add_all([WorkoutDetails(record_id=w.id, average_speed=Decimal("36")) for w in workouts])
-        garmin = DataSourceFactory(provider=ProviderName.GARMIN)
-        steps = SeriesTypeDefinitionFactory.get_or_create_steps()
-        instants = [AT + timedelta(minutes=15 * n) for n in range(3)]
-        for at in instants:
-            DataPointSeriesFactory(
-                mapping=garmin, series_type=steps, recorded_at=at, external_id=f"3952-{int(at.timestamp()):x}"
-            )
         db.flush()
+        divide = mocker.spy(AggregateBackfillRepository, "divide_suunto_speed")
 
         with patch("app.repositories.aggregate_backfill_repository.UPDATE_BATCH_SIZE", 1):
             assert aggregate_backfill_service.run(db, budget_seconds=60)
             aggregate_backfill_service.run(db, budget_seconds=60)
 
+        assert [rows for rows in divide.spy_return_list if rows] == [1, 1, 1]
         assert {db.get(WorkoutDetails, w.id).average_speed for w in workouts} == {Decimal("10")}
-        assert {s.window_seconds for s in db.query(SeriesSample)} == {900}
 
     def test_a_source_left_halfway_goes_on_from_its_last_window(self, db: Session) -> None:
         source = DataSourceFactory(provider=ProviderName.GARMIN)
@@ -400,179 +371,6 @@ class TestBackfillTask:
         assert db.execute(text("SHOW statement_timeout")).scalar() == "5min"
 
 
-def _series(db: Session, series_type: SeriesType) -> SeriesTypeDefinition:
-    definition = db.get(SeriesTypeDefinition, get_series_type_id(series_type))
-    assert definition is not None
-    return definition
-
-
-def _sample(db: Session, source: object, series_type: SeriesType, at: datetime, value: str, **fields: object) -> None:
-    DataPointSeriesFactory(
-        mapping=source, series_type=_series(db, series_type), recorded_at=at, value=Decimal(value), **fields
-    )
-
-
-def _days(db: Session) -> list[tuple[str, date, str, Decimal | None, Decimal | None]]:
-    rows = db.query(SeriesAggregate, LOCAL_DAY).filter(SeriesAggregate.computed_by == ComputedBy.PROVIDER)
-    return sorted(
-        (get_series_type_from_id(row.series_type_definition_id).value, day, row.zone_offset, row.sum, row.avg)
-        for row, day in rows
-    )
-
-
-class TestHistoryValues:
-    def test_garmin_resting_hr_and_nightly_hrv_but_not_their_readings(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.GARMIN)
-        midnight = datetime(2025, 6, 1, 22, tzinfo=timezone.utc)  # 2025-06-02 00:00 at +02:00
-        _sample(db, source, SeriesType.resting_heart_rate, midnight, "52", zone_offset="+02:00")
-        _sample(
-            db,
-            source,
-            SeriesType.heart_rate_variability_rmssd,
-            midnight,
-            "84",
-            zone_offset="+02:00",
-            external_id="hrv-1",
-        )
-        _sample(
-            db,
-            source,
-            SeriesType.heart_rate_variability_rmssd,
-            midnight + timedelta(minutes=5),
-            "70",
-            zone_offset="+02:00",
-            external_id="hrv-1:300",
-        )
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert _days(db) == [
-            ("heart_rate_variability_rmssd", date(2025, 6, 2), "+02:00", None, Decimal("84")),
-            ("resting_heart_rate", date(2025, 6, 2), "+02:00", None, Decimal("52")),
-        ]
-
-    def test_a_source_left_halfway_goes_on_from_its_last_window(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.GARMIN)
-        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        for days_ago in (100, 3 * 365):
-            _sample(db, source, SeriesType.resting_heart_rate, today - timedelta(days=days_ago), "50")
-        # A previous run copied this source's history from a year ago on, then ran out of time.
-        cutoff = (today - timedelta(days=365)).date()
-        get_redis_client().set("aggregate_backfill:cursor:history_all:window", f"{source.id}|{cutoff}")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert [day for _, day, *_ in _days(db)] == [(today - timedelta(days=3 * 365)).date()]
-
-    def test_garmin_nightly_hrv_lands_on_the_morning_it_was_woken_up_to(self, db: Session) -> None:
-        """Garmin stored lastNightAvg at the sleep's start; the night belongs to its calendar date, the next day."""
-        source = DataSourceFactory(provider=ProviderName.GARMIN)
-        bedtime = datetime(2025, 6, 1, 21, tzinfo=timezone.utc)  # 23:00 on 2025-06-01 at +02:00
-        _sample(
-            db,
-            source,
-            SeriesType.heart_rate_variability_rmssd,
-            bedtime,
-            "84",
-            zone_offset="+02:00",
-            external_id="hrv-1",
-        )
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert _days(db) == [("heart_rate_variability_rmssd", date(2025, 6, 2), "+02:00", None, Decimal("84"))]
-
-    def test_a_day_sent_more_than_once_is_its_latest_value(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.OURA)
-        midnight = datetime(2025, 6, 1, 22, tzinfo=timezone.utc)  # 2025-06-02 00:00 at +02:00
-        _sample(
-            db,
-            source,
-            SeriesType.steps,
-            midnight + timedelta(hours=12),
-            "9500",
-            zone_offset="+02:00",
-        )
-        _sample(db, source, SeriesType.steps, midnight, "8432", zone_offset="+02:00")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert _days(db) == [("steps", date(2025, 6, 2), "+02:00", Decimal("9500"), None)]
-
-    def test_polar_nightly_values_are_the_ones_at_utc_midnight(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.POLAR)
-        _sample(db, source, SeriesType.heart_rate_variability_rmssd, datetime(2025, 6, 2, tzinfo=timezone.utc), "61")
-        _sample(db, source, SeriesType.heart_rate_variability_rmssd, datetime(2025, 6, 2, 3, tzinfo=timezone.utc), "55")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert _days(db) == [("heart_rate_variability_rmssd", date(2025, 6, 2), "+00:00", None, Decimal("61"))]
-
-    def test_a_day_the_provider_already_holds_at_another_offset_is_kept(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.GARMIN)
-        provider_day(db, source, SeriesType.vo2_max, date(2025, 6, 2), avg=Decimal("48"))
-        _sample(db, source, SeriesType.vo2_max, datetime(2025, 6, 2, tzinfo=timezone.utc), "47")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert [row[4] for row in _days(db)] == [Decimal("48")]
-
-    def test_nightly_values_land_on_their_sleep(self, db: Session) -> None:
-        oura = DataSourceFactory(provider=ProviderName.OURA)
-        whoop = DataSourceFactory(provider=ProviderName.WHOOP)
-        start, end = datetime(2025, 6, 1, 22, tzinfo=timezone.utc), datetime(2025, 6, 2, 6, tzinfo=timezone.utc)
-        sleeps = {
-            source.provider: EventRecordFactory(
-                data_source=source,
-                category="sleep",
-                type="sleep",
-                start_datetime=start,
-                end_datetime=end,
-                duration_seconds=8 * 3600,
-            )
-            for source in (oura, whoop)
-        }
-        _sample(db, oura, SeriesType.resting_heart_rate, start, "48")
-        _sample(db, whoop, SeriesType.heart_rate_variability_rmssd, end + timedelta(hours=1), "61")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        rows = {row.record_id: row for row in db.query(EventRecordAggregate)}
-        assert rows[sleeps[ProviderName.OURA].id].avg == Decimal("48")
-        assert rows[sleeps[ProviderName.WHOOP].id].avg == Decimal("61")
-
-    def test_an_xml_import_at_a_workouts_end_is_a_genuine_record(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.APPLE, source="apple_health_xml")
-        workout = EventRecordFactory(data_source=source, start_datetime=AT, duration_seconds=1800)
-        _sample(db, source, SeriesType.vo2_max, workout.end_datetime, "41")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert not db.query(EventRecordAggregate).filter(EventRecordAggregate.computed_by == ComputedBy.PROVIDER).all()
-
-    @pytest.mark.usefixtures("roll_up_history")
-    def test_sdk_workout_statistics_land_on_the_workout_they_closed(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.APPLE)
-        workout = EventRecordFactory(data_source=source, start_datetime=AT, duration_seconds=1800)
-        _sample(db, source, SeriesType.cadence, workout.end_datetime, "82")
-        _sample(db, source, SeriesType.cadence, AT + timedelta(minutes=10), "90")
-        # A genuine record that happens to end with the workout carries its own id: not a statistic.
-        _sample(db, source, SeriesType.vo2_max, workout.end_datetime, "41", external_id="hk-uuid")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        rows = {
-            r.computed_by: r
-            for r in db.query(EventRecordAggregate).filter(
-                EventRecordAggregate.record_id == workout.id,
-                EventRecordAggregate.series_type_definition_id == get_series_type_id(SeriesType.cadence),
-            )
-        }
-        assert rows[ComputedBy.PROVIDER].avg == Decimal("82")
-        # Ours sits beside it, rolled up again once the copy at the end was deleted: the 90 inside.
-        assert rows[ComputedBy.OPEN_WEARABLES].avg == Decimal("90")
-
-
 @pytest.mark.usefixtures("roll_up_history")
 class TestHistoryRollup:
     def _ours(self, db: Session) -> list[date]:
@@ -643,135 +441,3 @@ class TestHistoryRollup:
         aggregate_backfill_service.run(db, budget_seconds=60)
 
         assert self._ours(db) == [date(2025, 1, 10)]
-
-
-@pytest.mark.usefixtures("roll_up_history")
-class TestHistoryValuesMovedToTheBackup:
-    """The copied samples move to series_sample_backup; our rows count readings only, as on an instance that never
-    stored day values as samples."""
-
-    def _ours(self, db: Session, series_type: SeriesType) -> list[tuple[date, Decimal | None, Decimal | None]]:
-        rows = db.query(SeriesAggregate, LOCAL_DAY).filter(
-            SeriesAggregate.computed_by == ComputedBy.OPEN_WEARABLES,
-            SeriesAggregate.series_type_definition_id == get_series_type_id(series_type),
-        )
-        return sorted((day, row.sum, row.avg) for row, day in rows)
-
-    def _values(self, db: Session, model: type[SeriesSample] | type[SeriesSampleBackup]) -> list[Decimal]:
-        return sorted(row.value for row in db.query(model))
-
-    def test_the_copy_moves_what_it_matched_and_nothing_else(self, db: Session) -> None:
-        polar = DataSourceFactory(provider=ProviderName.POLAR)
-        hrv = SeriesType.heart_rate_variability_rmssd
-        _sample(db, polar, hrv, datetime(2025, 6, 2, tzinfo=timezone.utc), "61")
-        _sample(db, polar, hrv, datetime(2025, 6, 2, 12, tzinfo=timezone.utc), "70")
-        apple = DataSourceFactory(provider=ProviderName.APPLE)
-        workout = EventRecordFactory(data_source=apple, start_datetime=AT, duration_seconds=1800)
-        _sample(db, apple, SeriesType.steps, workout.end_datetime, "500")
-        _sample(db, apple, SeriesType.steps, AT + timedelta(minutes=10), "1000")
-        xml = DataSourceFactory(provider=ProviderName.APPLE, source="apple_health_xml")
-        xml_workout = EventRecordFactory(data_source=xml, start_datetime=AT, duration_seconds=1800)
-        _sample(db, xml, SeriesType.vo2_max, xml_workout.end_datetime, "41")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert self._values(db, SeriesSample) == [Decimal("41"), Decimal("70"), Decimal("1000")]
-        assert self._values(db, SeriesSampleBackup) == [Decimal("61"), Decimal("500")]
-
-    def test_a_moved_sample_keeps_its_row(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.POLAR)
-        at = datetime(2025, 6, 2, tzinfo=timezone.utc)
-        _sample(db, source, SeriesType.heart_rate_variability_rmssd, at, "61", external_id="night-1")
-        (sample,) = db.query(SeriesSample)
-        before = (sample.external_id, sample.recorded_at, sample.zone_offset)
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        (moved,) = db.query(SeriesSampleBackup)
-        assert (moved.external_id, moved.recorded_at, moved.zone_offset) == before
-        assert (moved.data_source_id, moved.value) == (source.id, Decimal("61"))
-
-    def test_a_day_value_leaves_the_samples_and_our_day(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.POLAR)
-        _sample(db, source, SeriesType.heart_rate_variability_rmssd, datetime(2025, 6, 2, tzinfo=timezone.utc), "61")
-        _sample(
-            db, source, SeriesType.heart_rate_variability_rmssd, datetime(2025, 6, 2, 12, tzinfo=timezone.utc), "70"
-        )
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert db.query(SeriesSample).count() == 1
-        assert self._ours(db, SeriesType.heart_rate_variability_rmssd) == [(date(2025, 6, 2), None, Decimal("70"))]
-
-    def test_a_day_value_past_the_windows_edge_is_left_for_the_next_window(self, db: Session) -> None:
-        """A window reads two days past its edges to find its days; it moves its own days only, or the next window
-        would find nothing to copy."""
-        source = DataSourceFactory(provider=ProviderName.POLAR)
-        _sample(db, source, SeriesType.heart_rate_variability_rmssd, datetime(2025, 6, 2, tzinfo=timezone.utc), "61")
-        repo = AggregateBackfillRepository()
-
-        repo.copy_history_values(db, source.id, ProviderName.POLAR, date(2025, 5, 1), date(2025, 6, 2))
-        kept = self._values(db, SeriesSample)
-        repo.copy_history_values(db, source.id, ProviderName.POLAR, date(2025, 6, 2), date(2025, 7, 1))
-
-        assert kept == [Decimal("61")]
-        assert self._values(db, SeriesSampleBackup) == [Decimal("61")]
-        assert _days(db) == [("heart_rate_variability_rmssd", date(2025, 6, 2), "+00:00", None, Decimal("61"))]
-
-    def test_a_window_copied_again_moves_nothing_twice(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.POLAR)
-        _sample(db, source, SeriesType.heart_rate_variability_rmssd, datetime(2025, 6, 2, tzinfo=timezone.utc), "61")
-        repo = AggregateBackfillRepository()
-
-        first = repo.copy_history_values(db, source.id, ProviderName.POLAR, date(2025, 6, 1), date(2025, 7, 1))
-        again = repo.copy_history_values(db, source.id, ProviderName.POLAR, date(2025, 6, 1), date(2025, 7, 1))
-
-        assert (first, again) == (1, 0)
-        assert (db.query(SeriesSample).count(), db.query(SeriesSampleBackup).count()) == (0, 1)
-
-    def test_a_deleted_data_source_takes_its_backup_with_it(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.POLAR)
-        _sample(db, source, SeriesType.heart_rate_variability_rmssd, datetime(2025, 6, 2, tzinfo=timezone.utc), "61")
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        db.execute(text("DELETE FROM data_source WHERE id = :id"), {"id": source.id})
-
-        assert db.query(SeriesSampleBackup).count() == 0
-
-    def test_garmins_nightly_hrv_off_midnight_is_left_out_too(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.GARMIN)
-        bedtime = datetime(2025, 6, 1, 21, tzinfo=timezone.utc)
-        hrv = SeriesType.heart_rate_variability_rmssd
-        _sample(db, source, hrv, bedtime, "84", zone_offset="+02:00", external_id="hrv-1")
-        _sample(db, source, hrv, bedtime + timedelta(hours=3), "50", zone_offset="+02:00", external_id="hrv-1:300")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert self._ours(db, hrv) == [(date(2025, 6, 2), None, Decimal("50"))]
-
-    def test_a_workout_statistic_counts_in_neither_our_day_nor_our_session(self, db: Session) -> None:
-        source = DataSourceFactory(provider=ProviderName.APPLE)
-        workout = EventRecordFactory(data_source=source, start_datetime=AT, duration_seconds=1800)
-        _sample(db, source, SeriesType.steps, workout.end_datetime, "500")
-        _sample(db, source, SeriesType.physical_effort, workout.end_datetime, "7")
-        _sample(db, source, SeriesType.steps, AT + timedelta(minutes=10), "1000", external_id="hk-uuid")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert self._ours(db, SeriesType.steps) == [(AT.date(), Decimal("1000"), Decimal("1000"))]
-        assert self._ours(db, SeriesType.physical_effort) == []
-        (session,) = db.query(EventRecordAggregate).filter(
-            EventRecordAggregate.record_id == workout.id,
-            EventRecordAggregate.computed_by == ComputedBy.OPEN_WEARABLES,
-            EventRecordAggregate.series_type_definition_id == get_series_type_id(SeriesType.steps),
-        )
-        assert session.sum == Decimal("1000")
-
-    def test_a_session_value_without_its_session_stays_a_reading(self, db: Session) -> None:
-        """The history could not copy it onto a sleep, so it is left where it was."""
-        source = DataSourceFactory(provider=ProviderName.OURA)
-        _sample(db, source, SeriesType.respiratory_rate, datetime(2025, 6, 2, 3, tzinfo=timezone.utc), "14")
-
-        aggregate_backfill_service.run(db, budget_seconds=60)
-
-        assert self._ours(db, SeriesType.respiratory_rate) == [(date(2025, 6, 2), None, Decimal("14"))]

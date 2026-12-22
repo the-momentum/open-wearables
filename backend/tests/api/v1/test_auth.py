@@ -125,6 +125,34 @@ class TestLogin:
         data = response.json()
         assert data["detail"] == "Incorrect email or password"
 
+    def test_login_over_72_byte_password_existing_user(
+        self, client: TestClient, db: Session, api_v1_prefix: str
+    ) -> None:
+        """Test an over-72-byte wrong password for an existing account gets 401, like an unknown email."""
+        # Arrange
+        DeveloperFactory(email="test@example.com", password="correct_password")
+
+        # Act
+        known = _login(client, api_v1_prefix, "test@example.com", "x" * 200)
+        unknown = _login(client, api_v1_prefix, "nonexistent@example.com", "x" * 200)
+
+        # Assert
+        assert known.status_code == 401
+        assert known.json()["detail"] == "Incorrect email or password"
+        assert unknown.status_code == known.status_code
+
+    def test_login_with_over_72_byte_password(self, client: TestClient, db: Session, api_v1_prefix: str) -> None:
+        """Test a developer whose password is over 72 bytes can log in with it."""
+        # Arrange
+        password = "long-password-" * 10
+        DeveloperFactory(email="test@example.com", password=password)
+
+        # Act
+        response = _login(client, api_v1_prefix, "test@example.com", password)
+
+        # Assert
+        assert response.status_code == 200
+
     def test_login_nonexistent_user(self, client: TestClient, db: Session, api_v1_prefix: str) -> None:
         """Test login fails for non-existent user."""
         # Act

@@ -61,7 +61,7 @@ from app.schemas.model_crud.activities import (
     StatColumn,
 )
 from app.schemas.sync_status import DataTypeKind
-from app.utils.dates import local_date
+from app.utils.dates import as_utc, local_date
 from app.utils.pagination import decode_cursor
 
 
@@ -1576,9 +1576,13 @@ class EventRecordRepository(
         - elevation_meters, distance_meters, energy_burned_kcal
         """
         local_workout_date = cast(
-            self.model.end_datetime + cast(func.coalesce(self.model.zone_offset, "+00:00"), Interval),
+            func.timezone("UTC", self.model.end_datetime)
+            + cast(func.coalesce(self.model.zone_offset, "+00:00"), Interval),
             Date,
         )
+        # The bounds as UTC calendar days, the way daily_activity cuts them. A timestamptz
+        # bound cast to Date in SQL would follow the session's timezone instead.
+        start_day, end_day = as_utc(start_date).date(), as_utc(end_date).date()
 
         results = (
             db_session.query(
@@ -1601,8 +1605,8 @@ class EventRecordRepository(
                 DataSource.user_id == user_id,
                 self.model.category == EventCategory.WORKOUT,
                 self.model.end_datetime >= start_date - timedelta(days=1),
-                local_workout_date >= cast(start_date, Date),
-                local_workout_date < cast(end_date, Date),
+                local_workout_date >= start_day,
+                local_workout_date < end_day,
             )
             .group_by(
                 local_workout_date,

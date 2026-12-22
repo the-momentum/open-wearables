@@ -1,4 +1,4 @@
-"""Tests for the Apple XML S3/MinIO multipart upload endpoints."""
+"""Tests for the Apple XML S3-compatible multipart upload endpoints."""
 
 from unittest.mock import MagicMock, create_autospec, patch
 from uuid import uuid4

@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { ICON } from '$lib/components/ui/icon';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { deviceIcon, deviceLabel } from '$lib/providers/devices';
-	import { deviceOf, sourceDetail, sourceTitle } from '$lib/sources/sources';
-	import type { DataSource } from '$lib/sources/types';
-	import { cn } from '$lib/utils/cn';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { deviceIcon, deviceLabel } from '#lib/providers/devices.ts';
+	import { deviceOf, sourceDetail, sourceTitle } from '#lib/sources/sources.ts';
+	import type { DataSource } from '#lib/sources/types.ts';
+	import { cn } from '#lib/utils/cn.ts';
 
 	let { source }: { source: DataSource } = $props();
 

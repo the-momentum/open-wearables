@@ -2,7 +2,7 @@ import importlib
 from contextlib import nullcontext
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import call, patch
 from uuid import uuid4
 
 import pytest
@@ -36,12 +36,24 @@ from app.models import (
     WorkoutDetails,
 )
 from app.models.archival_setting import ArchivalSetting
-from app.repositories import AggregateRepository, DataPointSeriesRepository, EventRecordDetailRepository
+from app.repositories import (
+    AggregateRepository,
+    DataPointSeriesRepository,
+    DataSourceRepository,
+    EventRecordDetailRepository,
+)
 from app.repositories.data_migration_repository import DataMigrationRepository
 from app.repositories.event_record_repository import EventRecordRepository
 from app.repositories.series_aggregate_repository import daily_activity
 from app.repositories.series_rollup_repository import SeriesRollupRepository, _runs
-from app.schemas.enums import AggregationMethod, ComputedBy, PeriodKind, SeriesType, get_series_type_id
+from app.schemas.enums import (
+    AggregationMethod,
+    ComputedBy,
+    PeriodKind,
+    ProviderName,
+    SeriesType,
+    get_series_type_id,
+)
 from app.schemas.model_crud.activities import (
     CalendarPeriod,
     EventRecordCreate,
@@ -742,6 +754,21 @@ class TestDailyLifecycleJob:
         assert summary["rolled_up_days"] == 1
         assert db.query(SeriesAggregate).filter(SeriesAggregate.computed_by == ComputedBy.OPEN_WEARABLES).count() == 1
         assert pop_dirty_days(10) == []
+
+    @pytest.mark.parametrize(("provider", "locked"), [(ProviderName.APPLE, True), (ProviderName.GARMIN, False)])
+    def test_an_sdk_sources_days_roll_up_under_the_replacement_lock(
+        self, db: Session, provider: ProviderName, locked: bool
+    ) -> None:
+        """An SDK batch replacing a day meanwhile would otherwise get the summary of its deleted samples back."""
+        self._settings(db, rollup_enabled=True, delete_after_days=None)
+        source = DataSourceFactory(provider=provider)
+        DataPointSeriesFactory(mapping=source, recorded_at=datetime(2099, 1, 1, 12, tzinfo=timezone.utc))
+        requeue_dirty_days([(source.id, DAY)])
+
+        with patch.object(DataSourceRepository, "lock_users", autospec=True) as lock:
+            archival_service.roll_up_queued_days(db)
+
+        assert lock.call_args_list == ([call(db, provider, {source.user_id})] if locked else [])
 
     def test_a_finished_run_leaves_nothing_in_progress(self, db: Session) -> None:
         self._settings(db, rollup_enabled=True, delete_after_days=None)

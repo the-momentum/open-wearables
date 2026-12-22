@@ -61,6 +61,23 @@ class TestCondensedSeriesAtIngest:
         assert len(originals) == 10
         assert stored_samples(db, series_type) == originals
 
+    def test_a_replaced_day_keeps_the_series_healthkit_condensed_its_originals_into(
+        self, db: Session, user_id: str
+    ) -> None:
+        """HealthKit holds only the series now; the day resent in full replaces the originals with it."""
+        load_healthkit_records(db, user_id, _heart_rates(OLD))
+        series = healthkit_record(HEART_RATE, OLD, 300, "144.5", count=10)
+        hour = timedelta(hours=1)
+
+        load_healthkit_records(
+            db,
+            user_id,
+            [series],
+            [{"type": HEART_RATE, "start": (OLD - hour).isoformat(), "end": (OLD + hour).isoformat()}],
+        )
+
+        assert stored_samples(db, SeriesType.heart_rate) == [(OLD, 300, Decimal("144.5"))]
+
     def test_a_series_without_stored_originals_is_kept(self, db: Session, user_id: str) -> None:
         load_healthkit_records(db, user_id, [healthkit_record(ACTIVE_ENERGY, OLD, 600, "15")])
 

@@ -4,12 +4,12 @@
 	import CircleX from '@lucide/svelte/icons/circle-x';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import type { Snippet } from 'svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { LIST_FRAME } from '$lib/components/ui/table';
-	import { TONE, TONE_FILL } from '$lib/components/ui/tone';
-	import { MICRO } from '$lib/components/ui/typography';
-	import type { overview } from '$lib/syncs/runs';
-	import { DASH, formatNumber, formatPercent } from '$lib/utils/format';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { LIST_FRAME } from '#lib/components/ui/table.ts';
+	import { TONE, TONE_FILL } from '#lib/components/ui/tone.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import type { overview } from '#lib/syncs/runs.ts';
+	import { DASH, formatNumber, formatPercent } from '#lib/utils/format.ts';
 
 	let {
 		counts,

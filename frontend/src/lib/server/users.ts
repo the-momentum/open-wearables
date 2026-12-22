@@ -1,6 +1,6 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from './api';
-import type { UsersQuery } from '$lib/users/query';
-import type { PaginatedUsers, User } from '$lib/users/types';
+import type { UsersQuery } from '#lib/users/query.ts';
+import type { PaginatedUsers, User } from '#lib/users/types.ts';
 
 export async function fetchUsers(query: UsersQuery, accessToken: string): Promise<PaginatedUsers> {
 	const params = new URLSearchParams({

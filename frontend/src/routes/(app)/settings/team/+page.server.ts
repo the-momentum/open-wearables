@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
-import { attempt, describe, field } from '$lib/server/form';
-import { requireToken } from '$lib/server/guard';
-import { newPasswordProblem } from '$lib/settings/password';
+import { attempt, describe, field } from '#lib/server/form.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { newPasswordProblem } from '#lib/settings/password.ts';
 import {
 	changePassword,
 	createInvitation,
@@ -10,7 +10,7 @@ import {
 	removeDeveloper,
 	resendInvitation,
 	revokeInvitation
-} from '$lib/server/settings';
+} from '#lib/server/settings.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {

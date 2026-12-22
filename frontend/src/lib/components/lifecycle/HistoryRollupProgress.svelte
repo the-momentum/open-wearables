@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { HistoryRollup } from '$lib/lifecycle/types';
-	import { formatNumber } from '$lib/utils/format';
+	import type { HistoryRollup } from '#lib/lifecycle/types.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
 
 	let { status }: { status: HistoryRollup } = $props();
 

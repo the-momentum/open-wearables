@@ -1,5 +1,5 @@
 import { apiGet, apiPost } from './api';
-import type { SeedPreset, SeedRequest, SeedResponse, SleepProfile } from '$lib/seed/types';
+import type { SeedPreset, SeedRequest, SeedResponse, SleepProfile } from '#lib/seed/types.ts';
 
 const PATH = '/api/v1/settings/seed';
 

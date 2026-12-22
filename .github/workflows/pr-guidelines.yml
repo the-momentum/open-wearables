@@ -1,0 +1,41 @@
+name: PR guidelines
+
+# Tells contributors right away when a PR from a fork has no linked issue or leaves the PR
+# template unfilled (CONTRIBUTING.md, contributing/pull-requests.md). Logic and tests:
+# .github/scripts/pr-guidelines/.
+#
+# pull_request_target, not pull_request: it runs for first-time contributors without a
+# maintainer approving the run, and its token can comment on PRs from forks. In exchange it
+# must never check out or run code from the PR: the checkout below is the base branch, and
+# the PR description is only read as data inside the script, never put into ${{ }} or run:.
+on:
+  pull_request_target:
+    # synchronize: the check belongs to the PR's head commit, so after a push it has to run
+    # again or the result disappears from the PR.
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: pr-guidelines-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # Only PRs from forks: maintainer and Dependabot PRs come from branches in this repository.
+    # "edited" also fires on closed PRs, which are skipped.
+    if: github.event.pull_request.head.repo.full_name != github.repository && github.event.pull_request.state == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const run = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-guidelines/run.js`);
+            await run({ github, context, core });

@@ -1,5 +1,5 @@
-import { env as privateEnv } from '$env/dynamic/private';
-import { env as publicEnv } from '$env/dynamic/public';
+import { API_URL } from '$app/env/private';
+import { VITE_API_URL } from '$app/env/public';
 import { getRequestEvent } from '$app/server';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
@@ -10,7 +10,7 @@ const DEFAULT_API_URL = 'http://localhost:8000';
  * address everyone else uses is VITE_API_URL, which is what a deployment sets.
  */
 function apiUrl(path: string): string {
-	const base = privateEnv.API_URL || publicEnv.VITE_API_URL || DEFAULT_API_URL;
+	const base = API_URL || VITE_API_URL || DEFAULT_API_URL;
 	return `${base.replace(/\/+$/, '')}${path}`;
 }
 
@@ -92,7 +92,10 @@ async function authorized(
 	const send = (token: string | null | undefined) =>
 		fetch(apiUrl(path), {
 			...init,
-			headers: { ...init.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+			headers: {
+				...init.headers,
+				...(token ? { Authorization: `Bearer ${token}` } : {})
+			}
 		});
 
 	const response = await send(accessToken);

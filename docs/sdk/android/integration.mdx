@@ -189,17 +189,9 @@ if (!success) {
   Health Connect is recommended as the default provider for the widest device and data type support.
 </Tip>
 
-### Samsung Health SDK dependency
+### Samsung Health setup
 
-If you target Samsung Health, add Samsung's own **Health Data SDK** (distributed as an `.aar`) to your app module. This is required to use the `"samsung"` provider **at all** - including in Developer Mode - not just for production. Download it from the [Samsung Health Data SDK](https://developer.samsung.com/health/data) page:
-
-```kotlin
-// app/build.gradle.kts
-dependencies {
-    // Samsung Health Data SDK (downloaded from Samsung)
-    implementation(files("libs/samsung-health-data-api.aar"))
-}
-```
+Samsung's **Health Data SDK** comes with the Open Wearables SDK, so there is nothing to download or add to your project.
 
 <Warning>
   **Shipping Samsung Health to production requires Samsung's approval.** The permission flow is blocked at runtime until Samsung approves your partnership request and allowlists your release signing key. See [Samsung Health Production Requirements](#samsung-health-production-requirements) before you plan a release.
@@ -232,7 +224,7 @@ suspend fun requestHealthPermissions(): Boolean {
     if (authorized) {
         Log.d("HealthSDK", "Health permissions granted")
     } else {
-        Log.d("HealthSDK", "Some permissions were denied")
+        Log.d("HealthSDK", "No health permissions granted")
     }
 
     return authorized
@@ -260,19 +252,23 @@ suspend fun startSync() {
 By default, the SDK syncs all available historical data on the first sync. Use the `syncDaysBack` parameter to limit how far back the sync goes:
 
 ```kotlin
-// Sync only the last 90 days of data
-sdk.startBackgroundSync(syncDaysBack = 90)
+suspend fun startSyncWithHistory(daysBack: Int) {
+    val sdk = OpenWearablesHealthSDK.getInstance()
+    sdk.startBackgroundSync(syncDaysBack = daysBack)
+    Log.d("HealthSDK", "Background sync started: ${sdk.isSyncActive()}") // Expected: true
+}
 
-// Sync last 30 days
-sdk.startBackgroundSync(syncDaysBack = 30)
-
-// Full sync — all available history (default)
-sdk.startBackgroundSync()
+// From a coroutine: the last 90 days. Pass 0 for all available history
+startSyncWithHistory(90)
 ```
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `syncDaysBack` | `Int?` | `null` | Number of days of historical data to sync. Syncs from the start of the day that many days ago. When `null`, syncs all available history. The value is persisted and used for subsequent background syncs until changed. |
+| `syncDaysBack` | `Int?` | `null` | Number of days of historical data to sync. Syncs from the start of the day that many days ago. `0` means all available history. The value is kept until sign-out, and `null` uses the kept value, or all history if it was never set. |
+
+<Warning>
+  Widening the window after a sync has already run, for example from 30 days to `0`, doesn't upload the older data by itself. Call `stopBackgroundSync()` and `resetAnchors()` first.
+</Warning>
 
 ### Background Sync Behavior
 
@@ -436,15 +432,14 @@ class HealthViewModel : ViewModel() {
 
     fun resyncAllData() {
         viewModelScope.launch {
-            sdk.stopBackgroundSync()
-            sdk.resetAnchors()
-            sdk.startBackgroundSync()
+            try {
+                sdk.stopBackgroundSync()
+                sdk.resetAnchors()
+                sdk.startBackgroundSync(syncDaysBack = 0)
+            } catch (e: Exception) {
+                Log.e("HealthSDK", "Full sync failed to start", e)
+            }
         }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        sdk.destroy()
     }
 }
 ```
@@ -506,7 +501,7 @@ The payload includes a `provider` field (`"samsung"` or `"google"`) and the SDK 
 ```json
 {
   "provider": "google",
-  "sdkVersion": "0.12.0",
+  "sdkVersion": "0.13.3",
   "syncTimestamp": "2025-01-15T10:30:00Z",
   "data": {
     "records": [...],

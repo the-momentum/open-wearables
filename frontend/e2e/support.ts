@@ -19,8 +19,12 @@ export function pager(page: Page): Locator {
 	return page.getByRole('navigation', { name: 'Pagination below the list' });
 }
 
-/** The app caches some answers in its own process, which /__reset on the mock cannot reach. */
-export const resetAppCache = (request: APIRequestContext) => request.post('/__e2e/reset');
+/**
+ * The app caches some answers in its own process, which /__reset on the mock cannot reach.
+ * `data` is only there for its Content-Type: SvelteKit refuses a POST without one as cross-site.
+ */
+export const resetAppCache = (request: APIRequestContext) =>
+	request.post('/__e2e/reset', { data: {} });
 
 /**
  * Types a `YYYY-MM-DD` day into a date field's segments and commits it. Year and

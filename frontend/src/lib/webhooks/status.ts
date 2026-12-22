@@ -1,4 +1,4 @@
-import type { Tone } from '$lib/components/ui/tone';
+import type { Tone } from '#lib/components/ui/tone.ts';
 
 /** Mirrors Svix `MessageStatus`, which the API passes through as an integer. */
 const STATUS: Record<number, { label: string; tone: Tone }> = {

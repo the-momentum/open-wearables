@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from app.database import DbSession
 from app.integrations.celery.tasks.delete_user_webhook_payloads_task import delete_user_webhook_payloads
+from app.integrations.celery.tasks.release_app_seat_task import release_app_seat
 from app.models import User
 from app.repositories.user_repository import UserRepository
 from app.schemas.model_crud.user_management import (
@@ -20,13 +21,14 @@ from app.schemas.model_crud.user_management import (
     UserUpdateInternal,
 )
 from app.schemas.utils import OldPaginatedResponse
+from app.services.app_registration_service import app_registration_service
 from app.services.outgoing_webhooks import svix as svix_service
 from app.services.providers.factory import ProviderFactory
 from app.services.providers.garmin.backfill_state import force_release_backfill_lock
 from app.services.services import AppService
 from app.services.sync_coordination import release_stale_primary
 from app.services.user_connection_service import user_connection_service
-from app.utils.exceptions import ConflictError, ResourceNotFoundError
+from app.utils.exceptions import ConflictError, ResourceNotFoundError, TokenDecryptionError
 from app.utils.structured_logging import get_logger
 
 logger = get_logger(__name__)
@@ -89,12 +91,21 @@ class UserService(AppService[UserRepository, User, UserCreateInternal, UserUpdat
         provider_factory = ProviderFactory()
         connections = list(user_connection_service.get_connections_by_user(db_session, user.id))
         for connection in connections:
-            if not connection.access_token:
-                continue
             try:
+                # Inside the try: a token that doesn't decrypt (another SECRET_KEY) must not block deleting the user
+                if not connection.access_token:
+                    continue
                 strategy = provider_factory.get_provider(connection.provider)
                 if oauth := strategy.oauth:
                     user_connection_service.deregister_from_provider(db_session, user.id, connection.provider, oauth)
+            except TokenDecryptionError as e:
+                # A deployment error (another SECRET_KEY), not the provider's answer: reported, deletion goes on
+                logger.error(
+                    "Could not deregister user, provider token doesn't decrypt",
+                    exc_info=e,
+                    user_id=user.id,
+                    provider=connection.provider,
+                )
             except Exception as e:
                 logger.warning(
                     "Failed to deregister user",
@@ -121,7 +132,17 @@ class UserService(AppService[UserRepository, User, UserCreateInternal, UserUpdat
         user_id = user.id
         deleted = self.crud.delete(db_session, user)
         self._schedule_webhook_payload_deletion(user_id)
+        self._schedule_app_seat_release(db_session, user_id)
         return deleted
+
+    def _schedule_app_seat_release(self, db_session: DbSession, user_id: UUID) -> None:
+        """Free the user's Open Wearables Connect app seat, if the instance is registered for the app."""
+        if not app_registration_service.is_registered(db_session):
+            return
+        try:
+            release_app_seat.apply_async(args=[str(user_id)])
+        except Exception as e:
+            logger.warning("Failed to schedule app seat release on user deletion", user_id=user_id, error=str(e))
 
     def _schedule_webhook_payload_deletion(self, user_id: UUID) -> None:
         """Delete the user's outgoing webhook payloads from Svix in the background.
