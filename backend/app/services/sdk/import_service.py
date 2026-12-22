@@ -47,6 +47,7 @@ from app.schemas.providers.mobile_sdk import (
     WorkoutStatistic,
 )
 from app.schemas.providers.mobile_sdk.sync_request import (
+    DeletedRecord,
     MetricRecord,
     ReplaceRange,
     SleepRecord,
@@ -119,6 +120,7 @@ _SDK_ITEM_MODELS = (
     ("sleep", SleepRecord),
     ("workouts", Workout),
     ("replaceRanges", ReplaceRange),
+    ("deletions", DeletedRecord),
 )
 
 
@@ -188,6 +190,7 @@ class LoadDataResult(TypedDict):
     records_inserted: int  # rows that did not exist
     records_updated: int  # rows refreshed in place
     records_replaced: int  # stored samples deleted by replaceRanges before the batch was written
+    records_deleted: int  # food and water items deleted on the device
     types: list[str]  # series types written
     # Per type the device exports itself: record series, workouts, sleep, each reproductive health type.
     spans: dict[str, tuple[datetime, datetime]]
@@ -245,6 +248,7 @@ def _parse_sync_request(raw: dict) -> tuple[SDKSyncRequest, list[InvalidRecord]]
                 sleep=kept["sleep"],
                 workouts=kept["workouts"],
                 replaceRanges=kept["replaceRanges"],
+                deletions=kept["deletions"],
             ),
         }
     )
@@ -689,6 +693,38 @@ class ImportService:
             touched.setdefault(series_type, set()).update(days)
         return replaced, touched
 
+    @staticmethod
+    def _deleted_ids(request: SDKSyncRequest) -> dict[SeriesType, set[str]]:
+        """The ids of the food and water items deleted on the device, per series type; other types are ignored."""
+        ids: dict[SeriesType, set[str]] = {}
+        for deletion in request.data.deletions:
+            series_type = get_series_type_from_metric_type(deletion.type)
+            if series_type in MEAL_NUTRIENT_SERIES_TYPES:
+                ids.setdefault(series_type, set()).add(deletion.id)
+        return ids
+
+    def _delete_entries(
+        self, db_session: DbSession, request: SDKSyncRequest, user_id: UUID, deleted_ids: dict[SeriesType, set[str]]
+    ) -> tuple[int, dict[SeriesType, set[tuple[UUID, date]]]]:
+        """Delete the stored food and water items deleted on the device; returns how many went and, per series type,
+        the (source, local day) pairs they were on."""
+        touched: dict[SeriesType, set[tuple[UUID, date]]] = {}
+        if not deleted_ids:
+            return 0, touched
+        try:
+            provider = ProviderName(request.provider)
+        except ValueError:
+            return 0, touched
+        # The rollup holds it too: one reading an item before it goes would store its emptied day again
+        self.timeseries_service.lock_replacement(db_session, user_id, provider)
+        deleted = 0
+        for series_type, ids in deleted_ids.items():
+            count, touched[series_type] = self.timeseries_service.delete_entries(
+                db_session, user_id, provider, series_type, ids
+            )
+            deleted += count
+        return deleted, touched
+
     def load_data(
         self,
         db_session: DbSession,
@@ -768,6 +804,8 @@ class ImportService:
         records_replaced, replaced_days = self._replace_ranges(
             db_session, request, UUID(user_id), _dropped_series(raw, dropped)
         )
+        deleted_ids = self._deleted_ids(request)
+        records_deleted, deleted_days = self._delete_entries(db_session, request, UUID(user_id), deleted_ids)
 
         # Process workouts in batch
         workout_bundles = list(self._build_workout_bundles(request, user_id))
@@ -815,6 +853,8 @@ class ImportService:
         samples = self._build_statistic_bundles(records, request.provider, user_id, request.sdkVersion)
         # A series HealthKit condensed from samples already stored would count them twice
         samples = drop_condensed_series(db_session, samples)
+        # An item the batch also deletes is not written: it would outlive its deletion and reach the timeseries webhook
+        samples = [s for s in samples if s.entry_key not in deleted_ids.get(s.series_type, ())]
         if samples:
             counts = self.timeseries_service.bulk_create_samples(db_session, samples)
             records_saved += len(samples)
@@ -824,8 +864,9 @@ class ImportService:
             for sample in samples:
                 widen(sample.series_type.value, sample.recorded_at, sample.recorded_at)
 
-        # After the refill: only a day the batch left empty loses its summary, the rollup redoes the others
-        for series_type, days in replaced_days.items():
+        # After the refill: only a day the batch left empty loses its summary, the rollup redoes the others.
+        # Ranges skip food and water, so no type is in both.
+        for series_type, days in (replaced_days | deleted_days).items():
             self.timeseries_service.delete_emptied_day_aggregates(db_session, series_type, days)
 
         # Commit all workout and timeseries changes in one transaction
@@ -846,6 +887,7 @@ class ImportService:
             "records_inserted": records_inserted,
             "records_updated": records_updated,
             "records_replaced": records_replaced,
+            "records_deleted": records_deleted,
             "types": sorted(types),
             "spans": spans,
             "sleep_saved": sleep_saved,
@@ -913,6 +955,7 @@ class ImportService:
                 records_inserted=saved_counts["records_inserted"],
                 records_updated=saved_counts["records_updated"],
                 records_replaced=saved_counts["records_replaced"],
+                records_deleted=saved_counts["records_deleted"],
                 workouts_saved=saved_counts["workouts_saved"],
                 meals_saved=saved_counts["meals_saved"],
                 reproductive_health_saved=saved_counts["reproductive_health_saved"],
@@ -965,6 +1008,7 @@ class ImportService:
                 records_saved=saved_counts["records_saved"],
                 records_inserted=saved_counts["records_inserted"],
                 records_updated=saved_counts["records_updated"],
+                records_deleted=saved_counts["records_deleted"],
                 types=saved_counts["types"],
                 spans=saved_counts["spans"],
                 workouts_saved=saved_counts["workouts_saved"],

@@ -326,6 +326,14 @@ _DELETE_RANGE = text("""
       AND s.series_type_definition_id = :type_id AND s.recorded_at >= :start AND s.recorded_at < :end
     RETURNING s.data_source_id, s.recorded_at, s.zone_offset
 """)
+# Food and water items by the id they are keyed on. A row without a key holds an unknown item, so it never matches.
+_DELETE_ENTRIES = text("""
+    DELETE FROM series_sample s
+    USING data_source d
+    WHERE d.id = s.data_source_id AND d.user_id = :user_id AND d.provider = :provider
+      AND s.series_type_definition_id = :type_id AND s.entry_key = ANY(:ids) AND s.entry_key <> ''
+    RETURNING s.data_source_id, s.recorded_at, s.zone_offset
+""")
 # A row without a key at an instant keyed items reach was stored before entry keys and holds one of those items,
 # nothing tells which. It goes, so a re-sync doesn't count that item twice.
 _DROP_UNKEYED_ENTRIES = """
@@ -556,6 +564,19 @@ class DataPointSeriesRepository(
         rows = db_session.execute(
             _DELETE_RANGE,
             {"user_id": user_id, "provider": provider.value, "type_id": type_id, "start": start, "end": end},
+        ).all()
+        days = {(row.data_source_id, local_date(row.recorded_at, row.zone_offset)) for row in rows}
+        mark_dirty_days(db_session, days)
+        return len(rows), days
+
+    def delete_entries(
+        self, db_session: DbSession, user_id: UUID, provider: ProviderName, type_id: int, ids: Collection[str]
+    ) -> tuple[int, set[tuple[UUID, date]]]:
+        """Delete the entries of one type with these ids from every source of the user's provider and queue their
+        days for the rollup; returns how many went and the (source, local day) pairs they left. The caller commits."""
+        rows = db_session.execute(
+            _DELETE_ENTRIES,
+            {"user_id": user_id, "provider": provider.value, "type_id": type_id, "ids": list(ids)},
         ).all()
         days = {(row.data_source_id, local_date(row.recorded_at, row.zone_offset)) for row in rows}
         mark_dirty_days(db_session, days)
