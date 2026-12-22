@@ -103,7 +103,7 @@ On the **Celery Worker** service:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `IO_WORKER_CONCURRENCY` | Threads of the I/O worker (syncs, webhooks, SDK uploads). See [Worker threads](/deployment/docker#worker-threads) | `16` |
+| `IO_WORKER_CONCURRENCY` | Threads of the I/O worker (syncs, webhooks, SDK uploads). See [Worker threads](/deployment/docker#worker-threads) | the host's CPU count |
 | `IO_WORKER_PREFETCH_MULTIPLIER` | Messages the I/O worker reserves per thread, 1 or higher | `4` |
 
 <Note>

@@ -287,12 +287,12 @@ def test_extension_worker_runs_the_extension_queues(run_worker_script: Callable)
 @pytest.mark.parametrize(
     ("env", "concurrency", "prefetch"),
     [
-        ({}, "16", "4"),
-        ({"IO_WORKER_CONCURRENCY": "4", "IO_WORKER_PREFETCH_MULTIPLIER": "2"}, "4", "2"),
         # Celery takes 0 as "one thread per CPU", its own default
-        ({"IO_WORKER_CONCURRENCY": "0"}, "0", "4"),
+        ({}, "0", "4"),
+        ({"IO_WORKER_CONCURRENCY": "", "IO_WORKER_PREFETCH_MULTIPLIER": ""}, "0", "4"),
+        ({"IO_WORKER_CONCURRENCY": "16", "IO_WORKER_PREFETCH_MULTIPLIER": "2"}, "16", "2"),
     ],
-    ids=["defaults", "configured", "cpu_count"],
+    ids=["defaults", "empty", "configured"],
 )
 def test_io_worker_concurrency_and_prefetch(
     run_worker_script: Callable, env: dict[str, str], concurrency: str, prefetch: str

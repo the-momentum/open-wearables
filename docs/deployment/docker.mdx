@@ -27,13 +27,13 @@ Every worker container, with or without extensions, waits for the core's databas
 
 ### Worker threads
 
-The I/O worker, which runs the provider syncs, incoming and outgoing webhooks and mobile SDK uploads, has `IO_WORKER_CONCURRENCY` threads (16 by default). Its tasks mostly wait on provider APIs, the database and Svix, so it runs more threads than the host has CPUs. Each thread can hold a database connection, and each backend process opens at most 50, some of them for other threads of the process, so keep it at about 40 or less. On a small host, such as 2 vCPUs and a few GB of memory, lower it to 4-8 to leave room for the API and the CPU worker. More threads also send more requests to the providers at once.
+The I/O worker runs the provider syncs, incoming and outgoing webhooks and mobile SDK uploads. `IO_WORKER_CONCURRENCY` sets its number of threads. By default it has one per CPU of the host, and container CPU limits don't change that, so set it when the worker container has a CPU limit.
 
-<Note>
-  Releases before `IO_WORKER_CONCURRENCY` ran one I/O thread per CPU the host reports, which ignores container CPU limits. On a host with fewer than 16 CPUs the I/O worker now runs more threads than before. Set `IO_WORKER_CONCURRENCY=0` to keep the old behaviour.
-</Note>
+Its tasks mostly wait on provider APIs, the database and Svix, so it can run more threads than the host has CPUs: 16 is a reasonable value on a host with memory to spare, 4-8 on a small one, such as 2 vCPUs and a few GB of memory. Each thread can hold a database connection, and each backend process opens at most 50, some of them for other threads of the process, so keep it at about 40 or less. More threads also send more requests to the providers at once.
 
-`IO_WORKER_PREFETCH_MULTIPLIER` (4 by default, Celery's own default) sets how many messages the I/O worker reserves per thread. It applies only to tasks acknowledged on receipt. Tasks acknowledged when they finish, such as incoming and outgoing webhooks, stay unacknowledged while they run, so the worker reserves none of them beyond its threads. It must be 1 or higher: Celery takes 0 as no limit, and one worker would then take the whole queue.
+Threads help while tasks wait. All threads of a worker share one Python process, which uses at most about 1.6 CPU cores. If the worker is already there and its queues still grow, run more worker containers instead of more threads.
+
+`IO_WORKER_PREFETCH_MULTIPLIER` (4 by default, Celery's own default) limits how many messages one worker takes from the queue: at most the number of threads times this value can be unacknowledged. Webhook tasks are acknowledged when they finish and count while they run, so up to three more per thread wait in the worker. Syncs and SDK uploads are acknowledged when they start, so up to four more per thread wait. With several worker containers, set it to 1 to leave more of the queue to the others. It must be 1 or higher: Celery takes 0 as no limit, and one worker would then take the whole queue.
 
 When installed extensions declare queues of their own, the worker container runs a third worker on them, with `EXTENSION_WORKER_CONCURRENCY` threads (4 by default); if it doesn't start, the container log says which extension is disabled and why. Their tasks can run longer than the core's: set the worker service's `stop_grace_period` above the longest one, which each extension documents.
 
