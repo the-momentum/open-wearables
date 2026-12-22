@@ -8,6 +8,7 @@ from app.mappings import (
     FKDataSource,
     FKSeriesTypeDefinition,
     numeric_unbounded,
+    smallint,
     str_10,
 )
 
@@ -33,4 +34,7 @@ class SeriesSample(BaseDbModel):
     window_seconds: Mapped[int | None]
     value: Mapped[numeric_unbounded]
     series_type_definition_id: Mapped[FKSeriesTypeDefinition]
+    user_short_id: Mapped[int | None]
+    source_short_id: Mapped[smallint | None]
+    type_short_id: Mapped[smallint | None]
     created_at = None  # ty: ignore[invalid-assignment]
