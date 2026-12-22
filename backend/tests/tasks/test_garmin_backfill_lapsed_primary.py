@@ -17,6 +17,7 @@ from app.integrations.celery.tasks.garmin.backfill_task import (
 from app.integrations.celery.tasks.garmin.backfill_timeout import _finalize_chain_stop
 from app.integrations.redis_client import get_redis_client
 from app.schemas.sync_status import SyncStatus
+from app.services.providers.garmin.backfill_state import _get_key
 from app.services.sync_coordination import register_secondary, release_primary_for_user
 from tests.factories import UserConnectionFactory, UserFactory
 
@@ -168,6 +169,63 @@ def test_failed_read_keeps_the_secondary_runs(
     assert not redis.exists(LOCK_KEY)
     [runs_key] = redis.keys("linked_sync:*")
     assert redis.hgetall(runs_key) == {opened[user]: str(user) for user in secondaries}
+
+
+@pytest.mark.parametrize("end_backfill", [_stop_on_error, _finish], ids=["error", "success"])
+def test_failed_release_can_be_retried(
+    profiles: list[UUID],
+    emit_event: MagicMock,
+    mocker: MockerFixture,
+    end_backfill: Callable[[UUID], None],
+) -> None:
+    """A Redis error during the release must leave everything the next cleanup needs."""
+    primary, *secondaries = profiles
+    opened = _start(emit_event, primary, "started")
+    redis = get_redis_client()
+    mapping_key = _get_key(str(primary), "shared_provider_user_id")
+    token_key = f"linked_sync:garmin:{PROVIDER_USER_ID}:backfill:token:{primary}"
+    before = redis.mget(mapping_key, token_key, LOCK_KEY)
+    assert all(before)
+
+    run_script = redis.eval
+
+    def fail_on_the_shared_lock(script: str, numkeys: int, *args: Any) -> Any:
+        if LOCK_KEY in args:
+            raise ConnectionError("redis went away")
+        return run_script(script, numkeys, *args)
+
+    outage = mocker.patch.object(redis, "eval", autospec=True, side_effect=fail_on_the_shared_lock)
+    with pytest.raises(ConnectionError):
+        end_backfill(primary)
+    mocker.stop(outage)
+
+    assert redis.mget(mapping_key, token_key, LOCK_KEY) == before
+
+    mocker.patch(f"{MODULE}.get_pending_types", autospec=True, return_value=[])
+    mocker.patch(f"{MODULE}.advance_window", autospec=True, return_value=False)
+    emit_event.reset_mock()
+    assert trigger_next_pending_type(str(primary))["status"] == "complete"
+
+    closed = {user: run_id for user, run_id, _ in _runs(emit_event, *CLOSED)}
+    assert {user: closed.get(user) for user in secondaries} == {user: opened[user] for user in secondaries}
+    assert not redis.exists(mapping_key)
+    assert not redis.keys("linked_sync:*")
+
+
+def test_release_without_a_token_still_removes_the_mapping(profiles: list[UUID], emit_event: MagicMock) -> None:
+    primary = profiles[0]
+    _start(emit_event, primary, "started")
+    redis = get_redis_client()
+    redis.delete(f"linked_sync:garmin:{PROVIDER_USER_ID}:backfill:token:{primary}")
+    lock = redis.get(LOCK_KEY)
+
+    emit_event.reset_mock()
+    _finish(primary)
+
+    assert not redis.exists(_get_key(str(primary), "shared_provider_user_id"))
+    assert redis.get(LOCK_KEY) == lock
+    assert not _runs(emit_event, *CLOSED)
+    assert release_primary_for_user("garmin", PROVIDER_USER_ID, primary, scope="backfill") is None
 
 
 def test_primary_that_finishes_during_registration_is_replaced(

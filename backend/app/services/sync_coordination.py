@@ -46,6 +46,23 @@ else
 end
 """
 
+# Release the lock with the stored token and return that token. One script, so a Redis error
+# leaves either every key or none, and the caller can retry. KEYS[3] is optional.
+_RELEASE_FOR_USER_LUA = """
+local token = redis.call("get", KEYS[2])
+if KEYS[3] then
+    redis.call("del", KEYS[3])
+end
+if not token then
+    return nil
+end
+redis.call("del", KEYS[2])
+if redis.call("get", KEYS[1]) == ARGV[1] .. ":" .. token then
+    redis.call("del", KEYS[1])
+end
+return token
+"""
+
 # Extend a lease we still own; if it lapsed unclaimed (Redis was unreachable for longer than
 # a lease), take it back. 0 means another holder has it now.
 _RENEW_LUA = """
@@ -256,23 +273,23 @@ def release_primary_for_user(
     user_id: UUID,
     *,
     scope: str = "pull",
+    cleanup_key: str | None = None,
 ) -> str | None:
     """Release the primary lock using the persisted token.
 
-    Reads the token stored by :func:`store_primary_token`, deletes the token
-    key, and atomically releases the primary lock if that token still holds it.
+    Atomically reads and deletes the token stored by :func:`store_primary_token`,
+    and releases the primary lock if that token still holds it. *cleanup_key* is
+    deleted in the same step, also when no token was stored.
     Returns the token, which identifies this primary's own secondaries, or None
     when none was stored.
     """
-    token_key = _token_key(provider, provider_user_id, scope, user_id)
-    client = get_redis_client()
-    raw = client.get(token_key)
-    if not raw:
-        return None
-    token = raw if isinstance(raw, str) else raw.decode()
-    client.delete(token_key)
-    release_primary(provider, provider_user_id, user_id, token, scope=scope)
-    return token
+    keys = [
+        _primary_key(provider, provider_user_id, scope),
+        _token_key(provider, provider_user_id, scope, user_id),
+    ]
+    if cleanup_key is not None:
+        keys.append(cleanup_key)
+    return cast(str | None, get_redis_client().eval(_RELEASE_FOR_USER_LUA, len(keys), *keys, str(user_id)))
 
 
 def register_secondary(

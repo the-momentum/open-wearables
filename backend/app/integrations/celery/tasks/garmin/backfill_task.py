@@ -81,16 +81,18 @@ def _release_shared_backfill_primary(
     Everything here is bound to the lock token this user won. If the lock lapsed and another
     profile took over, its lock and its secondaries are left alone.
     """
-    raw = get_redis_client().get(_get_key(user_id, "shared_provider_user_id"))
+    mapping_key = _get_key(user_id, "shared_provider_user_id")
+    raw = get_redis_client().get(mapping_key)
     if not raw:
         return
     provider_user_id = raw if isinstance(raw, str) else raw.decode()
 
-    # Delete before the release: once the lock is free, this user can win it again and store a new value.
-    get_redis_client().delete(_get_key(user_id, "shared_provider_user_id"))
-
+    # The mapping goes together with the lock. Deleted earlier, a failed release could not be retried;
+    # deleted later, it could be the new value of this user's next backfill.
     # Release before the read: nobody can register with this token afterwards, so the read is complete.
-    token = release_primary_for_user("garmin", provider_user_id, UUID(user_id), scope="backfill")
+    token = release_primary_for_user(
+        "garmin", provider_user_id, UUID(user_id), scope="backfill", cleanup_key=mapping_key
+    )
     if token and _close_secondary_runs(user_id, provider_user_id, token, overall_status=overall_status, error=error):
         clear_secondaries("garmin", provider_user_id, token, scope="backfill")
 
