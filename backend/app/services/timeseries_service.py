@@ -15,6 +15,7 @@ from app.integrations import rollup_queue
 from app.models import DataSource, SeriesAggregate, SeriesSample
 from app.repositories import ArchivalSettingRepository, DataPointSeriesRepository
 from app.repositories.data_point_series_repository import AggregatedSample, Coverage, StoredWindow, WriteCounts
+from app.repositories.data_source_repository import DataSourceIdentity
 from app.repositories.repositories import SourceRanking
 from app.repositories.series_aggregate_repository import SampleDay, SeriesAggregateRepository, StaleDays
 from app.repositories.series_reconcile_repository import RECONCILED_SERIES, SeriesReconcileRepository
@@ -272,8 +273,9 @@ class TimeSeriesService(
         self,
         db_session: DbSession,
         samples: (list[TimeSeriesSampleCreate] | list[HeartRateSampleCreate] | list[StepSampleCreate]),
+        source_map: dict[DataSourceIdentity, UUID] | None = None,
     ) -> WriteCounts:
-        counts = self.crud.bulk_create(db_session, samples)  # ty:ignore[invalid-argument-type]
+        counts = self.crud.bulk_create(db_session, samples, source_map)  # ty:ignore[invalid-argument-type]
         # Day and session values are not samples any more, so they are not series webhook samples either.
         samples_copy = [
             s for s in samples if getattr(s, "period", None) is None and getattr(s, "session", None) is None
@@ -293,8 +295,11 @@ class TimeSeriesService(
 
         return counts
 
-    def source_ids(self, db_session: DbSession, samples: Sequence[TimeSeriesSampleCreate]) -> list[UUID | None]:
-        return self.crud.source_ids(db_session, samples)
+    def resolve_sources(
+        self, db_session: DbSession, samples: Sequence[TimeSeriesSampleCreate]
+    ) -> dict[DataSourceIdentity, UUID]:
+        """The data source of each sample's identity, created when missing."""
+        return self.crud.data_source_repo.resolve_creators(db_session, samples)
 
     def has_samples_in_range(
         self,

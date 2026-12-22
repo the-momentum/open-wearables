@@ -16,7 +16,7 @@ from app.constants.series_types.sdk.reproductive_health import SDK_TYPE_TO_REPRO
 from app.database import SessionLocal
 from app.integrations import rollup_queue
 from app.models import User
-from app.repositories.sdk_batch_repository import BatchState, sdk_batch_repository
+from app.repositories.sdk_batch_repository import CLOSED_BATCH_STATUSES, BatchState, sdk_batch_repository
 from app.repositories.user_repository import UserRepository
 from app.schemas.enums import ProviderName, SdkBatchStatus
 from app.schemas.sync_status import (
@@ -31,11 +31,12 @@ from app.services.raw_payload_storage import delete_payload_from_s3, get_payload
 from app.services.sdk.import_service import (
     ImportService as SDKImportService,
 )
-from app.services.sdk.import_service import SdkBatchDiscardedError
+from app.services.sdk.import_service import SdkBatchClosedError
 from app.services.sdk.import_service import (
     import_service as sdk_import_service,
 )
 from app.services.sync_status_service import (
+    emit_sync_cancelled,
     emit_sync_completed,
     emit_sync_failed,
     emit_sync_started,
@@ -193,7 +194,17 @@ def process_sdk_upload(
             run,
             first_attempt=self.request.retries == 0,
         )
-    except SdkBatchDiscardedError:
+    except SdkBatchClosedError as closed:
+        if closed.status == SdkBatchStatus.INGESTED:
+            # A redelivery, or a sweep requeue that raced the first attempt. Its payload may already be gone.
+            logger.info(
+                "SDK batch already ingested; skipping",
+                provider=provider,
+                action="sdk_batch_already_ingested",
+                batch_id=batch_id,
+                user_id=user_id,
+            )
+            return {"status": "skipped", "reason": "already_ingested", "batch_id": batch_id}
         logger.info(
             "SDK batch discarded: the user deleted the provider's data after it arrived",
             provider=provider,
@@ -203,6 +214,15 @@ def process_sdk_upload(
         )
         if payload_ref and settings.raw_payload_storage == "disabled":
             delete_payload_from_s3(payload_ref)
+        emit_sync_cancelled(
+            user_uuid,
+            provider,
+            run.source,
+            scope=run.scope,
+            run_id=run.run_id,
+            message=f"{provider.capitalize()} batch dropped: its data was deleted after the upload",
+            metadata={"batch_id": batch_id},
+        )
         return {"status": "skipped", "reason": "discarded", "batch_id": batch_id}
     except Exception as exc:
         error = public_error_text(exc)[:MAX_ERROR_LENGTH]
@@ -293,18 +313,8 @@ def _process_batch(
     first_attempt: bool,
 ) -> dict[str, Any]:
     state = _batch_state(batch_uuid) if batch_uuid is not None else None
-    if state is not None and state.status == SdkBatchStatus.DISCARDED:
-        raise SdkBatchDiscardedError
-    if state is not None and state.status == SdkBatchStatus.INGESTED:
-        # A redelivery, or a sweep requeue that raced the first attempt. Its payload may already be gone.
-        logger.info(
-            "SDK batch already ingested; skipping",
-            provider=provider,
-            action="sdk_batch_already_ingested",
-            batch_id=batch_id,
-            user_id=user_id,
-        )
-        return {"status": "skipped", "reason": "already_ingested", "batch_id": batch_id}
+    if state is not None and state.status in CLOSED_BATCH_STATUSES:
+        raise SdkBatchClosedError(state.status)
 
     # Payload was offloaded to S3, so the body never travelled through the broker. A read
     # failure propagates: boto3 has already retried the transient cases, and the task
@@ -377,17 +387,6 @@ def _process_batch(
         provider=provider,
     )
 
-    if first_attempt:
-        emit_sync_started(
-            user_uuid,
-            provider,
-            run.source,
-            scope=run.scope,
-            run_id=run.run_id,
-            message=f"Processing {provider} SDK batch",
-            metadata={"batch_id": batch_id},
-        )
-
     with (
         sync_run_context(run),
         SessionLocal() as db,
@@ -398,11 +397,23 @@ def _process_batch(
         if provider in ProviderName:
             sdk_batch_repository.lock(db, user_uuid, provider)
         state = sdk_batch_repository.get_state(db, batch_uuid) if batch_uuid is not None else None
-        if state is not None and state.status == SdkBatchStatus.DISCARDED:
-            raise SdkBatchDiscardedError
+        if state is not None and state.status in CLOSED_BATCH_STATUSES:
+            raise SdkBatchClosedError(state.status)
         if state is None or not state.connection_revoked:
             user_connection_service.ensure_sdk_connection(db, user_uuid, provider)
         db.commit()
+
+        # Not before the check above: another delivery of the batch may have finished the run already
+        if first_attempt:
+            emit_sync_started(
+                user_uuid,
+                provider,
+                run.source,
+                scope=run.scope,
+                run_id=run.run_id,
+                message=f"Processing {provider} SDK batch",
+                metadata={"batch_id": batch_id},
+            )
 
         # Select the appropriate import service based on source
         import_service = _get_import_service(provider)

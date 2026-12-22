@@ -12,7 +12,7 @@ from app.repositories.data_source_repository import DataSourceRepository
 from app.schemas.enums import ProviderName, SdkBatchStatus
 
 # A batch in one of these takes no other outcome
-_CLOSED = (SdkBatchStatus.INGESTED, SdkBatchStatus.DISCARDED)
+CLOSED_BATCH_STATUSES = (SdkBatchStatus.INGESTED, SdkBatchStatus.DISCARDED)
 
 
 class BatchState(NamedTuple):
@@ -90,7 +90,7 @@ class SdkBatchRepository:
                         SdkBatch.user_id == batch.user_id,
                         SdkBatch.provider == batch.provider,
                         SdkBatch.created_at < batch.created_at,
-                        SdkBatch.status.notin_(_CLOSED),
+                        SdkBatch.status.notin_(CLOSED_BATCH_STATUSES),
                     )
                 )
             )
@@ -116,7 +116,11 @@ class SdkBatchRepository:
         self.lock(db_session, user_id, provider)
         db_session.execute(
             update(SdkBatch)
-            .where(SdkBatch.user_id == user_id, SdkBatch.provider == provider, SdkBatch.status.notin_(_CLOSED))
+            .where(
+                SdkBatch.user_id == user_id,
+                SdkBatch.provider == provider,
+                SdkBatch.status.notin_(CLOSED_BATCH_STATUSES),
+            )
             .values(connection_revoked=True)
         )
         db_session.commit()
@@ -128,7 +132,11 @@ class SdkBatchRepository:
         self.lock(db_session, user_id, provider)
         db_session.execute(
             update(SdkBatch)
-            .where(SdkBatch.user_id == user_id, SdkBatch.provider == provider, SdkBatch.status.notin_(_CLOSED))
+            .where(
+                SdkBatch.user_id == user_id,
+                SdkBatch.provider == provider,
+                SdkBatch.status.notin_(CLOSED_BATCH_STATUSES),
+            )
             .values(status=SdkBatchStatus.DISCARDED, updated_at=datetime.now(timezone.utc))
         )
         db_session.commit()
@@ -146,7 +154,7 @@ class SdkBatchRepository:
         # A duplicate delivery failing after the batch went in or was discarded must not undo that.
         db_session.execute(
             update(SdkBatch)
-            .where(SdkBatch.id == batch_id, SdkBatch.status.notin_(_CLOSED))
+            .where(SdkBatch.id == batch_id, SdkBatch.status.notin_(CLOSED_BATCH_STATUSES))
             .values(status=SdkBatchStatus.FAILED, error=error, updated_at=datetime.now(timezone.utc))
         )
         db_session.commit()

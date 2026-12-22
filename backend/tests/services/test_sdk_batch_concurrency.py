@@ -13,17 +13,17 @@ import pytest
 from pytest_mock import MockerFixture
 from sqlalchemy import delete
 
-from app.models import DataSource, SdkBatch, SeriesSample, User
+from app.models import DataSource, InstanceSettings, ProviderPriority, SdkBatch, SeriesSample, User
 from app.repositories.sdk_batch_repository import sdk_batch_repository
 from app.schemas.enums import SdkBatchStatus
-from app.services.sdk.import_service import SdkBatchDiscardedError, import_service
+from app.services.sdk.import_service import SdkBatchClosedError, import_service
 
 _AT = datetime(2026, 12, 15, 8, tzinfo=timezone.utc)
 
 
 @pytest.fixture
 def user_id(session_factory: Any) -> Generator[UUID, None, None]:
-    """Commit a user for real, and remove everything they own afterwards."""
+    """Commit a user for real, and remove everything the test committed afterwards."""
     user_id = uuid4()
     with session_factory() as session:
         session.add(User(id=user_id, created_at=datetime.now(timezone.utc), email=f"{user_id}@example.com"))
@@ -31,6 +31,9 @@ def user_id(session_factory: Any) -> Generator[UUID, None, None]:
     yield user_id
     with session_factory() as session:
         session.execute(delete(User).where(User.id == user_id))
+        # An import creates these two when missing, and other tests expect none
+        session.execute(delete(ProviderPriority))
+        session.execute(delete(InstanceSettings))
         session.commit()
 
 
@@ -115,7 +118,7 @@ def test_a_batch_waiting_for_a_purge_does_not_go_in(session_factory: Any, user_i
     def run() -> None:
         try:
             _import(session_factory, user_id, batch, 60)
-        except SdkBatchDiscardedError as e:
+        except SdkBatchClosedError as e:
             outcome.append(e)
 
     waiting_import = threading.Thread(target=run)

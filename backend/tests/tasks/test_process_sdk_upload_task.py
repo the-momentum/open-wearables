@@ -827,6 +827,31 @@ class TestLateBatch:
         }
         assert values == {300}
 
+    def test_writes_are_recorded_under_the_source_that_holds_them(
+        self, worker_db: Session, batches: tuple[Any, SdkBatch, SdkBatch]
+    ) -> None:
+        """A sample without a device model joins its app's only source. The next sample's new device ends that, so
+        matching the sources a second time would put the first one elsewhere."""
+        user, _, newer = batches
+        # Models of apps other than Apple's own are ignored, as they name the relaying iPhone
+        own_app = "com.apple.health.0A1B2C3D"
+        first = _heart_rate({"06:00": 50}).replace("com.apple.health", own_app)
+        _run(_add_batch(worker_db, user), content=first)
+        upload = json.loads(_heart_rate({"08:00": 65, "09:00": 70}).replace("com.apple.health", own_app))
+        del upload["data"]["records"][0]["source"]["deviceModel"]
+        upload["data"]["records"][1]["source"]["deviceModel"] = "Watch8,2"
+
+        _run(newer, content=json.dumps(upload))
+
+        worker_db.refresh(newer)
+        assert newer.written is not None
+        stored = worker_db.query(SeriesSample.data_source_id).filter(
+            SeriesSample.recorded_at >= datetime(2026, 12, 15, 8, tzinfo=timezone.utc)
+        )
+        recorded = set(newer.written["samples"]["heart_rate"])
+        assert len(recorded) == 2
+        assert recorded == {str(source_id) for (source_id,) in stored}
+
     def test_writes_are_recorded_only_while_an_older_batch_is_open(
         self, worker_db: Session, batches: tuple[Any, SdkBatch, SdkBatch]
     ) -> None:
@@ -852,8 +877,12 @@ class TestBatchAfterDisconnect:
 
         mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True, side_effect=load)
         mocker.patch(f"{_MODULE}.delete_payload_from_s3", autospec=True)
+        mock_started = mocker.patch(f"{_MODULE}.emit_sync_started", autospec=True)
+        mock_cancelled = mocker.patch(f"{_MODULE}.emit_sync_cancelled", autospec=True)
 
         assert _run(batch, content=None, payload_ref=_PAYLOAD_REF)["reason"] == "discarded"
+        mock_started.assert_not_called()
+        mock_cancelled.assert_called_once()
 
         assert _stored_heart_rate(worker_db, user) == {}
         connection = user_connection_service.get_connection(worker_db, user.id, "apple")
@@ -861,6 +890,28 @@ class TestBatchAfterDisconnect:
         assert connection.status == ConnectionStatus.REVOKED
         worker_db.refresh(batch)
         assert batch.status == SdkBatchStatus.DISCARDED
+
+    def test_a_duplicate_delivery_does_not_bring_purged_data_back(
+        self, mocker: MockerFixture, worker_db: Session
+    ) -> None:
+        """The other delivery goes in, and the user deletes the data, while this one loads the body."""
+        user = UserFactory()
+        UserConnectionFactory(user=user, provider="apple")
+        batch = _add_batch(worker_db, user, payload_ref=_PAYLOAD_REF)
+
+        def load(ref: str) -> str:
+            sdk_batch_repository.mark_ingested(worker_db, batch.id)
+            user_connection_service.purge_provider_data(worker_db, user.id, "apple")
+            return _heart_rate({"08:00": 60})
+
+        mocker.patch(f"{_MODULE}.get_payload_from_s3", autospec=True, side_effect=load)
+
+        assert _run(batch, content=None, payload_ref=_PAYLOAD_REF)["reason"] == "already_ingested"
+
+        assert _stored_heart_rate(worker_db, user) == {}
+        connection = user_connection_service.get_connection(worker_db, user.id, "apple")
+        assert connection is not None
+        assert connection.status == ConnectionStatus.REVOKED
 
     def test_an_unreadable_state_stops_the_batch(
         self, mocker: MockerFixture, worker_db: Session, worker_request: None

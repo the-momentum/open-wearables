@@ -430,7 +430,12 @@ class DataPointSeriesRepository(
         mark_dirty_days(db_session, [(data_source.id, local_date(creator.recorded_at, creator.zone_offset))])
         return self.try_commit(db_session, creation)
 
-    def bulk_create(self, db_session: DbSession, creators: list[TimeSeriesSampleCreate]) -> WriteCounts:
+    def bulk_create(
+        self,
+        db_session: DbSession,
+        creators: list[TimeSeriesSampleCreate],
+        source_map: dict[DataSourceIdentity, UUID] | None = None,
+    ) -> WriteCounts:
         """Bulk create data point samples.
 
         Optimized for performance:
@@ -443,8 +448,9 @@ class DataPointSeriesRepository(
         if not creators:
             return WriteCounts(0, 0)
 
-        # 1. Resolve all data sources in batch
-        identity_to_source_id = self.data_source_repo.resolve_creators(db_session, creators)
+        # 1. Resolve all data sources in batch, unless the caller did: resolving again can match others, as the
+        # sources the first pass created count too
+        identity_to_source_id = source_map or self.data_source_repo.resolve_creators(db_session, creators)
 
         # 2. Build and execute data point batch insert
         rows, owners = self._staging_rows(creators, identity_to_source_id)
@@ -484,11 +490,6 @@ class DataPointSeriesRepository(
             ),
         )
         return counts
-
-    def source_ids(self, db_session: DbSession, creators: Sequence[TimeSeriesSampleCreate]) -> list[UUID | None]:
-        """The data source each sample is stored under, created when missing."""
-        source_map = self.data_source_repo.resolve_creators(db_session, creators)
-        return [source_map.get(DataSourceIdentity.of(creator)) for creator in creators]
 
     def stored_in_windows(
         self, db_session: DbSession, user_id: UUID, windows: Sequence[StoredWindow]

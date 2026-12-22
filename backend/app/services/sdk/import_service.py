@@ -27,7 +27,8 @@ from app.constants.series_types.sdk.workout_statistics import WORKOUT_ENERGY_SER
 from app.constants.series_types.workout_detail_stats import UNDECIDED_WORKOUT_SERIES
 from app.constants.workout_types import get_unified_sdk_workout_type
 from app.database import DbSession
-from app.repositories.sdk_batch_repository import sdk_batch_repository
+from app.repositories.data_source_repository import DataSourceIdentity
+from app.repositories.sdk_batch_repository import CLOSED_BATCH_STATUSES, sdk_batch_repository
 from app.repositories.user_connection_repository import UserConnectionRepository
 from app.schemas.enums import (
     DeviceType,
@@ -182,8 +183,12 @@ class InvalidRecord(TypedDict):
     type: str | None
 
 
-class SdkBatchDiscardedError(Exception):
-    """The user deleted the provider's data after the batch arrived, so it must not go in."""
+class SdkBatchClosedError(Exception):
+    """The batch must not go in: another delivery of it did, or the user deleted the provider's data since."""
+
+    def __init__(self, status: SdkBatchStatus):
+        super().__init__(f"SDK batch is {status}")
+        self.status = status
 
 
 class LoadDataResult(TypedDict):
@@ -703,20 +708,22 @@ class ImportService:
         return replaced, touched
 
     @staticmethod
-    def _check_not_discarded(db_session: DbSession, batch_id: UUID | None) -> None:
+    def _check_open(db_session: DbSession, batch_id: UUID | None) -> None:
         state = sdk_batch_repository.get_state(db_session, batch_id) if batch_id else None
-        if state is not None and state.status == SdkBatchStatus.DISCARDED:
-            raise SdkBatchDiscardedError
+        if state is not None and state.status in CLOSED_BATCH_STATUSES:
+            raise SdkBatchClosedError(state.status)
 
     def _in_order[SampleT: TimeSeriesSampleCreate](
         self, db_session: DbSession, samples: list[SampleT], newer: SeriesWrites, written: SeriesWrites | None
-    ) -> list[SampleT]:
-        """The samples without those newer batches decided; the rest are added to ``written``. Values of a workout
-        session are not samples and stay."""
+    ) -> tuple[list[SampleT], dict[DataSourceIdentity, UUID] | None]:
+        """The samples without those newer batches decided, and the data sources to store them under; what is left
+        is added to ``written``. Values of a workout session are not samples and stay."""
         if not samples or (not newer and written is None):
-            return samples
+            return samples, None
+        sources = self.timeseries_service.resolve_sources(db_session, samples)
         kept = []
-        for sample, source_id in zip(samples, self.timeseries_service.source_ids(db_session, samples), strict=True):
+        for sample in samples:
+            source_id = sources.get(DataSourceIdentity.of(sample))
             if sample.session is None and source_id is not None:
                 key = (source_id, sample.recorded_at)
                 if newer.decides(sample.series_type, key):
@@ -724,7 +731,7 @@ class ImportService:
                 if written is not None:
                     written.add_sample(sample.series_type, key)
             kept.append(sample)
-        return kept
+        return kept, sources
 
     def load_data(
         self,
@@ -787,7 +794,7 @@ class ImportService:
         batch_uuid = as_uuid(batch_id)
         if request.provider in ProviderName:
             sdk_batch_repository.lock(db_session, UUID(user_id), request.provider)
-        self._check_not_discarded(db_session, batch_uuid)
+        self._check_open(db_session, batch_uuid)
         newer = SeriesWrites.from_json(sdk_batch_repository.written_since(db_session, batch_uuid) if batch_uuid else [])
         # Only an older batch that can still go in reads them
         track = batch_uuid is not None and sdk_batch_repository.has_older_open(db_session, batch_uuid)
@@ -850,9 +857,11 @@ class ImportService:
                 widen("workouts", record.start_datetime, record.end_datetime)
 
             # Bulk create time series samples
-            time_series_samples = self._in_order(db_session, time_series_samples, newer, written if track else None)
+            time_series_samples, sources = self._in_order(
+                db_session, time_series_samples, newer, written if track else None
+            )
             if time_series_samples:
-                counts = self.timeseries_service.bulk_create_samples(db_session, time_series_samples)
+                counts = self.timeseries_service.bulk_create_samples(db_session, time_series_samples, sources)
                 records_saved += len(time_series_samples)
                 records_inserted += counts.inserted
                 records_updated += counts.updated
@@ -862,9 +871,9 @@ class ImportService:
         samples = self._build_statistic_bundles(records, request.provider, user_id, request.sdkVersion)
         # A series HealthKit condensed from samples already stored would count them twice
         samples = drop_condensed_series(db_session, samples)
-        samples = self._in_order(db_session, samples, newer, written if track else None)
+        samples, sources = self._in_order(db_session, samples, newer, written if track else None)
         if samples:
-            counts = self.timeseries_service.bulk_create_samples(db_session, samples)
+            counts = self.timeseries_service.bulk_create_samples(db_session, samples, sources)
             records_saved += len(samples)
             records_inserted += counts.inserted
             records_updated += counts.updated
@@ -886,7 +895,7 @@ class ImportService:
         # Sleep a busy lock deferred to a retrying task is not counted as saved here.
         if request.data.sleep:
             # The commit above released the lock, so the user may have deleted the data since
-            self._check_not_discarded(db_session, batch_uuid)
+            self._check_open(db_session, batch_uuid)
         if request.data.sleep and save_sleep(db_session, request, user_id):
             sleep_saved = len(request.data.sleep)
             for segment in request.data.sleep:
@@ -1055,7 +1064,7 @@ class ImportService:
                 user_id=user_id,
             )
 
-        except SdkBatchDiscardedError:
+        except SdkBatchClosedError:
             db_session.rollback()
             raise
 
