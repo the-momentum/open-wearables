@@ -85,6 +85,15 @@ SHARED_SERIES_TYPES = frozenset(
     > 1
 )
 
+# The width of series_sample.entry_key
+_ENTRY_KEY_MAX = 100
+
+
+def _entry_key(record_id: str | None) -> str:
+    """The key of a food or water item; none for an id the column can't hold, which is then stored as one without."""
+    return record_id if record_id and len(record_id) <= _ENTRY_KEY_MAX else ""
+
+
 MEAL_CORRELATION_TYPES = frozenset({"HKCorrelationTypeIdentifierFood", "FOOD"})
 
 MEAL_NUTRIENT_SERIES_TYPES = frozenset(
@@ -520,6 +529,8 @@ class ImportService:
 
             sample = TimeSeriesSampleCreate(
                 count=rjson.count,
+                # Food apps write one sample per item at the meal's time
+                entry_key=_entry_key(rjson.id) if series_type in MEAL_NUTRIENT_SERIES_TYPES else "",
                 user_id=user_uuid,
                 source=original_source_name,
                 device_model=device_model,

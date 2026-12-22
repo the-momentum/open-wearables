@@ -9,6 +9,7 @@ Tests cover:
 - Reading time series at raw and downsampled resolutions
 """
 
+import base64
 import importlib
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -1387,6 +1388,18 @@ class TestPriorityDayReadsBeforeTheRollup:
 
 @pytest.mark.parametrize("type_id", [0, -1, 2**31, 2**128])
 def test_sample_cursor_rejects_a_type_id_outside_the_column_range(type_id: int) -> None:
-    cursor = encode_sample_cursor(datetime(2026, 1, 1, tzinfo=timezone.utc), uuid4(), type_id)
+    cursor = encode_sample_cursor(datetime(2026, 1, 1, tzinfo=timezone.utc), uuid4(), type_id, "")
+    with pytest.raises(InvalidCursorError):
+        decode_sample_cursor(cursor)
+
+
+def test_a_sample_cursor_from_before_entry_keys_decodes_with_an_empty_one() -> None:
+    at, source_id = datetime(2026, 1, 1, tzinfo=timezone.utc), uuid4()
+    cursor = base64.urlsafe_b64encode(f"{at.isoformat()}|{source_id}|1".encode()).decode()
+    assert decode_sample_cursor(cursor) == (at, source_id, 1, "", "next")
+
+
+def test_sample_cursor_rejects_an_entry_key_postgres_cannot_hold() -> None:
+    cursor = encode_sample_cursor(datetime(2026, 1, 1, tzinfo=timezone.utc), uuid4(), 1, "item\x00")
     with pytest.raises(InvalidCursorError):
         decode_sample_cursor(cursor)
