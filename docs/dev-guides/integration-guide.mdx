@@ -133,7 +133,17 @@ curl "http://localhost:8000/api/v1/oauth/providers?enabled_only=true&cloud_only=
 
 ### Get the authorization URL
 
-Provider names are lowercase (`garmin`, `oura`, `whoop`, `polar`, `suunto`, ...). Pass `redirect_uri` to send the user back to your app after OAuth:
+Provider names are lowercase (`garmin`, `oura`, `whoop`, `polar`, `suunto`, ...). Pass `redirect_uri` to send the user back to your app after OAuth.
+
+First add your app's origin to `OAUTH_REDIRECT_ALLOWLIST`. Keep the entries you already have, including the default `openwearables://oauth/callback` if you use the Open Wearables Connect app:
+
+```bash
+OAUTH_REDIRECT_ALLOWLIST=openwearables://oauth/callback,https://yourapp.com
+```
+
+In the local development stack, set it in `backend/config/.env` and run `docker compose up -d`. In a production deployment, set it where your backend gets its environment variables, such as the `.env` next to your Compose file (see [Configuration](/deployment/docker#configuration)).
+
+Then request the URL:
 
 <CodeGroup>
 
@@ -157,12 +167,23 @@ async def get_auth_url(provider: str, user_id: str, redirect_uri: str) -> str:
 
 ```json
 {
-  "authorization_url": "https://connect.garmin.com/oauth2Confirm?...",
-  "state": "abc123..."
+  "authorization_url": "https://connect.garmin.com/oauth2Confirm?response_type=code&client_id=YOUR_GARMIN_CLIENT_ID&redirect_uri=https://api.your-open-wearables.com/api/v1/oauth/garmin/callback&state=mOPCgPGCmn7FBmZUsEhGM5-XG3co5L0aFEyWcZ8NnFA&code_challenge=vIdDeWB-o9VAIdlOUMOtz4d6ia43cnWv_meb4Xz_xpQ&code_challenge_method=S256",
+  "state": "mOPCgPGCmn7FBmZUsEhGM5-XG3co5L0aFEyWcZ8NnFA"
 }
 ```
 
 Redirect the user to `authorization_url`. After they approve access, the provider calls Open Wearables, which stores the connection and redirects the user to your `redirect_uri`.
+
+`redirect_uri` must be allowed by the instance. An HTTP or HTTPS URL is matched by origin, which must be that of `FRONTEND_URL`, one of `CORS_ORIGINS`, or an entry in `OAUTH_REDIRECT_ALLOWLIST`. An app callback such as `myapp://oauth/callback` must match an entry in `OAUTH_REDIRECT_ALLOWLIST`, including the port if there is one; only the query string and fragment are ignored. Anything else gets a `400`:
+
+```json
+{
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "redirect_uri is not allowed; add it to OAUTH_REDIRECT_ALLOWLIST",
+  "code": "BAD_REQUEST"
+}
+```
 
 ### Check connection status
 

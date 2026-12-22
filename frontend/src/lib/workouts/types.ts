@@ -1,4 +1,4 @@
-import type { SourceMetadata } from '$lib/events/types';
+import type { SourceMetadata } from '#lib/events/types.ts';
 
 /** Mirrors backend `HRZones` / `PowerZones` (app/schemas/model_crud/activities/zones.py). */
 export type HRZone = { zone: number; seconds: number; max_bpm: number | null };

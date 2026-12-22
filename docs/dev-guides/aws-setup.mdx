@@ -300,6 +300,9 @@ These variables are all optional; their defaults target real AWS S3. Set the end
 variables to run the same upload flow against a self-hosted S3-compatible server, and the
 rest to tune upload behavior.
 
+To run such a server locally, follow the **Development (SeaweedFS)** tab in the
+[raw payload storage example setup](/dev-guides/raw-payload-storage#example-setup).
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `AWS_ENDPOINT_URL` | _(unset - real AWS)_ | Custom S3-compatible endpoint (e.g. `http://storage:9000`). When set, the shared client factory forces **path-style addressing + SigV4** so presigned and multipart uploads behave consistently across any S3-compatible bucket. Used by every backend-side S3 call. |

@@ -3,11 +3,11 @@
 	import Gauge from '@lucide/svelte/icons/gauge';
 	import Layers from '@lucide/svelte/icons/layers';
 	import Moon from '@lucide/svelte/icons/moon';
-	import MetricCell from '$lib/components/events/MetricCell.svelte';
-	import MetricRow from '$lib/components/events/MetricRow.svelte';
-	import { stageRows } from '$lib/sleep/stages';
-	import type { SleepSession } from '$lib/sleep/types';
-	import { DASH, formatDuration, formatNumber } from '$lib/utils/format';
+	import MetricCell from '#lib/components/events/MetricCell.svelte';
+	import MetricRow from '#lib/components/events/MetricRow.svelte';
+	import { stageRows } from '#lib/sleep/stages.ts';
+	import type { SleepSession } from '#lib/sleep/types.ts';
+	import { DASH, formatDuration, formatNumber } from '#lib/utils/format.ts';
 
 	let { session }: { session: SleepSession } = $props();
 
@@ -30,7 +30,7 @@
 <MetricRow {metrics}>
 	<MetricCell icon={Layers} label="Stages">
 		{#if total > 0}
-			<span class="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+			<span class="flex h-2 w-40 max-w-full overflow-hidden rounded-full bg-surface-muted">
 				{#each stages as row (row.label)}
 					<span
 						class={row.shade}

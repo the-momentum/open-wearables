@@ -1,8 +1,8 @@
 <script lang="ts">
-	import Skeleton from '$lib/components/ui/Skeleton.svelte';
-	import { MICRO, NOTE } from '$lib/components/ui/typography';
-	import { toSeries, type Sample } from '$lib/timeseries/samples';
-	import { resource } from '$lib/utils/resource.svelte';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
+	import { MICRO, NOTE } from '#lib/components/ui/typography.ts';
+	import { toSeries, type Sample } from '#lib/timeseries/samples.ts';
+	import { resource } from '#lib/utils/resource.svelte.ts';
 	import LineChart from './LineChart.svelte';
 
 	let {

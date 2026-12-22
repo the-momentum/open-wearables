@@ -1,5 +1,5 @@
 import type { ArchivalSettings, Policy, StorageEstimate } from './types';
-import { isWholeIn } from '$lib/utils/numbers';
+import { isWholeIn } from '#lib/utils/numbers.ts';
 
 export const PROJECTION_MONTHS = 18;
 export const DAYS_PER_MONTH = 30;

@@ -1,5 +1,5 @@
-import type { AuthContext } from '$lib/server/auth';
-import type { Theme } from '$lib/theme';
+import type { AuthContext } from '#lib/server/auth.ts';
+import type { Theme } from '#lib/theme.ts';
 
 declare global {
 	const __APP_VERSION__: string;

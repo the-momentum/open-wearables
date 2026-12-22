@@ -1,12 +1,12 @@
 <script lang="ts">
 	import Activity from '@lucide/svelte/icons/activity';
-	import { detailGroups } from '$lib/activity/fields';
-	import type { ActivityDay } from '$lib/activity/types';
-	import SamplesChart from '$lib/components/charts/SamplesChart.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import FieldGroups from '$lib/components/ui/FieldGroups.svelte';
-	import { ACTIVITY_TYPES } from '$lib/timeseries/samples';
-	import { formatLocalTime } from '$lib/utils/format';
+	import { detailGroups } from '#lib/activity/fields.ts';
+	import type { ActivityDay } from '#lib/activity/types.ts';
+	import SamplesChart from '#lib/components/charts/SamplesChart.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import FieldGroups from '#lib/components/ui/FieldGroups.svelte';
+	import { ACTIVITY_TYPES } from '#lib/timeseries/samples.ts';
+	import { formatLocalTime } from '#lib/utils/format.ts';
 
 	let { day, userId }: { day: ActivityDay; userId: string } = $props();
 
@@ -20,7 +20,7 @@
 	);
 </script>
 
-<div class="flex flex-col gap-5 border-t border-border pt-4">
+<div class="flex flex-col gap-5">
 	<div class="flex flex-col gap-1.5">
 		<Caption icon={Activity}>Through the day</Caption>
 

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import ApiEndpoint from '$lib/components/settings/credentials/ApiEndpoint.svelte';
-	import ApiKeys from '$lib/components/settings/credentials/ApiKeys.svelte';
-	import Applications from '$lib/components/settings/credentials/Applications.svelte';
+	import ApiEndpoint from '#lib/components/settings/credentials/ApiEndpoint.svelte';
+	import ApiKeys from '#lib/components/settings/credentials/ApiKeys.svelte';
+	import Applications from '#lib/components/settings/credentials/Applications.svelte';
 	import type { ActionData, PageData } from './$types';
-	import { messageFrom } from '$lib/utils/forms.svelte';
+	import { messageFrom } from '#lib/utils/forms.svelte.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -15,14 +15,12 @@
 		form && 'secret' in form && actions.includes(form.action) ? form.secret : undefined;
 </script>
 
-<div class="flex flex-col gap-5">
-	<ApiEndpoint />
+<ApiEndpoint />
 
-	<ApiKeys keys={data.keys} {messageFor} secret={secretFrom(['createKey', 'rotateKey'])} />
+<ApiKeys keys={data.keys} {messageFor} secret={secretFrom(['createKey', 'rotateKey'])} />
 
-	<Applications
-		applications={data.applications}
-		{messageFor}
-		secret={secretFrom(['createApp', 'rotateApp'])}
-	/>
-</div>
+<Applications
+	applications={data.applications}
+	{messageFor}
+	secret={secretFrom(['createApp', 'rotateApp'])}
+/>

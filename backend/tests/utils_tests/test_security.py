@@ -1,7 +1,7 @@
 """
 Tests for security utility functions.
 
-Tests JWT token creation, password hashing, and password verification.
+Tests JWT token creation (developer and SDK user tokens), password hashing, and password verification.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -137,6 +137,54 @@ class TestCreateAccessToken:
         # Decoding with wrong algorithm should fail
         with pytest.raises(JWTError):
             jwt.decode(token, settings.secret_key, algorithms=["HS512"])
+
+
+class TestCreateAccessTokenExtraClaims:
+    """SDK user tokens are developer tokens plus `scope` and `app_id` claims."""
+
+    def test_sdk_token_carries_scope_and_app_id(self) -> None:
+        """SDK token should carry the subject, scope=sdk and the app_id claim."""
+        token = create_access_token(subject="user_456", scope="sdk", app_id="app_123")
+        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+
+        assert payload["sub"] == "user_456"
+        assert payload["scope"] == "sdk"
+        assert payload["app_id"] == "app_123"
+
+    def test_sdk_token_expires_after_configured_minutes(self) -> None:
+        """SDK token should expire after settings.access_token_expire_minutes."""
+        before = datetime.now(timezone.utc)
+        token = create_access_token(subject="user_456", scope="sdk", app_id="app_123")
+        after = datetime.now(timezone.utc)
+        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+
+        exp = datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
+        assert before + timedelta(minutes=settings.access_token_expire_minutes - 1) < exp
+        assert exp < after + timedelta(minutes=settings.access_token_expire_minutes + 1)
+
+    def test_developer_token_has_no_extra_claims(self) -> None:
+        """Developer token without extra claims should only carry sub and exp."""
+        token = create_access_token(subject="developer_1")
+        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+
+        assert set(payload) == {"sub", "exp"}
+
+    def test_different_apps_and_users_get_distinct_claims(self) -> None:
+        """Different users and apps should get their own sub and app_id claims."""
+        token1 = create_access_token(subject="user_1", scope="sdk", app_id="app_1")
+        token2 = create_access_token(subject="user_2", scope="sdk", app_id="app_2")
+        payload1 = jwt.decode(token1, settings.secret_key, algorithms=[settings.algorithm])
+        payload2 = jwt.decode(token2, settings.secret_key, algorithms=[settings.algorithm])
+
+        assert (payload1["sub"], payload1["app_id"]) == ("user_1", "app_1")
+        assert (payload2["sub"], payload2["app_id"]) == ("user_2", "app_2")
+
+    def test_reserved_claims_cannot_be_overridden(self) -> None:
+        """Passing sub or exp as an extra claim should raise ValueError."""
+        with pytest.raises(ValueError, match="sub"):
+            create_access_token(subject="user_456", sub="forged")
+        with pytest.raises(ValueError, match="exp"):
+            create_access_token(subject="user_456", exp="forged")
 
 
 class TestPasswordHashing:
@@ -284,6 +332,25 @@ class TestPasswordHashing:
         # The first 72 characters of both passwords are the same, so they should verify against each other
         assert verify_password(password_72, hash_73)
         assert verify_password(password_73[:72], hash_72)
+
+    def test_verify_password_rejects_a_wrong_password_over_the_limit(self) -> None:
+        """A wrong password longer than 72 bytes is rejected, not raised on."""
+        assert not verify_password("x" * 200, get_password_hash("correct_password"))
+
+    def test_verify_password_over_the_limit_checks_the_first_72_bytes(self) -> None:
+        """A 100-byte password verifies, so does one with the same first 72 bytes; a different first byte doesn't."""
+        password = "a" * 100
+        hashed = get_password_hash(password)
+
+        assert verify_password(password, hashed)
+        assert verify_password("a" * 72 + "b" * 28, hashed)
+        assert not verify_password("b" + "a" * 99, hashed)
+
+    def test_hash_and_verify_cut_a_multibyte_character_the_same_way(self) -> None:
+        """Byte 72 inside a 2-byte UTF-8 character: hashing and verifying cut it at the same byte."""
+        password = "a" * 71 + "é" * 5  # the first "é" spans bytes 72 and 73
+
+        assert verify_password(password, get_password_hash(password))
 
 
 class TestPasswordWorkflow:

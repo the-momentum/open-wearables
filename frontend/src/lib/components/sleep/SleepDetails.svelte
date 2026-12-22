@@ -1,15 +1,15 @@
 <script lang="ts">
-	import DeleteAction from '$lib/components/events/DeleteAction.svelte';
+	import EventDetails from '#lib/components/events/EventDetails.svelte';
 	import Layers from '@lucide/svelte/icons/layers';
-	import DistributionBar from '$lib/components/charts/DistributionBar.svelte';
-	import IntervalChart from '$lib/components/charts/IntervalChart.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import FieldGroups from '$lib/components/ui/FieldGroups.svelte';
-	import { NOTE } from '$lib/components/ui/typography';
-	import { detailGroups } from '$lib/sleep/fields';
-	import { stageLabel, stageLanes, stageRows } from '$lib/sleep/stages';
-	import type { SleepSession } from '$lib/sleep/types';
-	import { formatDuration, formatLocalTime } from '$lib/utils/format';
+	import DistributionBar from '#lib/components/charts/DistributionBar.svelte';
+	import IntervalChart from '#lib/components/charts/IntervalChart.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import FieldGroups from '#lib/components/ui/FieldGroups.svelte';
+	import { NOTE } from '#lib/components/ui/typography.ts';
+	import { detailGroups } from '#lib/sleep/fields.ts';
+	import { stageLabel, stageLanes, stageRows } from '#lib/sleep/stages.ts';
+	import type { SleepSession } from '#lib/sleep/types.ts';
+	import { formatDuration, formatLocalTime } from '#lib/utils/format.ts';
 
 	let { session, ondelete }: { session: SleepSession; ondelete: () => void } = $props();
 
@@ -26,7 +26,7 @@
 	const rows = $derived(stageRows(session));
 </script>
 
-<div class="flex flex-col gap-5 border-t border-border pt-4">
+<EventDetails deleteLabel="Delete session" {ondelete}>
 	<div class="flex flex-col gap-1.5">
 		<Caption icon={Layers}>Through the {session.is_nap ? 'nap' : 'night'}</Caption>
 
@@ -52,8 +52,4 @@
 	<DistributionBar title="Time in each stage" icon={Layers} {rows} />
 
 	<FieldGroups groups={detailGroups(session)} />
-
-	<div class="flex justify-end border-t border-border pt-3">
-		<DeleteAction label="Delete session" onclick={ondelete} />
-	</div>
-</div>
+</EventDetails>

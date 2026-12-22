@@ -28,6 +28,8 @@ Seeded data does not reflect real device volumes or sampling frequency. Don't us
 
 ## Walkthrough
 
+The video shows an earlier version of the form; the cards below describe the current one.
+
 <iframe
   width="100%"
   height="400"
@@ -38,59 +40,62 @@ Seeded data does not reflect real device volumes or sampling frequency. Don't us
   allowFullScreen
 />
 
-### Users
+The form is split into cards. Click **Generate** at the bottom to queue the run: the result line shows how many users were queued and the seed used, with a copy button, and the users appear in **Users** as the job runs. If a value is out of range, the card shows what to fix and **Generate** stays disabled.
 
-- **Number of users** - 1 to 10. Each gets a personal record, provider connections, and the data blocks below.
-- **Override random seed** - leave empty to get a new seed per run, or paste a seed to reproduce a dataset. After a run you can click **Reuse last: N** to repeat it.
+### Start from a preset
 
-### Profile presets
-
-One click fills the whole form with a tuned configuration. Any manual edit clears the preset label (but keeps the values).
+One click fills the whole form with a tuned configuration. Any manual edit turns the form into your own configuration (marked **Custom**) but keeps the values.
 
 | Preset | What it generates |
 |---|---|
-| **Active Athlete** | 120 workouts (run/cycle/swim/strength), athlete-recovery sleep stages, 50% time series coverage. |
+| **Active Athlete** | 120 workouts (run/cycle/swim/strength), 30 athlete-recovery sleeps, activity, recovery and body composition time series. |
 | **Boxer + Footballer** | 100 workouts (boxing/soccer/run/strength). No sleep. |
 | **Short Sleeper** | 60 short sleeps (4-6h) with deep-sleep deficit, few workouts. |
 | **Weekend Catch-Up** | Short weekday sleep, long weekend sleep (8-10h). |
 | **Irregular Sleeper** | 90 highly variable sleeps, restless stage profile. |
-| **Activity Only** | 80 workouts, no sleep. |
-| **Sleep Only** | 40 optimal sleeps, no workouts. |
+| **Activity Only** | 80 workouts and time series, no sleep. |
+| **Sleep Only** | 40 optimal sleeps, no workouts, no time series. |
 | **Minimal (Quick)** | 5 workouts + 5 sleeps, no time series. Fast smoke test. |
-| **Comprehensive** | 150 workouts, 60 sleeps, 50 meals, 5 providers, 80% time series. Large dataset. |
+| **Comprehensive** | 150 workouts, 60 sleeps, meals, 5 providers, every time series type. Large dataset. |
 | **Nutrition Focused** | 540 meals (~3/day over 6 months) from Apple Health, 10 light workouts, no sleep. |
+
+### Who and when
+
+- **Users** - 1 to 10. Each gets a personal record, provider connections, and the data below.
+- **Data spans** - the period the generated workouts, sleep, time series and meals fall into: the last 1, 3, 6, 12 or 24 months, or **Dates** for an explicit date range. Health scores, generated for Oura, Garmin and WHOOP connections when workouts or sleep are on, always end at the connection's last sync and go back as many months as chosen, or 24 months with **Dates**, so they can fall outside an explicit range.
+- **Seed** - leave it empty (**Random**) to get a new seed per run, or enter a seed to reproduce a dataset. The same seed with the same settings makes the same data again.
+- **Providers** - **Any** for a random sample, or pick specific providers (up to 5). With **Any**, set **Connections per user** (1-5); with picked providers, each user connects to all of them. Disabled providers can be picked too. Apple is created as an SDK-style connection (no OAuth tokens); others get mock OAuth tokens.
 
 ### Workouts
 
-Toggle to enable. Configure:
-- **Count** (1-500), **Duration min/max** (minutes), **Date range** (from/to).
-- **Workout types** - pick specific types (running, cycling, …) or leave empty for random across all supported types.
+Switch the card on to generate workouts. Configure:
 
-### Sleep records
+- **Per user** (0-500) and **Length** (5-600 minutes).
+- **Lowest heart rate** and **Highest heart rate** - the ranges the minimum and maximum heart rate of each workout are drawn from, in bpm.
+- **Steps** - the range of steps per workout.
+- **Types** - **Any type** for random across all supported types, or **Only these** to pick specific types (running, cycling, …) from grouped chips.
 
-Toggle to enable. Configure:
-- **Count** (1-365), **Duration min/max**, **Date range**. Count cannot exceed days in the range - only one sleep per day.
-- **Nap chance (%)** - probability a given record is flagged as a nap.
-- **Weekend catch-up** - shorter weekday sleep, longer weekend sleep.
-- **Stage distribution** - pick a named profile (Optimal, Deep Deficit, REM Deprived, Restless, Athlete Recovery) or set custom min/max % for Deep, REM, and Awake. Light sleep fills the remainder (sum of max % must stay ≤95%).
+### Sleep
 
-### Meals
+Switch the card on to generate sleep. Configure:
 
-Off by default - opt in explicitly. Each meal is an `EventRecord` (category `meal`) plus a `MealDetails` row whose `nutrients` hold calories, protein, carbs, fat, fiber and water - the same shape real meals are stored in. Meals are only generated for connected providers that deliver meals (Apple Health among the seeded ones); the meal type is picked at random. Configure:
-- **Meal count** (0-10000).
-- **Calories range** - per-meal calorie total; macros are derived from it with a randomized protein/fat/carb split.
-- **Date range** (from/to).
+- **Per user** (0-365 nights) and **Length** (1-12 hours).
+- **Nap chance** (%) - probability a given record is flagged as a nap.
+- **Short weekdays, long weekends** - shorter weekday sleep, longer weekend sleep.
+- **Stages** - pick a named profile (Optimal Sleeper, Deep Sleep Deficit, REM Deprived, Restless Sleeper, Athlete Recovery) or **Custom** to set min/max % for **Deep**, **REM**, and **Awake**. Light sleep fills the remainder. A bar previews the split.
 
 ### Time series
 
-Toggle to enable. Samples are emitted during workouts (heart rate, steps, etc. from the configured series types). **Chance per workout (%)** controls what fraction of workouts get samples.
+Switch the card on and pick the series types to generate from grouped chips. Continuous types (such as heart rate, steps, weight or HRV) are emitted across the whole **Data spans** period, independently of workouts. Types in the **During workouts** group (such as running power or cadence) are recorded only inside generated workouts, so with workouts off they produce nothing.
 
-Disabling workouts also disables time series.
+**Blood pressure, as systolic and diastolic pairs** adds paired `blood_pressure_systolic` and `blood_pressure_diastolic` samples.
 
-### Providers
+### Meals
 
-- **Provider pills** - pick specific providers (Apple, Garmin, Oura, Polar, Suunto, WHOOP). Leave empty for a random sample.
-- **Connections per user** (1-5) - how many providers to wire up per user. Apple is created as an SDK-style connection (no OAuth tokens); others get mock OAuth tokens.
+Off by default - switch the card on explicitly. Each meal is an `EventRecord` (category `meal`) plus a `MealDetails` row whose `nutrients` hold calories, protein, carbs, fat, fiber and water - the same shape real meals are stored in. Meals are only generated for connected providers that deliver meals (Apple Health among the seeded ones); the meal type is picked at random. Configure:
+
+- **Per user** (0-10000 meals).
+- **Calories** - per-meal calorie range (0-5000 kcal); macros are derived from it with a randomized protein/fat/carb split.
 
 ## Reproducibility
 
@@ -116,12 +121,12 @@ Every generated user's first name is prefixed with the seed and preset:
 
 1. Ask them for a user name (or grab it from a screenshot / bug report).
 2. Copy the seed (`1838273645`) and preset (`active_athlete`) from the `[SEED:...]` prefix.
-3. In **Settings → Seed Data**, click the matching preset, paste the seed into **Override random seed**, and generate.
+3. In **Settings → Seed Data**, click the matching preset, paste the seed into **Seed**, and click **Generate**.
 
 If the preset is `custom`, you also need the other form values - seed alone isn't enough to reproduce a hand-tuned configuration.
 
 <Note>
-Data is anchored to the current day (midnight UTC), so seeded users always have recent data. The same seed produces the same values, shifted to end around the day you run the generator. Explicit **Date range** inputs override this anchor.
+Data is anchored to the current day (midnight UTC), so seeded users always have recent data. The same seed produces the same values, shifted to end around the day you run the generator. An explicit range set with **Dates** in **Data spans** overrides this anchor, except for health scores (see **Data spans** above).
 </Note>
 
 ## API

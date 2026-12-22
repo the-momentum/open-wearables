@@ -102,6 +102,10 @@ class ContentTooLargeError(AppError):
     status_code = status.HTTP_413_CONTENT_TOO_LARGE
 
 
+class TooManyRequestsError(AppError):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+
+
 class ResourceNotFoundError(NotFoundError):
     def __init__(self, entity_name: str, entity_id: int | UUID | None = None):
         self.entity_name = entity_name
@@ -173,6 +177,17 @@ class ConfigurationError(AppError):
 
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     code = "CONFIGURATION_ERROR"
+
+
+class TokenDecryptionError(ConfigurationError):
+    """A stored provider secret doesn't decrypt (another SECRET_KEY or a later release's format).
+
+    Never a reason to revoke the connection or clear its tokens: the right SECRET_KEY (or release) brings it back.
+    """
+
+
+class SecretKeyMismatchError(ConfigurationError):
+    """This process' SECRET_KEY isn't the one the migration recorded, so it must not encrypt provider secrets."""
 
 
 def unknown_provider(value: str, loc: tuple[str, ...], allowed: Iterable[str]) -> RequestValidationError:

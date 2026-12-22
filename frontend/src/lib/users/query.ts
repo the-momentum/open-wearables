@@ -1,6 +1,11 @@
 import { resolve } from '$app/paths';
-import { DEFAULT_PAGE_SIZE, isPageSize, pageForSize, type PageSize } from '$lib/lists/pagination';
-import type { SortOrder } from '$lib/lists/types';
+import {
+	DEFAULT_PAGE_SIZE,
+	isPageSize,
+	pageForSize,
+	type PageSize
+} from '#lib/lists/pagination.ts';
+import type { SortOrder } from '#lib/lists/types.ts';
 
 export const SORT_FIELDS = ['created_at', 'name', 'email', 'last_synced_at'] as const;
 export type SortField = (typeof SORT_FIELDS)[number];
@@ -83,7 +88,7 @@ export function toggleProvider(query: UsersQuery, provider: string): UsersQuery 
 
 export function usersQueryHref(query: UsersQuery): string {
 	const params = usersQueryToSearchParams(query).toString();
-	const path = resolve('/users');
+	const path = resolve('users');
 	return params ? `${path}?${params}` : path;
 }
 

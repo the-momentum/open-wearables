@@ -344,16 +344,13 @@ class Suunto247Data(Base247DataTemplate):
         if normalized_sleep.get("is_nap"):
             return
 
-        sleep_id = normalized_sleep.get("suunto_sleep_id")
         samples = [
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user_id,
                 source=self.provider_name,
                 recorded_at=recorded_at,
                 value=Decimal(str(normalized_sleep[key])),
                 series_type=series_type,
-                external_id=str(sleep_id) if sleep_id else None,
                 is_daily_total=True,
                 session=SessionValue(record_id=sleep_record_id, stat=stat) if sleep_record_id else None,
             )
@@ -591,7 +588,6 @@ class Suunto247Data(Base247DataTemplate):
 
                 all_samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,
@@ -706,7 +702,6 @@ class Suunto247Data(Base247DataTemplate):
 
                 all_samples.append(
                     TimeSeriesSampleCreate(
-                        id=uuid4(),
                         user_id=user_id,
                         source=self.provider_name,
                         recorded_at=recorded_at,

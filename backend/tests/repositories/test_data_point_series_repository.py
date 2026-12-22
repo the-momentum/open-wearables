@@ -10,7 +10,7 @@ Tests cover:
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
@@ -46,7 +46,6 @@ class TestDataPointSeriesRepository:
         now = datetime.now(timezone.utc)
 
         sample_data = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="apple",
             device_model="watch123",
@@ -60,7 +59,6 @@ class TestDataPointSeriesRepository:
         result = series_repo.create(db, sample_data)
 
         # Assert
-        assert result.id == sample_data.id
         assert result.data_source_id == mapping.id
         assert result.recorded_at == now
         assert result.value == Decimal("72.5")
@@ -69,7 +67,7 @@ class TestDataPointSeriesRepository:
 
         # Verify in database
         db.expire_all()
-        db_sample = series_repo.get(db, sample_data.id)
+        db_sample = db.get(SeriesSample, (result.data_source_id, result.series_type_definition_id, now))
         assert db_sample is not None
 
     def test_create_auto_creates_mapping(self, db: Session, series_repo: DataPointSeriesRepository) -> None:
@@ -79,7 +77,6 @@ class TestDataPointSeriesRepository:
         now = datetime.now(timezone.utc)
 
         sample_data = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="garmin",
             device_model="device456",
@@ -111,7 +108,6 @@ class TestDataPointSeriesRepository:
         mapping = DataSourceFactory(user=user)
 
         sample_data = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="apple",
             device_model="device1",
@@ -141,7 +137,6 @@ class TestDataPointSeriesRepository:
 
         # Create first sample
         first_sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="apple",
             device_model="watch123",
@@ -151,11 +146,10 @@ class TestDataPointSeriesRepository:
             series_type=SeriesType.heart_rate,
         )
         result1 = series_repo.create(db, first_sample)
-        first_id = result1.id
+        first_key = (result1.data_source_id, result1.series_type_definition_id, result1.recorded_at)
 
         # Create duplicate sample with same mapping, series_type, and recorded_at
         duplicate_sample = TimeSeriesSampleCreate(
-            id=uuid4(),  # Different ID
             user_id=user.id,
             source="apple",
             device_model="watch123",
@@ -170,7 +164,7 @@ class TestDataPointSeriesRepository:
 
         # Assert - Should return the first record, not create a new one
         assert result2 is not None
-        assert result2.id == first_id  # Same ID as the first record
+        assert (result2.data_source_id, result2.series_type_definition_id, result2.recorded_at) == first_key
         assert result2.value == Decimal("72.5")  # Original value, not the duplicate's value
         assert result2.data_source_id == mapping.id
         assert result2.recorded_at == recorded_time
@@ -200,7 +194,6 @@ class TestDataPointSeriesRepository:
         # Create samples for device1
         for i in range(3):
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="apple",
                 device_model="device1",
@@ -213,7 +206,6 @@ class TestDataPointSeriesRepository:
 
         # Create sample for device2
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="apple",
             device_model="device2",
@@ -242,11 +234,9 @@ class TestDataPointSeriesRepository:
         mapping = DataSourceFactory(user=user, source="apple", device_model="device1")
 
         now = datetime.now(timezone.utc)
-        sample_ids = []
 
         for i in range(3):
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="apple",
                 device_model="device1",
@@ -255,8 +245,7 @@ class TestDataPointSeriesRepository:
                 value=70 + i,
                 series_type=SeriesType.heart_rate,
             )
-            result = series_repo.create(db, sample)
-            sample_ids.append(result.id)
+            series_repo.create(db, sample)
 
         query_params = TimeSeriesQueryParams(data_source_id=mapping.id)
 
@@ -279,7 +268,6 @@ class TestDataPointSeriesRepository:
         # Create heart rate samples
         for i in range(2):
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="apple",
                 device_model="device1",
@@ -292,7 +280,6 @@ class TestDataPointSeriesRepository:
 
         # Create steps sample
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="apple",
             device_model="device1",
@@ -333,7 +320,6 @@ class TestDataPointSeriesRepository:
         # Create samples at different times
         for dt in [two_days_ago, yesterday, now]:
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="apple",
                 device_model="device1",
@@ -373,7 +359,6 @@ class TestDataPointSeriesRepository:
 
         # Create samples for both providers
         sample1 = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="apple",
             device_model="device1",
@@ -385,7 +370,6 @@ class TestDataPointSeriesRepository:
         series_repo.create(db, sample1)
 
         sample2 = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="garmin",
             device_model="device1",
@@ -418,7 +402,6 @@ class TestDataPointSeriesRepository:
 
         for dt in times:
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="apple",
                 device_model="device1",
@@ -468,7 +451,6 @@ class TestDataPointSeriesRepository:
 
         for i in range(3):
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="apple",
                 device_model="device1",
@@ -498,7 +480,6 @@ class TestDataPointSeriesRepository:
         # Create samples at different times
         for i, dt in enumerate([two_days_ago, yesterday, yesterday + timedelta(seconds=1), now]):
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="apple",
                 device_model="device1",
@@ -535,7 +516,6 @@ class TestDataPointSeriesRepository:
         for dt, count in dates_and_counts:
             for i in range(count):
                 sample = TimeSeriesSampleCreate(
-                    id=uuid4(),
                     user_id=user.id,
                     source="apple",
                     device_model="device1",
@@ -577,7 +557,6 @@ class TestDataPointSeriesRepository:
         # Create samples for Apple
         for i in range(3):
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="apple",
                 device_model="device1",
@@ -591,7 +570,6 @@ class TestDataPointSeriesRepository:
         # Create samples for Garmin
         for i in range(2):
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="garmin",
                 device_model="device2",
@@ -623,7 +601,6 @@ class TestDataPointSeriesRepository:
         # Create samples for user1
         for i in range(2):
             sample = TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user1.id,
                 source="apple",
                 device_model="device1",
@@ -636,7 +613,6 @@ class TestDataPointSeriesRepository:
 
         # Create sample for user2
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user2.id,
             source="apple",
             device_model="device1",
@@ -667,7 +643,6 @@ class TestDataPointSeriesRepository:
 
         def sample(value: int) -> TimeSeriesSampleCreate:
             return TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="oura",
                 recorded_at=ts,
@@ -693,7 +668,6 @@ class TestDataPointSeriesRepository:
 
         def sample(window_seconds: int | None) -> TimeSeriesSampleCreate:
             return TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="garmin",
                 recorded_at=ts,
@@ -726,7 +700,6 @@ class TestDataPointSeriesRepository:
         n = 10_000
         samples = [
             TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="garmin",
                 recorded_at=base + timedelta(seconds=15 * i),
@@ -747,7 +720,6 @@ class TestDataPointSeriesRepository:
         user = UserFactory()
         ts = datetime(2099, 1, 1, tzinfo=timezone.utc)
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="oura",
             recorded_at=ts,
@@ -759,14 +731,13 @@ class TestDataPointSeriesRepository:
         # Act
         series_repo.bulk_create(db, [sample])
         db.commit()
-        row_id = db.query(SeriesSample.id).filter(SeriesSample.recorded_at == ts).one()[0]
-        xmin_before = db.execute(text("SELECT xmin FROM series_sample WHERE id = :id"), {"id": row_id}).scalar()
+        xmin_before = db.execute(text("SELECT xmin FROM series_sample WHERE recorded_at = :ts"), {"ts": ts}).scalar()
 
         # Re-send the exact same row: same value, same everything -> conflicts, but
         # nothing actually differs.
         counts = series_repo.bulk_create(db, [sample])
         db.commit()
-        xmin_after = db.execute(text("SELECT xmin FROM series_sample WHERE id = :id"), {"id": row_id}).scalar()
+        xmin_after = db.execute(text("SELECT xmin FROM series_sample WHERE recorded_at = :ts"), {"ts": ts}).scalar()
 
         # Assert
         assert counts.updated == 1  # still reported as a conflict, per WriteCounts' contract
@@ -782,7 +753,6 @@ class TestDataPointSeriesRepository:
 
         def sample(value: int) -> TimeSeriesSampleCreate:
             return TimeSeriesSampleCreate(
-                id=uuid4(),
                 user_id=user.id,
                 source="oura",
                 recorded_at=ts,
@@ -805,22 +775,19 @@ class TestDataPointSeriesRepository:
     def test_bulk_create_null_fields_round_trip_through_copy(
         self, db: Session, series_repo: DataPointSeriesRepository
     ) -> None:
-        """external_id/zone_offset/is_daily_total=None must survive COPY, not become
+        """zone_offset=None must survive COPY, not become
         placeholder strings or fail to load - COPY has different NULL-encoding rules
         than a parameterized query, so this is worth checking explicitly.
         """
         # Arrange
         user = UserFactory()
         sample = TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user.id,
             source="oura",
             recorded_at=datetime(2099, 1, 3, tzinfo=timezone.utc),
             value=Decimal("1.5"),
             series_type=SeriesType.steps,
-            external_id=None,
             zone_offset=None,
-            is_daily_total=None,
             data_source_id=None,
         )
 
@@ -829,10 +796,8 @@ class TestDataPointSeriesRepository:
         db.commit()
 
         # Assert
-        stored = db.query(SeriesSample).filter(SeriesSample.id == sample.id).one()
-        assert stored.external_id is None
+        stored = db.query(SeriesSample).filter(SeriesSample.recorded_at == sample.recorded_at).one()
         assert stored.zone_offset is None
-        assert stored.is_daily_total is None
         assert stored.value == Decimal("1.5")
 
     def test_bulk_create_keeps_seven_places_past_the_old_column(
@@ -850,7 +815,7 @@ class TestDataPointSeriesRepository:
         }
         samples = [
             TimeSeriesSampleCreate(
-                id=uuid4(), user_id=user.id, source="garmin", recorded_at=ts, value=value, series_type=series_type
+                user_id=user.id, source="garmin", recorded_at=ts, value=value, series_type=series_type
             )
             for series_type, (value, _) in values.items()
         ]
@@ -862,62 +827,12 @@ class TestDataPointSeriesRepository:
         # Assert
         stored = dict(
             db.query(SeriesSample.series_type_definition_id, SeriesSample.value).filter(
-                SeriesSample.id.in_([s.id for s in samples])
+                SeriesSample.recorded_at.in_({s.recorded_at for s in samples})
             )
         )
         assert {series_type: stored[get_series_type_id(series_type)] for series_type in values} == {
             series_type: expected for series_type, (_, expected) in values.items()
         }
-
-    def test_a_sample_is_stored_without_a_daily_total_flag(
-        self, db: Session, series_repo: DataPointSeriesRepository
-    ) -> None:
-        user = UserFactory()
-        ts = datetime(2099, 1, 4, tzinfo=timezone.utc)
-        bulk, single = (
-            TimeSeriesSampleCreate(
-                id=uuid4(),
-                user_id=user.id,
-                source="garmin",
-                recorded_at=ts + timedelta(minutes=n),
-                value=120,
-                series_type=SeriesType.steps,
-                is_daily_total=False,
-            )
-            for n in range(2)
-        )
-
-        series_repo.bulk_create(db, [bulk])
-        series_repo.create(db, single)
-        db.commit()
-
-        stored = db.query(SeriesSample.is_daily_total).filter(SeriesSample.id.in_([bulk.id, single.id])).all()
-        assert [flag for (flag,) in stored] == [None, None]
-
-    # ------------------------------------------------------------------
-    # get_daily_activity_aggregates — prefer-daily-total-else-sum logic
-    # ------------------------------------------------------------------
-
-    def _steps(
-        self,
-        user_id: UUID,
-        source: str,
-        device_model: str | None,
-        recorded_at: datetime,
-        value: int,
-        is_daily_total: bool | None,
-    ) -> TimeSeriesSampleCreate:
-        return TimeSeriesSampleCreate(
-            id=uuid4(),
-            user_id=user_id,
-            source=source,
-            device_model=device_model,
-            recorded_at=recorded_at,
-            zone_offset="+00:00",
-            value=value,
-            series_type=SeriesType.steps,
-            is_daily_total=is_daily_total,
-        )
 
 
 class TestPerTypeWriteCounts:
@@ -930,7 +845,6 @@ class TestPerTypeWriteCounts:
     @staticmethod
     def _sample(user_id: UUID, recorded_at: datetime, series_type: SeriesType) -> TimeSeriesSampleCreate:
         return TimeSeriesSampleCreate(
-            id=uuid4(),
             user_id=user_id,
             source="oura",
             provider="oura",
@@ -1057,7 +971,6 @@ class TestHasSamplesInRange:
     def _sample(self, db: Session, source: DataSource, series_type: SeriesType, at: datetime) -> None:
         db.add(
             SeriesSample(
-                id=uuid4(),
                 data_source_id=source.id,
                 series_type_definition_id=get_series_type_id(series_type),
                 recorded_at=at,
@@ -1098,7 +1011,6 @@ class TestStoredInWindows:
         source: DataSource,
         minute: int,
         value: str,
-        external_id: str | None = None,
         window_seconds: int | None = None,
     ) -> None:
         definition = db.query(SeriesTypeDefinition).filter_by(code=SeriesType.active_energy.value).one()
@@ -1107,17 +1019,15 @@ class TestStoredInWindows:
             series_type=definition,
             recorded_at=self.START + timedelta(minutes=minute),
             value=Decimal(value),
-            external_id=external_id,
             window_seconds=window_seconds,
         )
 
-    def _window(self, start_minute: int = 0, end_minute: int = 10, external_id: str | None = None) -> StoredWindow:
+    def _window(self, start_minute: int = 0, end_minute: int = 10) -> StoredWindow:
         return StoredWindow(
             source_app_id=APPLE_WATCH_APP_ID,
             series_type_definition_id=get_series_type_id(SeriesType.active_energy),
             start=self.START + timedelta(minutes=start_minute),
             end=self.START + timedelta(minutes=end_minute),
-            external_id=external_id,
         )
 
     def test_counts_and_sums_the_samples_inside_the_window(
@@ -1160,7 +1070,6 @@ class TestStoredInWindows:
             series_type_definition_id=get_series_type_id(SeriesType.active_energy),
             start=self.START + timedelta(seconds=0.1),
             end=self.START + timedelta(seconds=10.1),
-            external_id=None,
         )
 
         assert series_repo.stored_in_windows(db, source.user_id, [window]) == [
@@ -1183,15 +1092,18 @@ class TestStoredInWindows:
             Coverage(2, 2, Decimal("3"), Decimal("2"))
         ]
 
-    def test_a_sample_does_not_cover_itself(self, db: Session, series_repo: DataPointSeriesRepository) -> None:
-        source = self._watch()
-        self._energy(db, source, 0, "3", external_id="SERIES")
-        self._energy(db, source, 1, "1", external_id="ORIGINAL")
-        self._energy(db, source, 2, "1")
+    def test_a_sample_spanning_exactly_the_window_does_not_cover_it(
+        self, db: Session, series_repo: DataPointSeriesRepository
+    ) -> None:
+        user = UserFactory()
+        watch = self._watch(user)
+        self._energy(db, watch, 0, "3", window_seconds=600)
+        self._energy(db, self._watch(user, "iPhone15,2"), 0, "3", window_seconds=600)  # its copy under another model
+        self._energy(db, self._watch(user, "Watch7,9"), 0, "1", window_seconds=60)
+        self._energy(db, watch, 2, "1")
 
-        window = self._window(external_id="SERIES")
-        assert series_repo.stored_in_windows(db, source.user_id, [window]) == [
-            Coverage(2, 2, Decimal("2"), Decimal("1"))
+        assert series_repo.stored_in_windows(db, user.id, [self._window()]) == [
+            Coverage(2, 1, Decimal("2"), Decimal("1"))
         ]
 
     def test_counts_the_samples_without_a_window_as_instants(

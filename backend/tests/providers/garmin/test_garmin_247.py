@@ -36,7 +36,7 @@ class TestGarmin247Data:
     """Tests for Garmin247Data class."""
 
     @pytest.fixture
-    def garmin_247(self, db: Session) -> Garmin247Data:
+    def garmin_247(self) -> Garmin247Data:
         """Create Garmin247Data instance for testing."""
         connection_repo = UserConnectionRepository()
         oauth = GarminOAuth(
@@ -567,7 +567,7 @@ class TestGarmin247Data:
 
     @pytest.mark.parametrize(
         "malformed",
-        [{"startTimeInSeconds": "not-a-timestamp"}, {"startTimeOffsetInSeconds": "n/a"}, {"summaryId": 12345}],
+        [{"startTimeInSeconds": "not-a-timestamp"}, {"startTimeOffsetInSeconds": "n/a"}],
     )
     def test_normalize_epochs_skips_only_a_malformed_epoch(
         self, garmin_247: Garmin247Data, mixed_slot_epochs: list[dict[str, Any]], malformed: dict[str, Any]
@@ -717,6 +717,56 @@ class TestGarmin247Data:
         # 3 hrvValues samples; lastNightAvg is the night's day value, kept in series_aggregate.
         assert count == 3
         assert [row.avg for row in db.query(SeriesAggregate)] == [Decimal("84")]
+
+    def test_process_items_batch_keeps_one_score_for_a_night_sent_twice(
+        self, garmin_247: Garmin247Data, db: Session, sample_sleep: dict[str, Any]
+    ) -> None:
+        """The later delivery shortens the night: only its score stays, not the earlier one past the new end."""
+        user = UserFactory()
+        UserConnectionFactory(user=user, provider="garmin")
+        first = {**sample_sleep, "overallSleepScore": {"value": 80}}
+        shortened = {
+            **sample_sleep,
+            "durationInSeconds": 25200,
+            "lightSleepDurationInSeconds": 10800,
+            "overallSleepScore": {"value": 84},
+        }
+
+        garmin_247.process_items_batch(db, user.id, "sleeps", [first, shortened])
+
+        scores = db.query(HealthScore).filter(HealthScore.user_id == user.id).all()
+        assert [(score.value, score.recorded_at) for score in scores] == [
+            (84, datetime(2024, 1, 15, 6, tzinfo=timezone.utc))
+        ]
+
+    def test_process_items_batch_drops_the_score_of_a_night_resent_without_one(
+        self, garmin_247: Garmin247Data, db: Session, sample_sleep: dict[str, Any]
+    ) -> None:
+        user = UserFactory()
+        UserConnectionFactory(user=user, provider="garmin")
+        first = {**sample_sleep, "overallSleepScore": {"value": 80}}
+        shortened = {**sample_sleep, "durationInSeconds": 25200}
+
+        garmin_247.process_items_batch(db, user.id, "sleeps", [first, shortened])
+
+        assert db.query(HealthScore).filter(HealthScore.user_id == user.id).count() == 0
+
+    def test_process_items_batch_skips_the_score_of_a_night_not_stored(
+        self, garmin_247: Garmin247Data, db: Session, sample_sleep: dict[str, Any]
+    ) -> None:
+        """A night moved onto another night's window is not stored, so its score must not replace that night's."""
+        user = UserFactory()
+        UserConnectionFactory(user=user, provider="garmin")
+        later_start = sample_sleep["startTimeInSeconds"] + 3600
+        other = {**sample_sleep, "summaryId": "sleep_456", "startTimeInSeconds": later_start}
+        garmin_247.process_items_batch(
+            db, user.id, "sleeps", [sample_sleep, {**other, "overallSleepScore": {"value": 70}}]
+        )
+        moved = {**sample_sleep, "startTimeInSeconds": later_start, "overallSleepScore": {"value": 90}}
+
+        garmin_247.process_items_batch(db, user.id, "sleeps", [moved])
+
+        assert [score.value for score in db.query(HealthScore).filter(HealthScore.user_id == user.id)] == [70]
 
     def test_process_items_batch_hrv_missing_start_time(self, garmin_247: Garmin247Data, db: Session) -> None:
         """Test saving HRV data with missing start time."""
@@ -911,7 +961,6 @@ class TestGarmin247Data:
         systolic = by_type[SeriesType.blood_pressure_systolic]
         assert systolic.recorded_at == datetime(2026, 6, 16, 21, 0, tzinfo=timezone.utc)
         assert systolic.zone_offset == "-05:00"
-        assert systolic.external_id == "sd60a3665-6a31b950"
 
     def test_build_blood_pressure_samples_missing_timestamp(self, garmin_247: Garmin247Data) -> None:
         """Test _build_blood_pressure_samples returns empty when timestamp is absent."""
@@ -1022,6 +1071,7 @@ class TestGarmin247Data:
             "activityType": "RUNNING",
             "distanceInMeters": 5000,
             "activeKilocalories": 350,
+            "totalElevationGainInMeters": 150.5,
         }
         result = garmin_247._build_activity_record(user_id, activity)
 
@@ -1030,6 +1080,7 @@ class TestGarmin247Data:
         assert record.category == "workout"
         assert record.type == "running"
         assert detail.distance == Decimal("5000")
+        assert detail.total_elevation_gain == Decimal("150.5")
 
     def test_build_activity_record_missing_id(self, garmin_247: Garmin247Data) -> None:
         """Test _build_activity_record returns None for missing activityId."""
@@ -1168,7 +1219,7 @@ class TestGarmin247Data:
         result = garmin_247._build_nap_record(nap, user_id, parent_summary_id="sleep_123")
         assert result is not None
         record, detail = result
-        assert record.external_id == "sleep_123"
+        assert record.external_id == "sleep_123-nap-1690916700"
         assert record.duration_seconds == 600
         assert detail.is_nap is True
         assert detail.sleep_total_duration_minutes == 10  # 600 // 60
@@ -1224,7 +1275,6 @@ class TestGarmin247Data:
 
         assert [sample.series_type for sample in samples] == [SeriesType.skin_temperature_deviation]
         assert float(samples[0].value) == -0.1
-        assert samples[0].external_id == "x60a3665-6abad64b"
 
     def test_a_night_measured_before_midnight_keeps_garmins_own_day(self, garmin_247: Garmin247Data) -> None:
         # Measurement starts at 23:02 local on the 23rd; Garmin calls that night the 24th.

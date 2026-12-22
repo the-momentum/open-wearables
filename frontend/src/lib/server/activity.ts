@@ -1,7 +1,7 @@
 import { apiGet } from './api';
 import { eventWindow, periodBounds } from './events';
-import type { ActivityPage, ActivityTotalsResponse } from '$lib/activity/types';
-import type { Period } from '$lib/filters/period';
+import type { ActivityPage, ActivityTotalsResponse } from '#lib/activity/types.ts';
+import type { Period } from '#lib/filters/period.ts';
 
 export type ActivityQuery = { period: Period; cursor?: string; limit?: number };
 

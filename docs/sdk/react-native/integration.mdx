@@ -124,26 +124,11 @@ const sub = OpenWearablesHealthSDK.addListener("onLog", ({ message }) => console
 ## Disconnect
 
 ```ts
-// SDK provider id -> Open Wearables provider slug
-const PROVIDER_SLUGS: Record<string, string> = { apple: "apple", google: "health_connect", samsung: "samsung" };
-
-const { userId, provider } = OpenWearablesHealthSDK.getStoredCredentials();
-// The stored access token may have expired, so get a fresh one from your backend
-const { accessToken } = await fetchTokensFromYourBackend();
-
-const res = await fetch(`${OW_HOST}/api/v1/users/${userId}/connections/${PROVIDER_SLUGS[provider!]}`, {
-  method: "DELETE",
-  headers: { Authorization: `Bearer ${accessToken}` },
-});
-// 404 means there was no connection to revoke. On any other error keep the
-// session, so the user can retry - after signOut() the SDK has no credentials left.
-if (!res.ok && res.status !== 404) {
-  throw new Error(`Disconnect failed: ${res.status}`);
-}
-
 await OpenWearablesHealthSDK.stopBackgroundSync();
-OpenWearablesHealthSDK.signOut();
+await OpenWearablesHealthSDK.signOut();
 ```
+
+From version 0.3.0, `signOut()` also reports the disconnect to Open Wearables. With an older version, or when you need to be sure the report arrived, see [Disconnecting](/sdk#disconnecting).
 
 ## Expo and Bare React Native Setup
 
@@ -152,7 +137,7 @@ On top of the [production checklist](/sdk/integration#production-checklist):
 - **Expo:** add the config plugin to `app.json` (see [Installation](/sdk/react-native#installation)). It sets the HealthKit entitlements, `Info.plist` usage texts, background modes and task identifiers on iOS, and the Health Connect permission-rationale activity aliases on Android.
 - The plugin **replaces** `UIBackgroundModes`. If your app needs other modes (e.g. `remote-notification`), check `Info.plist` after `npx expo prebuild` and add them back.
 - **Expo, Android:** set `minSdkVersion: 29` with [`expo-build-properties`](https://docs.expo.dev/versions/latest/sdk/build-properties/).
-- **Bare React Native:** [install Expo modules](https://docs.expo.dev/bare/installing-expo-modules/), then add the iOS entitlements and `Info.plist` keys yourself, and the Health Connect activity aliases described in the [Android integration guide](/sdk/android/integration).
+- **Bare React Native:** [install Expo modules](https://docs.expo.dev/bare/installing-expo-modules/), then add the iOS entitlements and `Info.plist` keys yourself, and the [Health Connect activity aliases](/sdk/android#android-configuration).
 
 ## Complete Example
 

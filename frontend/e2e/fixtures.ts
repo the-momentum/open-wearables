@@ -11,6 +11,13 @@ export const DEVELOPER = {
 	created_at: '2026-01-01T00:00:00Z'
 };
 
+/** A few of the types the backend lists for the Connect app, in its catalog order. */
+export const APP_HEALTH_TYPES = [
+	{ name: 'Activity', types: ['steps', 'flightsClimbed'] },
+	{ name: 'Heart and lungs', types: ['heartRate', 'heartRateVariabilitySDNN'] },
+	{ name: 'Nutrition', types: ['dietaryWater', 'dietaryVitaminC'] }
+];
+
 export const PROVIDERS = ['garmin', 'oura', 'whoop', 'suunto'];
 
 /** Garmin is webhook-only and Whoop is off, so the settings rows are not all alike. */
@@ -46,7 +53,7 @@ export const setLiveSyncMode = (provider: string, mode: string) => {
 };
 
 /** 47 users: enough for three pages at 20, with a memorable one to search for. */
-/** Mirrors UserRead; declared here so e2e files need no $lib alias. */
+/** Mirrors UserRead; declared here so e2e files need no #lib alias. */
 export type MockUser = {
 	id: string;
 	created_at: string;
@@ -1145,7 +1152,12 @@ const buildScores = () => {
 	);
 };
 
-const SCORES = buildScores();
+let SCORES = buildScores();
+
+/** Rebuilt between tests: a run that crosses midnight UTC would otherwise count one day too many. */
+export const resetScores = () => {
+	SCORES = buildScores();
+};
 
 /** Offset paging with a real count - the one list endpoint that has both. */
 export const makeScores = (query: URLSearchParams) => {
@@ -1429,6 +1441,12 @@ export const deleteSubscription = (id: string) => {
 	SUBSCRIPTIONS.splice(index, 1);
 	return true;
 };
+
+/** Svix keeps one signing secret per endpoint; a fictional one, but shaped like the real `whsec_` key. */
+export const signingSecretFor = (id: string) =>
+	SUBSCRIPTIONS.some((entry) => entry.id === id)
+		? { key: `whsec_e2e_${id}_not_a_real_secret` }
+		: null;
 
 /**
  * Delivery attempts, faithful to what Svix 2.x actually returns: the response

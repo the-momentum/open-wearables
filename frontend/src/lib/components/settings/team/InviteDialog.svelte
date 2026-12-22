@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import CopyField from '$lib/components/ui/CopyField.svelte';
-	import DialogActions from '$lib/components/ui/DialogActions.svelte';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
-	import TextField from '$lib/components/ui/TextField.svelte';
-	import { inviteLink } from '$lib/settings/invitations';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import CopyField from '#lib/components/ui/CopyField.svelte';
+	import DialogActions from '#lib/components/ui/DialogActions.svelte';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import TextField from '#lib/components/ui/TextField.svelte';
+	import { inviteLink } from '#lib/settings/invitations.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
 
 	let {
 		open = $bindable(false),
@@ -62,9 +62,9 @@
 					<span>
 						Email delivery is not configured on this instance, so no email is sent. Create a link
 						and share it yourself, or configure SMTP or Resend as the
-						<a href={EMAIL_DOCS} target="_blank" rel="noopener noreferrer" class="underline"
-							>team settings guide</a
-						> describes.
+						<a href={EMAIL_DOCS} target="_blank" rel="noopener noreferrer" class="underline">
+							team settings guide
+						</a> describes.
 					</span>
 				</Alert>
 			{/if}

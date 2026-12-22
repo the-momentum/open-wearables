@@ -24,7 +24,7 @@ open-wearables/
 
 | Backend | Frontend | MCP |
 |---------|----------|-----|
-| Python 3.14+ | SvelteKit 2 + Svelte 5 + TypeScript | Python 3.13+ |
+| Python 3.14+ | SvelteKit 3 + Svelte 5 + TypeScript | Python 3.13+ |
 | FastAPI | Bun | FastMCP |
 | SQLAlchemy 2.0 | Tailwind CSS v4 | httpx |
 | PostgreSQL | | |

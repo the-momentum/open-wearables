@@ -1,6 +1,6 @@
 import { apiGet } from './api';
-import type { SystemInfo } from '$lib/dashboard/types';
-import type { PaginatedUsers } from '$lib/users/types';
+import type { SystemInfo } from '#lib/dashboard/types.ts';
+import type { PaginatedUsers } from '#lib/users/types.ts';
 
 /**
  * The whole dashboard in one response. The backend serves the total data-point

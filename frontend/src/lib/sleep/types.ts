@@ -1,4 +1,4 @@
-import type { SourceMetadata } from '$lib/events/types';
+import type { SourceMetadata } from '#lib/events/types.ts';
 
 /** Mirrors backend `SleepStageType`. */
 export type StageName = 'awake' | 'rem' | 'light' | 'deep' | 'sleeping' | 'in_bed' | 'unknown';

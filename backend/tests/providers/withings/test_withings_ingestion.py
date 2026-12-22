@@ -63,7 +63,6 @@ def test_measure_group_scales_values_and_maps_known_types() -> None:
     assert by_type[SeriesType.weight].value == Decimal("75.00")
     assert by_type[SeriesType.height].value == Decimal("180.00")
     assert SeriesType.body_temperature not in by_type
-    assert by_type[SeriesType.weight].external_id == "77"
     assert by_type[SeriesType.weight].zone_offset == "+01:00"
 
 

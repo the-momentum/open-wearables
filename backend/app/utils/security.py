@@ -7,33 +7,53 @@ from jose import jwt
 
 from app.config import settings
 
+RESERVED_CLAIMS = frozenset({"sub", "exp"})
 
-def create_access_token(subject: str | Any, expires_delta: timedelta | None = None) -> str:
+
+def create_access_token(
+    subject: str | Any,
+    expires_delta: timedelta | None = None,
+    **extra_claims: str,
+) -> str:
+    """Create a signed JWT for `subject`, expiring after `expires_delta`.
+
+    Developer tokens carry only `sub` and `exp`. SDK user tokens add
+    `scope="sdk"` and `app_id=<application id>` through `extra_claims`;
+    `app.utils.auth` reads those two claims to route the request.
+
+    `sub` and `exp` always come from the arguments: passing them as extra
+    claims is a programming error and raises.
+    """
+    reserved = RESERVED_CLAIMS.intersection(extra_claims)
+    if reserved:
+        raise ValueError(f"Reserved JWT claims cannot be overridden: {', '.join(sorted(reserved))}")
+
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
         expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
 
-    to_encode = {"exp": expire, "sub": str(subject)}
+    to_encode = {**extra_claims, "exp": expire, "sub": str(subject)}
     return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
+
+
+# bcrypt reads at most 72 bytes of a password and raises for a longer one
+BCRYPT_MAX_PASSWORD_BYTES = 72
+
+
+def _bcrypt_password(password: str) -> bytes:
+    """The bytes bcrypt hashes: the same for hashing and verifying, or a long password never matches its hash."""
+    return password.encode("utf-8")[:BCRYPT_MAX_PASSWORD_BYTES]
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against a bcrypt hash."""
-    return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    return bcrypt.checkpw(_bcrypt_password(plain_password), hashed_password.encode("utf-8"))
 
 
 def get_password_hash(password: str) -> str:
     """Generate bcrypt hash for a password."""
-    # Bcrypt has a 72 byte limit - truncate if needed
-    password_bytes = password.encode("utf-8")
-    if len(password_bytes) > 72:
-        password_bytes = password_bytes[:72]
-
-    # Generate salt and hash
-    salt = bcrypt.gensalt()
-    hashed = bcrypt.hashpw(password_bytes, salt)
-    return hashed.decode("utf-8")
+    return bcrypt.hashpw(_bcrypt_password(password), bcrypt.gensalt()).decode("utf-8")
 
 
 def hash_api_key(api_key: str) -> str:

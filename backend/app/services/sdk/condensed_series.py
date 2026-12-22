@@ -6,7 +6,6 @@ A series kept over only part of its originals still overwrites the one stored at
 """
 
 from collections import Counter
-from collections.abc import Mapping
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
@@ -56,9 +55,6 @@ def is_candidate(sample: TimeSeriesSampleCreate, count: int | None, now: datetim
     """Whether a sample may be a condensed series, so worth a lookup."""
     if not sample.window_seconds or not is_apple_own_source(sample.source_app_id):
         return False
-    # Without an id the lookup can't leave out the sample's own stored row, so a re-send would cover itself
-    if not sample.external_id:
-        return False
     if as_utc(sample.recorded_at) >= now - MIN_CONDENSED_AGE:
         return False
     if count is not None:
@@ -98,15 +94,11 @@ def repair_action(series_type: SeriesType, value: Decimal, coverage: Coverage) -
 
 
 def drop_condensed_series[SampleT: TimeSeriesSampleCreate](
-    db_session: DbSession, samples: list[SampleT], counts: Mapping[str, int]
+    db_session: DbSession, samples: list[SampleT]
 ) -> list[SampleT]:
-    """The samples (one user's upload) without the condensed series whose originals OW holds.
-
-    counts maps a record id to the count the SDK sent for it.
-    """
+    """The samples (one user's upload) without the condensed series whose originals OW holds."""
     now = datetime.now(timezone.utc)
-    counted = [(sample, _count(sample, counts)) for sample in samples]
-    candidates = [(sample, count) for sample, count in counted if is_candidate(sample, count, now)]
+    candidates = [(sample, sample.count) for sample in samples if is_candidate(sample, sample.count, now)]
     if not candidates:
         return samples
     user_id = candidates[0][0].user_id
@@ -125,12 +117,8 @@ def drop_condensed_series[SampleT: TimeSeriesSampleCreate](
         checked=len(candidates),
         by_type=dict(Counter(sample.series_type.value for sample in dropped)),
     )
-    dropped_ids = {sample.id for sample in dropped}
-    return [sample for sample in samples if sample.id not in dropped_ids]
-
-
-def _count(sample: TimeSeriesSampleCreate, counts: Mapping[str, int]) -> int | None:
-    return counts.get(sample.external_id) if sample.external_id else None
+    dropped_refs = {id(sample) for sample in dropped}
+    return [sample for sample in samples if id(sample) not in dropped_refs]
 
 
 def _window(sample: TimeSeriesSampleCreate) -> StoredWindow:
@@ -140,7 +128,6 @@ def _window(sample: TimeSeriesSampleCreate) -> StoredWindow:
         series_type_definition_id=get_series_type_id(sample.series_type),
         start=start,
         end=start + timedelta(seconds=sample.window_seconds or 0),
-        external_id=sample.external_id,
     )
 
 
@@ -151,13 +138,13 @@ def repair_source(
     the changed days for the rollup; returns the rows by type and action. Writes nothing on a dry run; the caller
     commits.
 
-    A restored original gets no window and no external id: a later run skips it, and the series sent again counts
+    A restored original gets no window: a later run skips it, and the series sent again counts
     it as covered and is dropped at ingest. data_type_coverage is not narrowed: a deleted row starts within one
     window of the 2+ samples it covers, so the span is at most one window early.
     """
     by_type: Counter[tuple[str, Repair]] = Counter()
-    restored: list[tuple[UUID, Decimal]] = []
-    deleted: list[UUID] = []
+    restored: list[tuple[int, datetime, Decimal]] = []
+    deleted: list[tuple[int, datetime]] = []
     days: set[date] = set()
     type_ids = {get_series_type_id(series_type) for series_type in CONDENSED_TYPES}
     rows = _series.windowed_in_apple_workouts(db_session, source_id, user_id, type_ids, before)
@@ -169,7 +156,6 @@ def repair_source(
                 series_type_definition_id=row.series_type_definition_id,
                 start=row.recorded_at,
                 end=row.recorded_at + timedelta(seconds=row.window_seconds),
-                external_id=row.external_id,
             )
             for row in chunk
         ]
@@ -183,13 +169,14 @@ def repair_source(
             by_type[(series_type.value, repair)] += 1
             if repair == "kept":
                 continue
+            key = (row.series_type_definition_id, row.recorded_at)
             if value is not None:
-                restored.append((row.id, value))
+                restored.append((*key, value))
             else:
-                deleted.append(row.id)
+                deleted.append(key)
             days.add(local_date(row.recorded_at, row.zone_offset))
     if days and not dry_run:
-        _series.restore_replaced(db_session, restored)
-        _series.delete_ids(db_session, deleted)
+        _series.restore_replaced(db_session, source_id, restored)
+        _series.delete_samples(db_session, source_id, deleted)
         mark_dirty_days(db_session, [(source_id, day) for day in days])
     return by_type

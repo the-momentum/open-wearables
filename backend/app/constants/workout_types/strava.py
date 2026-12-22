@@ -46,6 +46,7 @@ SPORT_TYPE_TO_UNIFIED: dict[str, WorkoutType] = {
     "Elliptical": WorkoutType.ELLIPTICAL,
     "StairStepper": WorkoutType.STAIR_CLIMBING,
     "HighIntensityIntervalTraining": WorkoutType.CARDIO_TRAINING,
+    "HybridRacing": WorkoutType.CARDIO_TRAINING,
     # Racket Sports
     "Pickleball": WorkoutType.PICKLEBALL,
     "Racquetball": WorkoutType.RACQUETBALL,

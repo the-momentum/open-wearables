@@ -1,10 +1,11 @@
 <script lang="ts">
-	import Sparkline from '$lib/components/charts/Sparkline.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { categorySpec } from '$lib/scores/categories';
-	import type { CategoryTrend } from '$lib/scores/trends';
-	import { showDecimal } from '$lib/utils/format';
+	import LegendItem from '#lib/components/charts/LegendItem.svelte';
+	import Sparkline from '#lib/components/charts/Sparkline.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { categorySpec } from '#lib/scores/categories.ts';
+	import type { CategoryTrend } from '#lib/scores/trends.ts';
+	import { showDecimal } from '#lib/utils/format.ts';
 
 	let {
 		trend,
@@ -29,8 +30,8 @@
 <svelte:element
 	this={href ? 'a' : 'div'}
 	{href}
-	data-sveltekit-noscroll
-	class="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 transition-colors
+	data-sveltekit-reset="false"
+	class="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 transition-colors
 		{href ? 'hover:border-primary/40' : ''}"
 >
 	<div class="flex items-baseline justify-between gap-3">
@@ -54,16 +55,9 @@
 	<Sparkline lines={trend.lines} range={trend.range} {from} {to} {colourFor} />
 
 	<div class="flex items-center justify-between gap-3 {MICRO}">
-		<span class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+		<span class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
 			{#each trend.lines as line (line.type)}
-				<span class="flex items-center gap-1.5">
-					<span
-						aria-hidden="true"
-						class="size-1.5 shrink-0 rounded-full"
-						style="background: {colourFor(line.type)}"
-					></span>
-					<span class="truncate">{line.label}</span>
-				</span>
+				<LegendItem label={line.label} colour={colourFor(line.type)} />
 			{/each}
 		</span>
 

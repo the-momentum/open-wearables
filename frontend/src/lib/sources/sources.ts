@@ -1,4 +1,4 @@
-import type { DeviceTypePriority, ProviderPriority } from '$lib/settings/types';
+import type { DeviceTypePriority, ProviderPriority } from '#lib/settings/types.ts';
 import type { DataSource, SourceGroup } from './types';
 
 /** Where the backend ranks a provider or device type missing from the priority lists. */
