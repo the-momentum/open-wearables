@@ -103,7 +103,7 @@ def run_worker_script(tmp_path: Path) -> Iterator[Callable[..., tuple[subprocess
 
     def start(**env_overrides: str) -> tuple[subprocess.Popen, Path]:
         env = {
-            **os.environ,
+            **{name: value for name, value in os.environ.items() if not name.startswith("IO_WORKER_")},
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "EVENTS_LOG": str(events_log),
             "ALEMBIC_COUNTER": str(tmp_path / "alembic_counter"),
@@ -306,7 +306,7 @@ def test_io_worker_concurrency_and_prefetch(
     assert f"--prefetch-multiplier={prefetch} " in args
 
 
-# Celery takes a prefetch multiplier of 0 as no limit, so one worker would take the whole queue
+# Celery's command line reads a prefetch multiplier of 0 as unset
 @pytest.mark.parametrize("prefetch", ["0", "-1", "two"])
 def test_io_worker_refuses_a_prefetch_multiplier_below_one(
     run_worker_script: Callable, tmp_path: Path, prefetch: str

@@ -30,7 +30,7 @@ fi
 if [[ "$roles" == *,io,* ]]; then
     echo "Starting I/O worker..."
     # 0 is Celery's default, one thread per CPU of the host. It ignores container CPU limits.
-    # Prefetch 0 would mean no limit: one worker would take the whole queue into its unacked set.
+    # Celery's command line reads a prefetch multiplier of 0 as unset, so refuse it rather than run with 4.
     if [[ ! "${IO_WORKER_PREFETCH_MULTIPLIER:-4}" =~ ^[1-9][0-9]*$ ]]; then
         echo "IO_WORKER_PREFETCH_MULTIPLIER must be 1 or higher, got '${IO_WORKER_PREFETCH_MULTIPLIER}'" >&2
         exit 1
