@@ -38,7 +38,7 @@ from sqlalchemy.sql.elements import TextClause
 from app.constants.devices_map.device_types import DEVICE_MODEL_PLACEHOLDERS
 from app.database import engine
 from app.integrations.rollup_queue import requeue_dirty_days
-from app.models.event_record import TIME_KEYED_WHERE
+from app.models.event_record import EXTERNAL_ID_KEYED_WHERE, TIME_KEYED_WHERE
 from app.services.data_migration_service import data_migration_service
 from app.utils.structured_logging import get_logger
 
@@ -130,48 +130,51 @@ def _batch_statements(table: str, key: tuple[str, ...]) -> _BatchStatements:
 
 _BATCHES = [_batch_statements(table, key) for table, key in _BATCHED_TABLES.items()]
 
+# The source's events the target already holds, by the keys of event_record's two partial unique indexes.
+# Two arms rather than an OR, so that each can be hash joined.
+_COPIES = f"""(
+    SELECT s.id, t.id AS keep_id FROM event_record s
+    JOIN event_record t ON t.start_datetime = s.start_datetime AND t.end_datetime = s.end_datetime
+    WHERE s.data_source_id = :src AND t.data_source_id = :tgt AND s.{TIME_KEYED_WHERE} AND t.{TIME_KEYED_WHERE}
+    UNION ALL
+    SELECT s.id, t.id FROM event_record s
+    JOIN event_record t ON t.external_id = s.external_id
+    WHERE s.data_source_id = :src AND t.data_source_id = :tgt
+      AND s.{EXTERNAL_ID_KEYED_WHERE} AND t.{EXTERNAL_ID_KEYED_WHERE}
+)"""
+
 # Move a data source's events, scores and itself into another, after its samples and archive moved.
 # Conflicting copies in the source are dropped first.
 _MERGE_STEPS = [
-    text("""
-        UPDATE health_score h SET event_record_id = t.id
-        FROM event_record s
-        JOIN event_record t ON t.data_source_id = :tgt
-            AND t.start_datetime = s.start_datetime AND t.end_datetime = s.end_datetime
-        WHERE s.data_source_id = :src AND h.event_record_id = s.id
+    text(f"""
+        UPDATE health_score h SET event_record_id = c.keep_id
+        FROM {_COPIES} c
+        WHERE h.event_record_id = c.id
           AND NOT EXISTS (
               SELECT 1 FROM health_score h2
-              WHERE h2.event_record_id = t.id AND h2.provider = h.provider AND h2.category = h.category
+              WHERE h2.event_record_id = c.keep_id AND h2.provider = h.provider AND h2.category = h.category
           )
     """),
     *(
         text(f"""
-            UPDATE {table} d SET record_id = t.id
-            FROM event_record s
-            JOIN event_record t ON t.data_source_id = :tgt
-                AND t.start_datetime = s.start_datetime AND t.end_datetime = s.end_datetime
-            WHERE s.data_source_id = :src AND d.record_id = s.id
-              AND NOT EXISTS (SELECT 1 FROM {table} k WHERE k.record_id = t.id)
+            UPDATE {table} d SET record_id = c.keep_id
+            FROM {_COPIES} c
+            WHERE d.record_id = c.id
+              AND NOT EXISTS (SELECT 1 FROM {table} k WHERE k.record_id = c.keep_id)
         """)
         for table in _DETAIL_TABLES
     ),
-    text("""
-        UPDATE event_record_aggregate a SET record_id = t.id
-        FROM event_record s
-        JOIN event_record t ON t.data_source_id = :tgt
-            AND t.start_datetime = s.start_datetime AND t.end_datetime = s.end_datetime
-        WHERE s.data_source_id = :src AND a.record_id = s.id
+    text(f"""
+        UPDATE event_record_aggregate a SET record_id = c.keep_id
+        FROM {_COPIES} c
+        WHERE a.record_id = c.id
           AND NOT EXISTS (
               SELECT 1 FROM event_record_aggregate k
-              WHERE k.record_id = t.id AND k.series_type_definition_id = a.series_type_definition_id
+              WHERE k.record_id = c.keep_id AND k.series_type_definition_id = a.series_type_definition_id
                 AND k.computed_by = a.computed_by
           )
     """),
-    text("""
-        DELETE FROM event_record s USING event_record t
-        WHERE s.data_source_id = :src AND t.data_source_id = :tgt
-          AND t.start_datetime = s.start_datetime AND t.end_datetime = s.end_datetime
-    """),
+    text(f"DELETE FROM event_record e USING {_COPIES} c WHERE e.id = c.id"),
     text("UPDATE event_record SET data_source_id = :tgt WHERE data_source_id = :src"),
     text("UPDATE health_score SET data_source_id = :tgt WHERE data_source_id = :src"),
     text("""

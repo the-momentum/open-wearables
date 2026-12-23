@@ -10,7 +10,16 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.integrations.rollup_queue import pop_dirty_days
-from app.models import DataSource, EventRecord, EventRecordAggregate, HealthScore, SeriesAggregate, SeriesSample
+from app.models import (
+    DataSource,
+    EventRecord,
+    EventRecordAggregate,
+    HealthScore,
+    SeriesAggregate,
+    SeriesSample,
+    SleepDetails,
+    WorkoutDetails,
+)
 from app.repositories import AggregateRepository
 from app.schemas.enums import ComputedBy, PeriodKind, ProviderName, SeriesType, get_series_type_id
 from app.schemas.model_crud.activities import CalendarPeriod
@@ -18,13 +27,27 @@ from tests.factories import (
     DataPointSeriesFactory,
     DataSourceFactory,
     EventRecordFactory,
+    HealthEventDetailsFactory,
     HealthScoreFactory,
+    MealDetailsFactory,
+    ReproductiveHealthDetailsFactory,
     SeriesTypeDefinitionFactory,
+    SleepDetailsFactory,
+    SymptomDetailsFactory,
     UserFactory,
+    WorkoutDetailsFactory,
 )
 
 _SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "data_migrations" / "merge_duplicate_data_sources.py"
 START = datetime(2026, 9, 1, 7, tzinfo=timezone.utc)
+DETAIL_FACTORIES = {
+    "meal": MealDetailsFactory,
+    "reproductive_health": ReproductiveHealthDetailsFactory,
+    "symptom": SymptomDetailsFactory,
+    "health_event": HealthEventDetailsFactory,
+    "workout": WorkoutDetailsFactory,
+    "sleep": SleepDetailsFactory,
+}
 
 
 def _load_module() -> ModuleType:
@@ -40,10 +63,17 @@ merge_module = _load_module()
 merge_duplicate_data_sources = merge_module.merge_duplicate_data_sources
 
 
-def _event(ds: DataSource, start: datetime = START, category: str = "workout") -> EventRecord:
+def _event(ds: DataSource, start: datetime = START, category: str = "workout", **kwargs: str) -> EventRecord:
     return EventRecordFactory(
-        data_source=ds, category=category, start_datetime=start, end_datetime=start + timedelta(hours=1)
+        data_source=ds, category=category, start_datetime=start, end_datetime=start + timedelta(hours=1), **kwargs
     )
+
+
+def _split_source() -> tuple[DataSource, DataSource]:
+    """A source phase 1 merges away, and the existing one it merges into."""
+    user = UserFactory()
+    unknown = DataSourceFactory(user=user, provider=ProviderName.GARMIN, device_model="unknown", source="garmin")
+    return unknown, DataSourceFactory(user=user, provider=ProviderName.GARMIN, device_model=None, source="garmin")
 
 
 class TestMergeDuplicateDataSources:
@@ -107,6 +137,101 @@ class TestMergeDuplicateDataSources:
 
         assert result["duplicate_events_removed"] == 0
         assert db.query(EventRecord).filter(EventRecord.category == category).count() == 3
+
+    @pytest.mark.parametrize("category", ["meal", "reproductive_health", "symptom", "health_event"])
+    def test_merging_a_source_keeps_distinct_entries_that_share_an_interval(self, db: Session, category: str) -> None:
+        unknown, target = _split_source()
+        entries = [
+            _event(source, category=category, external_id=external_id)
+            for source, external_id in ((unknown, "a"), (unknown, "b"), (target, "c"))
+        ]
+        factory = DETAIL_FACTORIES[category]
+        for entry in entries:
+            factory(event_record=entry)
+        ids = {entry.id for entry in entries}
+
+        result = merge_duplicate_data_sources(db, dry_run=False)
+        db.expire_all()
+
+        assert (result["merged_sources"], result["failed"]) == (1, 0)
+        assert {e.id for e in db.query(EventRecord).filter(EventRecord.data_source_id == target.id)} == ids
+        assert {d.record_id for d in db.query(factory._meta.model)} == ids
+
+    @pytest.mark.parametrize("category", ["meal", "reproductive_health", "symptom", "health_event"])
+    @pytest.mark.parametrize("shift", [timedelta(0), timedelta(minutes=5)])
+    def test_merging_a_source_drops_entries_whose_external_id_the_target_holds(
+        self, db: Session, category: str, shift: timedelta
+    ) -> None:
+        unknown, target = _split_source()
+        copy = _event(unknown, START + shift, category=category, external_id="same")
+        kept = _event(target, category=category, external_id="same")
+        score = HealthScoreFactory(data_source=unknown, provider=ProviderName.GARMIN, event_record_id=copy.id)
+        kept_id = kept.id
+
+        result = merge_duplicate_data_sources(db, dry_run=False)
+        db.expire_all()
+
+        assert (result["merged_sources"], result["failed"]) == (1, 0)
+        assert [e.id for e in db.query(EventRecord)] == [kept_id]
+        assert db.get(HealthScore, score.id).event_record_id == kept_id
+
+    @pytest.mark.parametrize("session", ["workout", "sleep"])
+    @pytest.mark.parametrize("session_in_target", [True, False])
+    def test_a_symptom_and_a_session_are_never_copies_of_each_other(
+        self, db: Session, session: str, session_in_target: bool
+    ) -> None:
+        """Also with the same external_id: the two kinds are unique by different keys."""
+        unknown, target = _split_source()
+        session_source, symptom_source = (target, unknown) if session_in_target else (unknown, target)
+        session_event = _event(session_source, category=session, external_id="same")
+        symptom = _event(symptom_source, category="symptom", external_id="same")
+        DETAIL_FACTORIES[session](event_record=session_event)
+        SymptomDetailsFactory(event_record=symptom)
+        # What the merged-away event holds and the target's lacks would move if the two were taken for copies
+        moving = symptom if session_in_target else session_event
+        score = HealthScoreFactory(data_source=unknown, provider=ProviderName.GARMIN, event_record_id=moving.id)
+        AggregateRepository(EventRecordAggregate).upsert(
+            db,
+            [
+                {
+                    "record_id": moving.id,
+                    "series_type_definition_id": get_series_type_id(SeriesType.respiratory_rate),
+                    "computed_by": ComputedBy.PROVIDER,
+                    "avg": 14,
+                    "count": 1,
+                }
+            ],
+        )
+        ids, moving_id, session_id = {session_event.id, symptom.id}, moving.id, session_event.id
+
+        result = merge_duplicate_data_sources(db, dry_run=False)
+        db.expire_all()
+
+        assert (result["merged_sources"], result["failed"]) == (1, 0)
+        assert {e.id for e in db.query(EventRecord).filter(EventRecord.data_source_id == target.id)} == ids
+        assert [d.record_id for d in db.query(DETAIL_FACTORIES[session]._meta.model)] == [session_id]
+        assert db.get(HealthScore, score.id).event_record_id == moving_id
+        aggregates = db.query(EventRecordAggregate).filter(
+            EventRecordAggregate.series_type_definition_id == get_series_type_id(SeriesType.respiratory_rate)
+        )
+        assert [a.record_id for a in aggregates] == [moving_id]
+
+    def test_merging_a_source_moves_details_and_score_of_a_session_to_the_kept_copy(self, db: Session) -> None:
+        """Copies by interval alone, as in the unique index: the category may differ."""
+        unknown, target = _split_source()
+        dropped, kept = _event(unknown, category="workout"), _event(target, category="sleep")
+        WorkoutDetailsFactory(event_record=dropped)
+        SleepDetailsFactory(event_record=kept)
+        score = HealthScoreFactory(data_source=unknown, provider=ProviderName.GARMIN, event_record_id=dropped.id)
+        kept_id = kept.id
+
+        merge_duplicate_data_sources(db, dry_run=False)
+        db.expire_all()
+
+        assert [e.id for e in db.query(EventRecord)] == [kept_id]
+        assert [d.record_id for d in db.query(WorkoutDetails)] == [kept_id]
+        assert [d.record_id for d in db.query(SleepDetails)] == [kept_id]
+        assert db.get(HealthScore, score.id).event_record_id == kept_id
 
     def test_samples_move_in_batches_dropping_copies_the_target_holds(
         self, db: Session, monkeypatch: pytest.MonkeyPatch
