@@ -129,7 +129,7 @@ def rewrite(
                     redis.set(_STATE_KEY, state.dumps())
                     _log_run(state, started_rows, finished=False)
                     return state, False
-                logger.error("Short id rewrite: a data source skipped", data_source_id=str(source.id))
+                logger.error("Short id rewrite: a data source skipped", exc_info=exc, data_source_id=str(source.id))
                 state = replace(state, source=source.id, key=None, failed=state.failed + 1, attempts=0)
                 redis.set(_STATE_KEY, state.dumps())
             if spent():
@@ -141,12 +141,13 @@ def rewrite(
 
 def _finish(db: Session, state: RewriteState) -> None:
     """Record the pass as done, or, when a source failed, start it over so the next one retries what was left."""
-    get_redis_client().delete(_STATE_KEY)
     if state.failed:
+        get_redis_client().delete(_STATE_KEY)
         return
     started = db.get(DataMigration, STARTED)
     DataMigrationRepository().mark_completed(db, MIGRATION)
     db.commit()
+    get_redis_client().delete(_STATE_KEY)
     size = db.execute(text("SELECT pg_total_relation_size('series_sample')")).scalar()
     logger.info(
         "Short id rewrite: done",

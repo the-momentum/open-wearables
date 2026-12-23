@@ -8,6 +8,8 @@ from alembic.operations import Operations
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.integrations.celery.tasks import rewrite_series_short_ids_task as rewrite_task
+from app.repositories.data_migration_repository import DataMigrationRepository
 from tests.utils.migrations import load_migration
 
 migration = load_migration("2026_12_21_1200-0b1e044e76aa_short_ids.py")
@@ -103,3 +105,16 @@ class TestShortIdsMigration:
     @pytest.mark.parametrize(("n", "expected"), [(0, 0), (32767, 32767), (32768, -1), (32769, -2), (65535, -32768)])
     def test_the_nth_short_id_continues_below_zero_past_the_maximum(self, db: Session, n: int, expected: int) -> None:
         assert db.execute(text("SELECT nth_short_id(:n, 32767)"), {"n": n}).scalar_one() == expected
+
+
+class TestFillShortIdsMigration:
+    def test_a_downgrade_lets_the_rewrite_run_again_after_the_next_upgrade(self, db: Session, run: Step) -> None:
+        migrations = DataMigrationRepository()
+        for name in (rewrite_task.MIGRATION, rewrite_task.STARTED):
+            migrations.mark_completed(db, name)
+
+        run(fill_migration.downgrade)
+        run(fill_migration.upgrade)
+
+        assert not migrations.is_completed(db, rewrite_task.MIGRATION)
+        assert not migrations.is_completed(db, rewrite_task.STARTED)

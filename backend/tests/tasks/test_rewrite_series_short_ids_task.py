@@ -1,11 +1,11 @@
-from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from itertools import count
-from unittest.mock import patch
+from unittest.mock import MagicMock
 from uuid import UUID
 
 import pytest
+from pytest_mock import MockerFixture
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -15,7 +15,12 @@ from app.integrations.redis_client import get_redis_client
 from app.models import DataSource, SeriesSample, User
 from app.repositories.data_migration_repository import DataMigrationRepository
 from app.repositories.data_point_series_repository import DataPointSeriesRepository
-from app.repositories.series_short_id_repository import BEFORE_FIRST, SeriesShortIdRepository
+from app.repositories.series_short_id_repository import (
+    BEFORE_FIRST,
+    SampleKey,
+    SeriesShortIdRepository,
+    SourceShortIds,
+)
 from app.schemas.enums import SeriesType, get_series_type_id
 from app.schemas.model_crud.activities import TimeSeriesSampleCreate
 from tests.factories import UserFactory
@@ -25,9 +30,9 @@ STEPS = get_series_type_id(SeriesType.steps)
 
 
 @pytest.fixture(autouse=True)
-def small_batches() -> None:
-    with patch.object(task, "BATCH_ROWS", 2), patch.object(task, "REST_PER_BATCH", 0):
-        yield
+def small_batches(mocker: MockerFixture) -> None:
+    mocker.patch.object(task, "BATCH_ROWS", 2)
+    mocker.patch.object(task, "REST_PER_BATCH", 0)
 
 
 def stored_before_short_ids(db: Session, user: User, device: str, count: int) -> None:
@@ -66,19 +71,19 @@ def mismatched(db: Session) -> int:
     ).scalar_one()
 
 
-@contextmanager
-def failing(source_id: UUID, times: int | None = None) -> Iterator[None]:
+def failing(mocker: MockerFixture, source_id: UUID, times: int | None = None) -> None:
     """Fail every batch of the source, or ``times`` batches after its first."""
     fill_batch = SeriesShortIdRepository.fill_batch
     failures = count()
 
-    def fill_or_fail(self, db, source, after, limit):  # noqa: ANN001, ANN202
+    def fill_or_fail(
+        repo: SeriesShortIdRepository, db: Session, source: SourceShortIds, after: SampleKey, limit: int
+    ) -> tuple[SampleKey | None, int]:
         if source.id == source_id and (times is None or (after != BEFORE_FIRST and next(failures) < times)):
             raise RuntimeError("lock timeout")
-        return fill_batch(self, db, source, after, limit)
+        return fill_batch(repo, db, source, after, limit)
 
-    with patch.object(SeriesShortIdRepository, "fill_batch", fill_or_fail):
-        yield
+    mocker.patch.object(SeriesShortIdRepository, "fill_batch", fill_or_fail)
 
 
 def unfilled(db: Session) -> int:
@@ -130,29 +135,30 @@ class TestRewrite:
         assert state.rows == 10
         assert unfilled(db) == 0
 
-    def test_a_failed_batch_is_tried_again_by_the_next_run(self, db: Session) -> None:
+    def test_a_failed_batch_is_tried_again_by_the_next_run(self, db: Session, mocker: MockerFixture) -> None:
         alice, bob = UserFactory(), UserFactory()
         stored_before_short_ids(db, alice, "Watch", 3)
         stored_before_short_ids(db, bob, "Ring", 3)
         watch = db.query(DataSource.id).filter(DataSource.device_model == "Watch").scalar()
-        with failing(watch, times=1):
-            _, finished = task.rewrite(db, budget_seconds=60)
-            assert not finished
+        failing(mocker, watch, times=1)
+        _, finished = task.rewrite(db, budget_seconds=60)
+        assert not finished
 
-            state, finished = task.rewrite(db, budget_seconds=60)
+        state, finished = task.rewrite(db, budget_seconds=60)
 
         assert finished
         assert (state.rows, state.failed) == (12, 0)
         assert unfilled(db) == 0
 
-    def test_a_source_that_keeps_failing_is_skipped_and_counted(self, db: Session) -> None:
+    def test_a_source_that_keeps_failing_is_skipped_and_counted(self, db: Session, mocker: MockerFixture) -> None:
         alice, bob = UserFactory(), UserFactory()
         stored_before_short_ids(db, alice, "Watch", 2)
         stored_before_short_ids(db, bob, "Ring", 2)
         watch = db.query(DataSource.id).filter(DataSource.device_model == "Watch").scalar()
 
-        with failing(watch):
-            runs = [task.rewrite(db, budget_seconds=60)[1] for _ in range(task.ATTEMPTS)]
+        failing(mocker, watch)
+
+        runs = [task.rewrite(db, budget_seconds=60)[1] for _ in range(task.ATTEMPTS)]
         state = task.RewriteState.loads(get_redis_client().get(task._STATE_KEY))
 
         assert runs == [False] * (task.ATTEMPTS - 1) + [True]
@@ -160,51 +166,52 @@ class TestRewrite:
         assert unfilled(db) == 4
 
 
-class TestTask:
-    def run(self, db: Session) -> dict:
-        with (
-            patch.object(task, "SessionLocal", return_value=nullcontext(db)),
-            patch.object(task.rewrite_series_short_ids, "apply_async") as queued,
-        ):
-            result = task.rewrite_series_short_ids()
-        self.queued = queued.called
-        return result
+@pytest.fixture
+def queued(db: Session, mocker: MockerFixture) -> MagicMock:
+    mocker.patch.object(task, "SessionLocal", return_value=nullcontext(db))
+    return mocker.patch.object(task.rewrite_series_short_ids, "apply_async")
 
-    def test_a_finished_pass_is_recorded_and_not_queued_again(self, db: Session) -> None:
+
+class TestTask:
+    def test_a_finished_pass_is_recorded_and_not_queued_again(self, db: Session, queued: MagicMock) -> None:
         stored_before_short_ids(db, UserFactory(), "Watch", 2)
 
-        result = self.run(db)
+        result = task.rewrite_series_short_ids()
 
         assert result == {"finished": True, "rows": 4, "failed": 0}
-        assert not self.queued
+        assert not queued.called
         migrations = DataMigrationRepository()
         assert migrations.is_completed(db, task.MIGRATION)
         assert migrations.is_completed(db, task.STARTED)
-        assert self.run(db) == {"skipped": "done"}
+        assert task.rewrite_series_short_ids() == {"skipped": "done"}
 
-    def test_a_pass_with_a_skipped_source_is_not_recorded_and_starts_over(self, db: Session) -> None:
+    def test_a_pass_with_a_skipped_source_is_not_recorded_and_starts_over(
+        self, db: Session, queued: MagicMock, mocker: MockerFixture
+    ) -> None:
         stored_before_short_ids(db, UserFactory(), "Watch", 2)
+        broken = mocker.patch.object(SeriesShortIdRepository, "fill_batch", side_effect=RuntimeError("lock timeout"))
 
-        with patch.object(SeriesShortIdRepository, "fill_batch", side_effect=RuntimeError("lock timeout")):
-            results = [self.run(db) for _ in range(task.ATTEMPTS)]
+        results = [task.rewrite_series_short_ids() for _ in range(task.ATTEMPTS)]
+        mocker.stop(broken)
 
         assert results[-1] == {"finished": True, "rows": 0, "failed": 1}
         assert not DataMigrationRepository().is_completed(db, task.MIGRATION)
-        assert self.run(db) == {"finished": True, "rows": 4, "failed": 0}
+        assert task.rewrite_series_short_ids() == {"finished": True, "rows": 4, "failed": 0}
 
-    def test_an_unfinished_run_queues_the_next(self, db: Session) -> None:
+    def test_an_unfinished_run_queues_the_next(self, db: Session, queued: MagicMock, mocker: MockerFixture) -> None:
         stored_before_short_ids(db, UserFactory(), "Watch", 5)
+        mocker.patch.object(task, "_BUDGET_SECONDS", 0)
 
-        with patch.object(task, "_BUDGET_SECONDS", 0):
-            result = self.run(db)
+        result = task.rewrite_series_short_ids()
 
         assert result["finished"] is False
-        assert self.queued
+        assert queued.called
 
-    def test_a_second_run_waits_for_the_first(self, db: Session) -> None:
+    @pytest.mark.usefixtures("queued")
+    def test_a_second_run_waits_for_the_first(self) -> None:
         holder = redis_lock.acquire(task._LOCK_KEY, 60)
         try:
-            assert self.run(db) == {"skipped": "previous_run_in_progress"}
+            assert task.rewrite_series_short_ids() == {"skipped": "previous_run_in_progress"}
         finally:
             redis_lock.release(task._LOCK_KEY, holder)
 
