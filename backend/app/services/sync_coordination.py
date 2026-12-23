@@ -24,7 +24,7 @@ Redis keys (scoped to provider + provider_user_id + scope):
 """
 
 import threading
-from typing import cast
+from typing import Literal, cast
 from uuid import UUID, uuid4
 
 from app.config import settings
@@ -50,8 +50,20 @@ else
 end
 """
 
-# Release the lock with the stored token and return that token. One script, so a Redis error
-# leaves either every key or none, and the caller can retry. KEYS[3] is optional.
+# Persist a terminal outcome bound to the user's currently stored primary token in one
+# atomic script so a concurrent release cannot leave an orphaned outcome key behind.
+_STORE_OUTCOME_LUA = """
+local token = redis.call("get", KEYS[1])
+if not token then
+    return 0
+end
+redis.call("set", ARGV[1] .. token, ARGV[3], "EX", ARGV[2])
+return 1
+"""
+
+# Release the lock with the stored token, consume any persisted outcome for that token,
+# and return {token, outcome}. One script, so a Redis error leaves either every key or
+# none, and the caller can retry without losing a stored failure. KEYS[3] is optional.
 _RELEASE_FOR_USER_LUA = """
 local token = redis.call("get", KEYS[2])
 if KEYS[3] then
@@ -64,7 +76,12 @@ redis.call("del", KEYS[2])
 if redis.call("get", KEYS[1]) == ARGV[1] .. ":" .. token then
     redis.call("del", KEYS[1])
 end
-return token
+local outcome_key = ARGV[2] .. token
+local outcome = redis.call("get", outcome_key)
+if outcome then
+    redis.call("del", outcome_key)
+end
+return {token, outcome or false}
 """
 
 # Extend a lease we still own; if it lapsed unclaimed (Redis was unreachable for longer than
@@ -79,15 +96,6 @@ end
 return 0
 """
 
-# Atomically read and delete a key (works across Redis versions without requiring GETDEL).
-_CONSUME_LUA = """
-local value = redis.call("get", KEYS[1])
-if value then
-    redis.call("del", KEYS[1])
-end
-return value
-"""
-
 # Record a secondary run only while the primary it waits on still holds the lock. Once that
 # primary has released, no run can be added behind the one read of its secondaries.
 _REGISTER_LUA = """
@@ -98,6 +106,22 @@ redis.call("hset", KEYS[2], ARGV[2], ARGV[3])
 redis.call("expire", KEYS[2], ARGV[4])
 return 1
 """
+
+# Inspect whether run_id is registered with expected_primary:
+#   "registered"   - run_id is in expected_primary's secondaries hash
+#   "unregistered" - expected_primary still holds the lock and run_id is absent
+#   "released"     - expected_primary no longer holds the lock (it may already have closed run_id)
+_CHECK_REGISTRATION_LUA = """
+if redis.call("hexists", KEYS[2], ARGV[2]) == 1 then
+    return "registered"
+end
+if redis.call("get", KEYS[1]) == ARGV[1] then
+    return "unregistered"
+end
+return "released"
+"""
+
+RegistrationState = Literal["registered", "unregistered", "released"]
 
 
 def _primary_key(provider: str, provider_user_id: str, scope: str) -> str:
@@ -117,8 +141,8 @@ def _token_key(provider: str, provider_user_id: str, scope: str, user_id: UUID) 
     return f"{_PREFIX}:{provider}:{provider_user_id}:{scope}:token:{user_id}"
 
 
-def _outcome_key(provider: str, provider_user_id: str, scope: str, token: str) -> str:
-    return f"{_PREFIX}:{provider}:{provider_user_id}:{scope}:outcome:{token}"
+def _outcome_prefix(provider: str, provider_user_id: str, scope: str) -> str:
+    return f"{_PREFIX}:{provider}:{provider_user_id}:{scope}:outcome:"
 
 
 def try_become_primary(
@@ -292,31 +316,20 @@ def store_primary_outcome(
     *,
     scope: str = "pull",
 ) -> bool:
-    """Persist a terminal outcome bound to the user's currently stored primary token.
+    """Atomically persist a terminal outcome bound to the user's currently stored primary token.
 
     Returns True when a token existed and the outcome was recorded.
     """
-    client = get_redis_client()
-    raw_token = client.get(_token_key(provider, provider_user_id, scope, user_id))
-    if not raw_token:
-        return False
-    token = raw_token if isinstance(raw_token, str) else raw_token.decode()
-    client.setex(_outcome_key(provider, provider_user_id, scope, token), _LATE_RELEASE_TTL, outcome)
-    return True
-
-
-def consume_primary_outcome(
-    provider: str,
-    provider_user_id: str,
-    token: str,
-    *,
-    scope: str = "pull",
-) -> str | None:
-    """Atomically read and delete any persisted terminal outcome for *token*."""
-    raw = get_redis_client().eval(_CONSUME_LUA, 1, _outcome_key(provider, provider_user_id, scope, token))
-    if raw is None:
-        return None
-    return raw if isinstance(raw, str) else raw.decode()
+    return bool(
+        get_redis_client().eval(
+            _STORE_OUTCOME_LUA,
+            1,
+            _token_key(provider, provider_user_id, scope, user_id),
+            _outcome_prefix(provider, provider_user_id, scope),
+            _LATE_RELEASE_TTL,
+            outcome,
+        )
+    )
 
 
 def release_primary_for_user(
@@ -326,14 +339,14 @@ def release_primary_for_user(
     *,
     scope: str = "pull",
     cleanup_key: str | None = None,
-) -> str | None:
-    """Release the primary lock using the persisted token.
+) -> tuple[str, str | None] | None:
+    """Release the primary lock using the persisted token and consume any stored outcome.
 
     Atomically reads and deletes the token stored by :func:`store_primary_token`,
-    and releases the primary lock if that token still holds it. *cleanup_key* is
-    deleted in the same step, also when no token was stored.
-    Returns the token, which identifies this primary's own secondaries, or None
-    when none was stored.
+    releases the primary lock if that token still holds it, and reads and deletes any
+    persisted outcome for that token. *cleanup_key* is deleted in the same step, also
+    when no token was stored.
+    Returns ``(token, outcome)``, or None when no token was stored.
     """
     keys = [
         _primary_key(provider, provider_user_id, scope),
@@ -341,7 +354,39 @@ def release_primary_for_user(
     ]
     if cleanup_key is not None:
         keys.append(cleanup_key)
-    return cast(str | None, get_redis_client().eval(_RELEASE_FOR_USER_LUA, len(keys), *keys, str(user_id)))
+    raw = cast(
+        list[str | bytes | None] | None,
+        get_redis_client().eval(
+            _RELEASE_FOR_USER_LUA,
+            len(keys),
+            *keys,
+            str(user_id),
+            _outcome_prefix(provider, provider_user_id, scope),
+        ),
+    )
+    if not raw:
+        return None
+    raw_token, raw_outcome = raw
+    if raw_token is None:
+        return None
+    token = raw_token if isinstance(raw_token, str) else raw_token.decode()
+    outcome: str | None = None
+    if raw_outcome is not None:
+        outcome = raw_outcome if isinstance(raw_outcome, str) else raw_outcome.decode()
+    return token, outcome
+
+
+def get_primary_lock_value(
+    provider: str,
+    provider_user_id: str,
+    *,
+    scope: str = "pull",
+) -> str | None:
+    """Return the current primary lock value ``{user_id}:{token}``, or None if unlocked."""
+    raw = get_redis_client().get(_primary_key(provider, provider_user_id, scope))
+    if not raw:
+        return None
+    return raw if isinstance(raw, str) else raw.decode()
 
 
 def register_secondary(
@@ -351,19 +396,29 @@ def register_secondary(
     *,
     run_id: str,
     scope: str = "pull",
+    expected_primary: str | None = None,
 ) -> bool:
     """Register *run_id* of *user_id* with the primary that holds the lock right now.
 
+    When *expected_primary* (``{primary_user_id}:{token}``) is provided, registration
+    succeeds only if that exact primary still holds the lock.
     Returns False when no primary holds it (or it changed hands meanwhile), so nobody
     would close the run: the caller should try to become primary again.
     """
     client = get_redis_client()
     primary_key = _primary_key(provider, provider_user_id, scope)
-    raw = client.get(primary_key)
-    if not raw:
-        return False
-    primary = raw if isinstance(raw, str) else raw.decode()
+    if expected_primary is None:
+        raw = client.get(primary_key)
+        if not raw:
+            return False
+        primary = raw if isinstance(raw, str) else raw.decode()
+    else:
+        if not expected_primary:
+            return False
+        primary = expected_primary
     token = primary.rpartition(":")[2]
+    if not token:
+        return False
     return bool(
         client.eval(
             _REGISTER_LUA,
@@ -376,6 +431,37 @@ def register_secondary(
             _LATE_RELEASE_TTL,
         )
     )
+
+
+def check_secondary_registration(
+    provider: str,
+    provider_user_id: str,
+    expected_primary: str,
+    run_id: str,
+    *,
+    scope: str = "pull",
+) -> RegistrationState:
+    """Check whether *run_id* is registered under *expected_primary*.
+
+    Used after an ambiguous or failed :func:`register_secondary` call to avoid
+    cancelling a run that the primary already owns or has already closed.
+    """
+    token = expected_primary.rpartition(":")[2]
+    if not token:
+        return "released"
+    raw = cast(
+        str | bytes,
+        get_redis_client().eval(
+            _CHECK_REGISTRATION_LUA,
+            2,
+            _primary_key(provider, provider_user_id, scope),
+            _secondaries_key(provider, provider_user_id, scope, token),
+            expected_primary,
+            run_id,
+        ),
+    )
+    state = raw if isinstance(raw, str) else raw.decode()
+    return cast(RegistrationState, state)
 
 
 def get_secondary_runs(

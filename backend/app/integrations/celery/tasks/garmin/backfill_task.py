@@ -8,9 +8,10 @@ Timeout detection lives in ``backfill_timeout``.
 Redis state management lives in ``app.services.providers.garmin.backfill_state``.
 """
 
+import contextlib
 import json
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from celery import shared_task
@@ -19,6 +20,7 @@ from app.constants.celery_tasks import CeleryTask
 from app.database import SessionLocal
 from app.integrations.celery.tasks.garmin.backfill_trigger import trigger_backfill_for_type
 from app.integrations.redis_client import get_redis_client
+from app.repositories.sync_run_repository import SyncRunRepository
 from app.repositories.user_connection_repository import UserConnectionRepository
 from app.schemas.sync_status import SyncScope, SyncSource, SyncStatus
 from app.services.providers.garmin.backfill_config import (
@@ -52,8 +54,9 @@ from app.services.providers.garmin.backfill_state import (
 )
 from app.services.providers.garmin.oauth import is_garmin_permission_scope
 from app.services.sync_coordination import (
+    check_secondary_registration,
     clear_secondaries,
-    consume_primary_outcome,
+    get_primary_lock_value,
     get_secondary_runs,
     register_secondary,
     release_primary_for_user,
@@ -62,6 +65,7 @@ from app.services.sync_coordination import (
     try_become_primary,
 )
 from app.services.sync_status_service import (
+    _run_key,
     emit_sync_cancelled,
     emit_sync_completed,
     emit_sync_failed,
@@ -107,28 +111,24 @@ def _release_shared_backfill_primary(
     # The mapping goes together with the lock. Deleted earlier, a failed release could not be retried;
     # deleted later, it could be the new value of this user's next backfill.
     # Release before the read: nobody can register with this token afterwards, so the read is complete.
-    token = release_primary_for_user(
+    released = release_primary_for_user(
         "garmin", provider_user_id, UUID(user_id), scope="backfill", cleanup_key=mapping_key
     )
-    if not token:
+    if not released:
         return
-
-    try:
-        raw_outcome = consume_primary_outcome("garmin", provider_user_id, token, scope="backfill")
-    except Exception as exc:
-        logger.error(
-            "Failed to consume persisted backfill outcome",
-            provider="garmin",
-            user_id=user_id,
-            exc_info=exc,
-        )
-        raw_outcome = None
+    token, raw_outcome = released
 
     if error is None and overall_status == SyncStatus.SUCCESS and raw_outcome:
         try:
             persisted = json.loads(raw_outcome)
-            overall_status = SyncStatus(persisted["status"])
-            error = persisted.get("error")
+            if not isinstance(persisted, dict):
+                raise TypeError("Persisted backfill outcome must be a JSON object")
+            persisted_status = SyncStatus(persisted["status"])
+            persisted_error = persisted.get("error")
+            if persisted_error is not None and not isinstance(persisted_error, str):
+                raise TypeError("Persisted backfill outcome error must be a string or null")
+            overall_status = persisted_status
+            error = persisted_error
         except (ValueError, KeyError, TypeError) as exc:
             logger.error(
                 "Malformed persisted backfill outcome",
@@ -136,6 +136,8 @@ def _release_shared_backfill_primary(
                 user_id=user_id,
                 exc_info=exc,
             )
+            overall_status = SyncStatus.FAILED
+            error = "Malformed persisted backfill outcome"
 
     if _close_secondary_runs(user_id, provider_user_id, token, overall_status=overall_status, error=error):
         clear_secondaries("garmin", provider_user_id, token, scope="backfill")
@@ -231,6 +233,98 @@ def _cancel_unregistered_secondary_run(
         )
 
 
+def _is_secondary_run_closed(run_id: str) -> bool | None:
+    """Return True if *run_id* already has a terminal status in Redis or Postgres.
+
+    Returns False only when both stores were checked without error and neither
+    recorded a terminal status; returns None when an error prevents ruling out closure.
+    """
+    indeterminate = False
+    try:
+        raw = get_redis_client().get(_run_key(run_id))
+        if raw:
+            payload = json.loads(raw if isinstance(raw, str) else raw.decode())
+            if isinstance(payload, dict) and (
+                payload.get("ended_at") is not None
+                or (payload.get("status") is not None and payload.get("status") != SyncStatus.IN_PROGRESS.value)
+            ):
+                return True
+    except Exception as exc:
+        logger.error(
+            "Failed to inspect secondary run status in Redis",
+            provider="garmin",
+            run_id=run_id,
+            exc_info=exc,
+        )
+        indeterminate = True
+
+    try:
+        with SessionLocal() as db:
+            run = SyncRunRepository().get_by_run_key(db, run_id)
+            if run is not None and (run.ended_at is not None or run.status != SyncStatus.IN_PROGRESS):
+                return True
+    except Exception as exc:
+        logger.error(
+            "Failed to inspect secondary run status in Postgres",
+            provider="garmin",
+            run_id=run_id,
+            exc_info=exc,
+        )
+        indeterminate = True
+
+    return None if indeterminate else False
+
+
+def _reconcile_secondary_registration(
+    provider_user_id: str,
+    user_id: UUID,
+    *,
+    run_id: str,
+    primary_user_id: UUID | None,
+    expected_primary: str,
+    trace_id: str,
+) -> Literal["registered", "closed", "cancelled", "unknown"]:
+    """Verify whether *run_id* was registered or already closed before emitting CANCELLED."""
+    if not expected_primary:
+        _cancel_unregistered_secondary_run(
+            user_id,
+            run_id=run_id,
+            primary_user_id=primary_user_id,
+            trace_id=trace_id,
+        )
+        return "cancelled"
+
+    try:
+        state = check_secondary_registration("garmin", provider_user_id, expected_primary, run_id, scope="backfill")
+    except Exception as exc:
+        logger.error(
+            "Failed to verify secondary registration state; skipping cancellation",
+            provider="garmin",
+            user_id=str(user_id),
+            run_id=run_id,
+            exc_info=exc,
+        )
+        return "unknown"
+
+    if state == "registered":
+        return "registered"
+
+    if state == "released":
+        closed = _is_secondary_run_closed(run_id)
+        if closed is True:
+            return "closed"
+        if closed is None:
+            return "unknown"
+
+    _cancel_unregistered_secondary_run(
+        user_id,
+        run_id=run_id,
+        primary_user_id=primary_user_id,
+        trace_id=trace_id,
+    )
+    return "cancelled"
+
+
 def _join_shared_backfill(
     provider_user_id: str,
     user_id: UUID,
@@ -239,8 +333,9 @@ def _join_shared_backfill(
     """Win the shared backfill lock, or open and register a secondary run with the primary that holds it.
 
     Emits STARTED before registering so a primary releasing immediately after registration
-    cannot have its terminal event overwritten by a later STARTED. Any failed registration
-    closes its run_id before retrying or propagating.
+    cannot have its terminal event overwritten by a later STARTED. Any unconfirmed registration
+    is reconciled against Redis/Postgres before cancelling so an already-registered or closed
+    run never has its terminal status overwritten by CANCELLED.
 
     Returns ``(token, None)`` as primary and ``(None, primary_user_id)`` as secondary.
     """
@@ -249,10 +344,14 @@ def _join_shared_backfill(
         won, token, primary_user_id = try_become_primary("garmin", provider_user_id, user_id, scope="backfill")
         if won:
             return token, None
+        expected_primary = get_primary_lock_value("garmin", provider_user_id, scope="backfill") or ""
+        if expected_primary:
+            with contextlib.suppress(ValueError):
+                primary_user_id = UUID(expected_primary.split(":", 1)[0])
         attempt += 1
-        # Distinct run_id per attempt so a cancelled attempt never collides with a retry
-        # or a promoted primary run (SyncRun.ended_at is sticky once recorded).
-        sec_run_id = f"garmin_backfill_{user_id}_{trace_id}_linked_{attempt}"
+        # Distinct run_id per attempt (<= 64 chars to fit SyncRun.run_key) so a cancelled
+        # attempt never collides with a retry or a promoted primary run (SyncRun.ended_at is sticky).
+        sec_run_id = f"garmin_backfill_{user_id}_{trace_id[:4]}_l{attempt}"
         emit_sync_started(
             user_id,
             "garmin",
@@ -267,23 +366,38 @@ def _join_shared_backfill(
             },
         )
         try:
-            registered = register_secondary("garmin", provider_user_id, user_id, run_id=sec_run_id, scope="backfill")
+            registered = register_secondary(
+                "garmin",
+                provider_user_id,
+                user_id,
+                run_id=sec_run_id,
+                scope="backfill",
+                expected_primary=expected_primary,
+            )
         except Exception:
-            _cancel_unregistered_secondary_run(
+            outcome = _reconcile_secondary_registration(
+                provider_user_id,
                 user_id,
                 run_id=sec_run_id,
                 primary_user_id=primary_user_id,
+                expected_primary=expected_primary,
                 trace_id=trace_id,
             )
+            if outcome in ("registered", "closed"):
+                return None, primary_user_id
             raise
         if registered:
             return None, primary_user_id
-        _cancel_unregistered_secondary_run(
+        outcome = _reconcile_secondary_registration(
+            provider_user_id,
             user_id,
             run_id=sec_run_id,
             primary_user_id=primary_user_id,
+            expected_primary=expected_primary,
             trace_id=trace_id,
         )
+        if outcome in ("registered", "closed"):
+            return None, primary_user_id
         # The primary finished between the two calls, so the lock is up for grabs again.
 
 
@@ -415,26 +529,41 @@ def start_full_backfill(user_id: str, since: str | None = None) -> dict[str, Any
                         "primary_user_id": user_id,
                     },
                 )
+                expected_primary = f"{user_id}:{shared_token}"
                 try:
                     registered = register_secondary(
-                        "garmin", connection.provider_user_id, conn.user_id, run_id=sec_run_id, scope="backfill"
+                        "garmin",
+                        connection.provider_user_id,
+                        conn.user_id,
+                        run_id=sec_run_id,
+                        scope="backfill",
+                        expected_primary=expected_primary,
                     )
                 except Exception:
-                    _cancel_unregistered_secondary_run(
+                    outcome = _reconcile_secondary_registration(
+                        connection.provider_user_id,
                         conn.user_id,
                         run_id=sec_run_id,
                         primary_user_id=UUID(user_id),
+                        expected_primary=expected_primary,
                         trace_id=sec_trace_id,
                     )
-                    raise
-                if not registered:
-                    _cancel_unregistered_secondary_run(
-                        conn.user_id,
-                        run_id=sec_run_id,
-                        primary_user_id=UUID(user_id),
-                        trace_id=sec_trace_id,
-                    )
-                    break  # Lock already gone: nobody would close the run
+                    if outcome == "closed":
+                        break
+                    if outcome != "registered":
+                        raise
+                else:
+                    if not registered:
+                        outcome = _reconcile_secondary_registration(
+                            connection.provider_user_id,
+                            conn.user_id,
+                            run_id=sec_run_id,
+                            primary_user_id=UUID(user_id),
+                            expected_primary=expected_primary,
+                            trace_id=sec_trace_id,
+                        )
+                        if outcome != "registered":
+                            break  # Lock already gone: run was either closed or cancelled
                 logger.info(
                     "Notified linked profile of backfill start",
                     provider="garmin",

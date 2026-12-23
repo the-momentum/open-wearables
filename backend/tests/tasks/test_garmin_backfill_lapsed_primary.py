@@ -16,9 +16,14 @@ from app.integrations.celery.tasks.garmin.backfill_task import (
 )
 from app.integrations.celery.tasks.garmin.backfill_timeout import _finalize_chain_stop
 from app.integrations.redis_client import get_redis_client
+from app.repositories.sync_run_repository import SyncRunRepository
 from app.schemas.sync_status import SyncStatus
 from app.services.providers.garmin.backfill_state import _get_key
-from app.services.sync_coordination import register_secondary, release_primary_for_user
+from app.services.sync_coordination import (
+    register_secondary,
+    release_primary_for_user,
+    store_primary_outcome,
+)
 from tests.factories import UserConnectionFactory, UserFactory
 
 MODULE = "app.integrations.celery.tasks.garmin.backfill_task"
@@ -137,7 +142,7 @@ def test_backfill_restarted_during_release_can_still_release_its_own_lock(
     primary = profiles[0]
     _start(emit_event, primary, "started")
 
-    def release_then_restart(*args: Any, **kwargs: Any) -> str | None:
+    def release_then_restart(*args: Any, **kwargs: Any) -> tuple[str, str | None] | None:
         token = release_primary_for_user(*args, **kwargs)
         _start(emit_event, primary, "started")
         return token
@@ -271,11 +276,26 @@ def test_secondary_started_is_emitted_before_registration(
     first, second, waiting = profiles
     observed_before_register: list[tuple[UUID, str]] = []
 
-    def spy_register(provider: str, provider_user_id: str, user_id: UUID, *, run_id: str, scope: str = "pull") -> bool:
+    def spy_register(
+        provider: str,
+        provider_user_id: str,
+        user_id: UUID,
+        *,
+        run_id: str,
+        scope: str = "pull",
+        expected_primary: str | None = None,
+    ) -> bool:
         started_so_far = {(u, rid) for u, rid, _ in _runs(emit_event, SyncStatus.IN_PROGRESS)}
         assert (user_id, run_id) in started_so_far
         observed_before_register.append((user_id, run_id))
-        return register_secondary(provider, provider_user_id, user_id, run_id=run_id, scope=scope)
+        return register_secondary(
+            provider,
+            provider_user_id,
+            user_id,
+            run_id=run_id,
+            scope=scope,
+            expected_primary=expected_primary,
+        )
 
     mocker.patch(f"{MODULE}.register_secondary", autospec=True, side_effect=spy_register)
 
@@ -319,3 +339,173 @@ def test_failed_secondary_registration_closes_run(
 def test_register_secondary_needs_a_primary() -> None:
     assert not register_secondary("garmin", PROVIDER_USER_ID, uuid4(), run_id="run", scope="backfill")
     assert not get_redis_client().keys("linked_sync:*")
+
+
+def test_store_primary_outcome_is_atomic_and_requires_token(
+    profiles: list[UUID], emit_event: MagicMock, mocker: MockerFixture
+) -> None:
+    """store_primary_outcome must atomically require the token without a GET+SETEX race."""
+    primary = profiles[0]
+    redis = get_redis_client()
+    assert not store_primary_outcome("garmin", PROVIDER_USER_ID, primary, '{"status": "failed"}', scope="backfill")
+    assert not redis.keys("linked_sync:*:outcome:*")
+
+    _start(emit_event, primary, "started")
+    get_spy = mocker.spy(redis, "get")
+    setex_spy = mocker.spy(redis, "setex")
+    assert store_primary_outcome("garmin", PROVIDER_USER_ID, primary, '{"status": "failed"}', scope="backfill")
+    assert get_spy.call_count == 0
+    assert setex_spy.call_count == 0
+
+
+def test_persisted_outcome_consumed_atomically_with_release(
+    profiles: list[UUID], emit_event: MagicMock, mocker: MockerFixture
+) -> None:
+    """Consuming a persisted failure must happen inside the release Lua script, not a second Redis call."""
+    primary, *secondaries = profiles
+    opened = _start(emit_event, primary, "started")
+    redis = get_redis_client()
+
+    real_eval = redis.eval
+
+    def fail_on_lock_eval(script: str, numkeys: int, *args: Any) -> Any:
+        if LOCK_KEY in args:
+            raise ConnectionError("redis went away")
+        return real_eval(script, numkeys, *args)
+
+    outage = mocker.patch.object(redis, "eval", autospec=True, side_effect=fail_on_lock_eval)
+    with pytest.raises(ConnectionError):
+        _stop_on_error(primary)
+    mocker.stop(outage)
+
+    # Allow only the single release Lua eval; any second eval (separate consume step) fails.
+    eval_calls = 0
+
+    def allow_only_single_eval(script: str, numkeys: int, *args: Any) -> Any:
+        nonlocal eval_calls
+        eval_calls += 1
+        if eval_calls > 1:
+            raise ConnectionError("second eval should not happen")
+        return real_eval(script, numkeys, *args)
+
+    mocker.patch.object(redis, "eval", autospec=True, side_effect=allow_only_single_eval)
+    emit_event.reset_mock()
+    _finish(primary)
+
+    closed_events = {
+        call.kwargs["user_id"]: call.kwargs for call in emit_event.call_args_list if call.kwargs["status"] in CLOSED
+    }
+    for user in secondaries:
+        assert closed_events[user]["run_id"] == opened[user]
+        assert closed_events[user]["status"] == SyncStatus.FAILED
+        assert closed_events[user].get("error") == ERROR_MSG
+    assert not redis.keys("linked_sync:*")
+
+
+def test_malformed_persisted_outcome_fails_closed(profiles: list[UUID], emit_event: MagicMock) -> None:
+    """A corrupted persisted outcome payload must report FAILED instead of falling back to SUCCESS."""
+    primary, *secondaries = profiles
+    opened = _start(emit_event, primary, "started")
+    redis = get_redis_client()
+    token = redis.get(f"linked_sync:garmin:{PROVIDER_USER_ID}:backfill:token:{primary}")
+    assert isinstance(token, str)
+    redis.setex(f"linked_sync:garmin:{PROVIDER_USER_ID}:backfill:outcome:{token}", 3600, "{not-valid-json")
+
+    emit_event.reset_mock()
+    _finish(primary)
+
+    closed_events = {
+        call.kwargs["user_id"]: call.kwargs for call in emit_event.call_args_list if call.kwargs["status"] in CLOSED
+    }
+    for user in secondaries:
+        assert closed_events[user]["run_id"] == opened[user]
+        assert closed_events[user]["status"] == SyncStatus.FAILED
+        assert closed_events[user].get("error") == "Malformed persisted backfill outcome"
+
+
+def test_ambiguous_register_error_after_commit_preserves_registration(
+    profiles: list[UUID], emit_event: MagicMock, mocker: MockerFixture
+) -> None:
+    """If register_secondary committed before its reply was lost, neither site may emit CANCELLED."""
+    first, second, waiting = profiles
+
+    def commit_then_lose_reply(*args: Any, **kwargs: Any) -> bool:
+        assert register_secondary(*args, **kwargs)
+        raise ConnectionError("reply lost after Redis commit")
+
+    # Proactive site
+    mocker.patch(f"{MODULE}.register_secondary", autospec=True, side_effect=commit_then_lose_reply)
+    assert start_full_backfill(str(first))["status"] == "started"
+    assert not _runs(emit_event, SyncStatus.CANCELLED)
+
+    # Self-join site
+    emit_event.reset_mock()
+    assert start_full_backfill(str(waiting))["status"] == "secondary"
+    assert not _runs(emit_event, SyncStatus.CANCELLED)
+
+    # Primary failure still reaches all committed secondaries cleanly.
+    emit_event.reset_mock()
+    _stop_on_error(first)
+    failed_users = {user for user, _, status in _runs(emit_event, SyncStatus.FAILED)}
+    assert failed_users == {second, waiting}
+
+
+@pytest.mark.parametrize("outcome_mode", ["false_after_close", "error_after_close"])
+def test_register_reconciliation_does_not_overwrite_terminal_failure_in_db(
+    db: Session, mocker: MockerFixture, outcome_mode: str
+) -> None:
+    """If the primary already closed a committed secondary run, reconciliation must preserve FAILED."""
+    for target in (f"{MODULE}.SessionLocal", "app.services.sync_status_service.SessionLocal"):
+        session = mocker.patch(target, autospec=True)
+        session.return_value.__enter__.return_value = db
+        session.return_value.__exit__.return_value = None
+    mocker.patch(f"{MODULE}.trigger_backfill_for_type", autospec=True)
+    mocker.patch("app.services.sync_status_service._maybe_dispatch_outgoing_webhook", autospec=True)
+
+    users = [UserFactory() for _ in range(2)]
+    for user in users:
+        UserConnectionFactory(user=user, provider="garmin", provider_user_id=PROVIDER_USER_ID, scope=None)
+    first, second = [u.id for u in users]
+
+    assert start_full_backfill(str(first))["status"] == "started"
+
+    captured_run_ids: list[str] = []
+
+    def commit_then_primary_fails(*args: Any, **kwargs: Any) -> bool:
+        assert register_secondary(*args, **kwargs)
+        captured_run_ids.append(kwargs["run_id"])
+        _stop_on_error(first)
+        if outcome_mode == "error_after_close":
+            raise ConnectionError("reply lost after commit and primary close")
+        return False
+
+    mocker.patch(f"{MODULE}.register_secondary", autospec=True, side_effect=commit_then_primary_fails)
+    assert start_full_backfill(str(second))["status"] == "secondary"
+    assert len(captured_run_ids) == 1
+
+    run = SyncRunRepository().get_by_run_key(db, captured_run_ids[0])
+    assert run is not None
+    assert run.status == SyncStatus.FAILED
+    assert run.error == ERROR_MSG
+
+
+def test_unreachable_redis_during_reconciliation_does_not_blindly_cancel(
+    profiles: list[UUID], emit_event: MagicMock, mocker: MockerFixture
+) -> None:
+    """When Redis stays unreachable during reconciliation, do not blindly emit CANCELLED."""
+    first, _, waiting = profiles
+    assert start_full_backfill(str(first))["status"] == "started"
+
+    redis = get_redis_client()
+    real_eval = redis.eval
+
+    def fail_registration_and_check(script: str, numkeys: int, *args: Any) -> Any:
+        if any(":secondaries:" in str(a) for a in args):
+            raise ConnectionError("redis unreachable")
+        return real_eval(script, numkeys, *args)
+
+    mocker.patch.object(redis, "eval", autospec=True, side_effect=fail_registration_and_check)
+    emit_event.reset_mock()
+    with pytest.raises(ConnectionError):
+        start_full_backfill(str(waiting))
+    assert not _runs(emit_event, SyncStatus.CANCELLED)
