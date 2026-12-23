@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Any
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -12,11 +13,14 @@ from sqlalchemy.orm import Session
 
 from app.constants.sleep import SleepStageType
 from app.models import EventRecord, EventRecordAggregate, SeriesAggregate
+from app.repositories.data_point_series_repository import WriteCounts
 from app.schemas.enums import SeriesType, get_series_type_id
 from app.schemas.providers.oura.imports import OuraMetJSON
+from app.schemas.sync_status import SyncStatus
 from app.services.providers.oura.coverage import ACTIVITY_SERIES
 from app.services.providers.oura.data_247 import Oura247Data
 from app.services.providers.oura.strategy import OuraStrategy
+from app.services.providers.sync_247_result import Sync247Run
 
 
 class TestOura247SleepNormalization:
@@ -588,3 +592,127 @@ def test_nightly_scalars_point_at_the_stored_sleep(db: Session) -> None:
     assert {row.record_id for row in rows.values()} == {sleep.id}
     assert rows[get_series_type_id(SeriesType.respiratory_rate)].avg == Decimal("14.5")
     assert rows[get_series_type_id(SeriesType.resting_heart_rate)].avg == Decimal("48")
+
+
+class TestOura247HeartRateChunks:
+    """A long heart rate sync fetches and saves one 30-day chunk at a time."""
+
+    @pytest.fixture
+    def data_247(self) -> Oura247Data:
+        return OuraStrategy().data_247
+
+    def test_chunks_cover_the_window_in_30_day_steps(self, data_247: Oura247Data, mocker: MockerFixture) -> None:
+        paginate = mocker.patch.object(data_247, "_paginate", return_value=[])
+        start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+        end = datetime(2025, 3, 1, tzinfo=timezone.utc)
+
+        chunks = list(data_247.iter_heart_rate_chunks(MagicMock(), uuid4(), start, end))
+
+        assert len(chunks) == 2
+        windows = [
+            (
+                datetime.fromisoformat(call.args[3]["start_datetime"]),
+                datetime.fromisoformat(call.args[3]["end_datetime"]),
+            )
+            for call in paginate.call_args_list
+        ]
+        assert windows == [
+            (datetime(2025, 1, 1, tzinfo=timezone.utc), datetime(2025, 1, 31, tzinfo=timezone.utc)),
+            (datetime(2025, 1, 31, tzinfo=timezone.utc), datetime(2025, 3, 1, tzinfo=timezone.utc)),
+        ]
+
+    def test_saves_a_chunk_before_requesting_the_next(self, data_247: Oura247Data, mocker: MockerFixture) -> None:
+        events: list[str] = []
+
+        def fake_paginate(db: object, user_id: object, endpoint: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+            events.append("fetch")
+            return [{"bpm": 61, "timestamp": params["start_datetime"]}]
+
+        def fake_save(db: object, user_id: object, raw_data: list[dict[str, Any]]) -> WriteCounts:
+            events.append(f"save {len(raw_data)}")
+            return WriteCounts(len(raw_data), 0)
+
+        mocker.patch.object(data_247, "_paginate", side_effect=fake_paginate)
+        mocker.patch.object(data_247, "save_heart_rate_data", side_effect=fake_save)
+
+        run = Sync247Run("oura", MagicMock(), uuid4())
+        data_247.save_heart_rate_window(
+            run,
+            MagicMock(),
+            uuid4(),
+            datetime(2025, 1, 1, tzinfo=timezone.utc),
+            datetime(2025, 3, 1, tzinfo=timezone.utc),
+        )
+
+        assert events == ["fetch", "save 1", "fetch", "save 1"]
+        assert run.result.outcomes["heart_rate"].rows_written == 2
+
+    def test_a_later_chunk_failure_keeps_the_counts_of_the_earlier_chunks(
+        self, data_247: Oura247Data, mocker: MockerFixture
+    ) -> None:
+        """The chunks saved before a failing request stay on the run, and the failure is still reported."""
+        requests: list[dict[str, Any]] = []
+
+        def fake_paginate(db: object, user_id: object, endpoint: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+            if endpoint != "/v2/usercollection/heartrate":
+                raise RuntimeError("not under test")
+            requests.append(params)
+            if len(requests) == 2:  # the second window's first request fails
+                raise RuntimeError("upstream 500")
+            return [{"bpm": 61, "timestamp": params["start_datetime"]}]
+
+        mocker.patch.object(data_247, "_paginate", side_effect=fake_paginate)
+        mocker.patch.object(data_247, "_make_api_request", side_effect=RuntimeError("not under test"))
+        mocker.patch.object(
+            data_247,
+            "save_heart_rate_data",
+            side_effect=lambda db, user_id, raw_data: WriteCounts(len(raw_data), 0),
+        )
+
+        result = data_247.load_and_save_all(
+            MagicMock(),
+            uuid4(),
+            datetime(2025, 1, 1, tzinfo=timezone.utc),
+            datetime(2025, 3, 1, tzinfo=timezone.utc),
+        )
+
+        outcome = result.outcomes["heart_rate"]
+        assert len(requests) == 2  # the second window was requested and failed
+        assert outcome.rows_written == 1  # the first chunk's row, not zeroed by the failed chunk
+        assert outcome.status is SyncStatus.PARTIAL  # the kept counts and the failure are both reported
+        assert outcome.error_codes == ("RuntimeError",)
+
+    def test_get_heart_rate_data_still_flattens_the_chunks(self, data_247: Oura247Data, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            data_247,
+            "_paginate",
+            side_effect=[
+                [{"bpm": 60, "timestamp": "2025-01-02T00:00:00Z"}],
+                [{"bpm": 62, "timestamp": "2025-02-02T00:00:00Z"}],
+            ],
+        )
+
+        raw = data_247.get_heart_rate_data(
+            MagicMock(), uuid4(), datetime(2025, 1, 1, tzinfo=timezone.utc), datetime(2025, 3, 1, tzinfo=timezone.utc)
+        )
+
+        assert [item["bpm"] for item in raw] == [60, 62]
+
+    def test_a_failed_chunk_resets_the_session_before_recording_the_failure(
+        self, data_247: Oura247Data, mocker: MockerFixture
+    ) -> None:
+        """The caller commits again after the run, so a chunk that left the session unusable must be reset first."""
+        calls: list[str] = []
+        db = MagicMock()
+        db.is_active = False
+        db.rollback.side_effect = lambda: calls.append("rollback")
+        run = MagicMock()
+        run.fail.side_effect = lambda *args, **kwargs: calls.append("fail")
+        mocker.patch.object(data_247, "_paginate", side_effect=RuntimeError("upstream 500"))
+        mocker.patch.object(data_247, "_make_api_request", side_effect=RuntimeError("not under test"))
+
+        data_247.save_heart_rate_window(
+            run, db, uuid4(), datetime(2025, 1, 1, tzinfo=timezone.utc), datetime(2025, 3, 1, tzinfo=timezone.utc)
+        )
+
+        assert calls == ["rollback", "fail"]
