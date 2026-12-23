@@ -33,18 +33,21 @@ BATCH_ROWS = 10_000
 _SOURCES_PER_QUERY = 100
 # After each batch the run rests as long as the batch took, leaving the database at least half its time.
 REST_PER_BATCH = 1.0
+# A batch that fails (most often a lock held by a sync) is tried again by the next run before its source is skipped.
+ATTEMPTS = 3
 _FIRST = UUID(int=0)
 
 
 @dataclass(frozen=True)
 class RewriteState:
     """Where the pass is: the source it works on or finished last, the last key done in it (None once the source is
-    done), and what the pass did so far."""
+    done), what the pass did so far and how often the next batch failed."""
 
     source: UUID = _FIRST
     key: SampleKey | None = None
     rows: int = 0
     failed: int = 0
+    attempts: int = 0
 
     def dumps(self) -> str:
         key = [self.key.series_type_definition_id, self.key.recorded_at.isoformat()] if self.key else None
@@ -56,7 +59,7 @@ class RewriteState:
             return cls()
         data = json.loads(raw)
         key = SampleKey(data["key"][0], datetime.fromisoformat(data["key"][1])) if data["key"] else None
-        return cls(UUID(data["source"]), key, data["rows"], data["failed"])
+        return cls(UUID(data["source"]), key, data["rows"], data["failed"], data["attempts"])
 
 
 @shared_task(name=CeleryTask.REWRITE_SERIES_SHORT_IDS, soft_time_limit=330, time_limit=360)
@@ -90,7 +93,8 @@ def rewrite(
     db: Session, budget_seconds: float, keep_alive: Callable[[], bool] = lambda: True
 ) -> tuple[RewriteState, bool]:
     """Fill the sources' samples from where the pass stands until the budget is spent or the lock is lost; True once
-    the pass reached the last source. Commits per batch; a source that fails is rolled back, logged and counted."""
+    the pass reached the last source. Commits per batch; a failed batch ends the run, and a source that fails
+    ATTEMPTS times in a row is skipped and counted."""
     deadline = time.monotonic() + budget_seconds
     redis = get_redis_client()
     state = RewriteState.loads(redis.get(_STATE_KEY))
@@ -108,9 +112,10 @@ def rewrite(
                     began = time.monotonic()
                     key, rows = repo.fill_batch(db, source, key, BATCH_ROWS)
                     db.commit()
-                    state = replace(state, source=source.id, key=key, rows=state.rows + rows)
+                    state = replace(state, source=source.id, key=key, rows=state.rows + rows, attempts=0)
                     redis.set(_STATE_KEY, state.dumps())
-                    time.sleep((time.monotonic() - began) * REST_PER_BATCH)
+                    now = time.monotonic()
+                    time.sleep(max(0.0, min((now - began) * REST_PER_BATCH, deadline - now)))
                     if key is not None and spent():
                         _log_run(state, started_rows, finished=False)
                         return state, False
@@ -118,8 +123,14 @@ def rewrite(
                 raise
             except Exception as exc:
                 db.rollback()
-                logger.error("Short id rewrite: a data source failed", exc_info=exc, data_source_id=str(source.id))
-                state = replace(state, source=source.id, key=None, failed=state.failed + 1)
+                logger.warning("Short id rewrite: a batch failed", exc_info=exc, data_source_id=str(source.id))
+                if state.attempts + 1 < ATTEMPTS:
+                    state = replace(state, attempts=state.attempts + 1)
+                    redis.set(_STATE_KEY, state.dumps())
+                    _log_run(state, started_rows, finished=False)
+                    return state, False
+                logger.error("Short id rewrite: a data source skipped", data_source_id=str(source.id))
+                state = replace(state, source=source.id, key=None, failed=state.failed + 1, attempts=0)
                 redis.set(_STATE_KEY, state.dumps())
             if spent():
                 _log_run(state, started_rows, finished=False)

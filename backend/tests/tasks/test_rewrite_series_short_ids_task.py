@@ -1,6 +1,9 @@
-from contextlib import nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
+from itertools import count
 from unittest.mock import patch
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
@@ -8,10 +11,11 @@ from sqlalchemy.orm import Session
 
 from app.integrations import redis_lock
 from app.integrations.celery.tasks import rewrite_series_short_ids_task as task
+from app.integrations.redis_client import get_redis_client
 from app.models import DataSource, SeriesSample, User
 from app.repositories.data_migration_repository import DataMigrationRepository
 from app.repositories.data_point_series_repository import DataPointSeriesRepository
-from app.repositories.series_short_id_repository import SeriesShortIdRepository
+from app.repositories.series_short_id_repository import BEFORE_FIRST, SeriesShortIdRepository
 from app.schemas.enums import SeriesType, get_series_type_id
 from app.schemas.model_crud.activities import TimeSeriesSampleCreate
 from tests.factories import UserFactory
@@ -60,6 +64,21 @@ def mismatched(db: Session) -> int:
                 IS DISTINCT FROM (u.short_id, d.short_id, s.series_type_definition_id::smallint)
         """)
     ).scalar_one()
+
+
+@contextmanager
+def failing(source_id: UUID, times: int | None = None) -> Iterator[None]:
+    """Fail every batch of the source, or ``times`` batches after its first."""
+    fill_batch = SeriesShortIdRepository.fill_batch
+    failures = count()
+
+    def fill_or_fail(self, db, source, after, limit):  # noqa: ANN001, ANN202
+        if source.id == source_id and (times is None or (after != BEFORE_FIRST and next(failures) < times)):
+            raise RuntimeError("lock timeout")
+        return fill_batch(self, db, source, after, limit)
+
+    with patch.object(SeriesShortIdRepository, "fill_batch", fill_or_fail):
+        yield
 
 
 def unfilled(db: Session) -> int:
@@ -111,22 +130,32 @@ class TestRewrite:
         assert state.rows == 10
         assert unfilled(db) == 0
 
-    def test_a_failing_source_is_counted_and_the_pass_goes_on(self, db: Session) -> None:
+    def test_a_failed_batch_is_tried_again_by_the_next_run(self, db: Session) -> None:
         alice, bob = UserFactory(), UserFactory()
-        stored_before_short_ids(db, alice, "Watch", 2)
-        stored_before_short_ids(db, bob, "Ring", 2)
-        failing = db.query(DataSource.id).filter(DataSource.device_model == "Watch").scalar()
-        fill_batch = SeriesShortIdRepository.fill_batch
+        stored_before_short_ids(db, alice, "Watch", 3)
+        stored_before_short_ids(db, bob, "Ring", 3)
+        watch = db.query(DataSource.id).filter(DataSource.device_model == "Watch").scalar()
+        with failing(watch, times=1):
+            _, finished = task.rewrite(db, budget_seconds=60)
+            assert not finished
 
-        def fail_one(self, db, source, after, limit):  # noqa: ANN001, ANN202
-            if source.id == failing:
-                raise RuntimeError("locked")
-            return fill_batch(self, db, source, after, limit)
-
-        with patch.object(SeriesShortIdRepository, "fill_batch", fail_one):
             state, finished = task.rewrite(db, budget_seconds=60)
 
         assert finished
+        assert (state.rows, state.failed) == (12, 0)
+        assert unfilled(db) == 0
+
+    def test_a_source_that_keeps_failing_is_skipped_and_counted(self, db: Session) -> None:
+        alice, bob = UserFactory(), UserFactory()
+        stored_before_short_ids(db, alice, "Watch", 2)
+        stored_before_short_ids(db, bob, "Ring", 2)
+        watch = db.query(DataSource.id).filter(DataSource.device_model == "Watch").scalar()
+
+        with failing(watch):
+            runs = [task.rewrite(db, budget_seconds=60)[1] for _ in range(task.ATTEMPTS)]
+        state = task.RewriteState.loads(get_redis_client().get(task._STATE_KEY))
+
+        assert runs == [False] * (task.ATTEMPTS - 1) + [True]
         assert state.failed == 1
         assert unfilled(db) == 4
 
@@ -153,12 +182,13 @@ class TestTask:
         assert migrations.is_completed(db, task.STARTED)
         assert self.run(db) == {"skipped": "done"}
 
-    def test_a_pass_with_a_failed_source_is_not_recorded_and_starts_over(self, db: Session) -> None:
+    def test_a_pass_with_a_skipped_source_is_not_recorded_and_starts_over(self, db: Session) -> None:
         stored_before_short_ids(db, UserFactory(), "Watch", 2)
 
-        with patch.object(SeriesShortIdRepository, "fill_batch", side_effect=RuntimeError("locked")):
-            assert self.run(db)["failed"] == 1
+        with patch.object(SeriesShortIdRepository, "fill_batch", side_effect=RuntimeError("lock timeout")):
+            results = [self.run(db) for _ in range(task.ATTEMPTS)]
 
+        assert results[-1] == {"finished": True, "rows": 0, "failed": 1}
         assert not DataMigrationRepository().is_completed(db, task.MIGRATION)
         assert self.run(db) == {"finished": True, "rows": 4, "failed": 0}
 

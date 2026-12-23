@@ -35,14 +35,21 @@ _BATCH_END = text(f"""
     ORDER BY series_type_definition_id, recorded_at OFFSET :limit - 1 LIMIT 1
 """)
 
+# Locks the batch in key order, as the series merge does, so a sync of the same source can't deadlock with it.
 # A rewritten row no longer carries the bytes of the columns dropped before; a filled one is left alone.
-_FILL = f"""
+_FILL = """
+    WITH batch AS (
+        SELECT ctid FROM series_sample WHERE {where} AND user_short_id IS NULL
+        ORDER BY series_type_definition_id, recorded_at FOR UPDATE
+    )
     UPDATE series_sample
     SET user_short_id = :user_short_id, source_short_id = :source_short_id, type_short_id = series_type_definition_id
-    WHERE {_AFTER} AND user_short_id IS NULL
+    WHERE ctid = ANY(ARRAY(SELECT ctid FROM batch)) AND user_short_id IS NULL
 """
-_FILL_UP_TO = text(_FILL + " AND (series_type_definition_id, recorded_at) <= (:end_type_id, :end_recorded_at)")
-_FILL_REST = text(_FILL)
+_FILL_UP_TO = text(
+    _FILL.format(where=f"{_AFTER} AND (series_type_definition_id, recorded_at) <= (:end_type_id, :end_recorded_at)")
+)
+_FILL_REST = text(_FILL.format(where=_AFTER))
 
 
 class SeriesShortIdRepository:
