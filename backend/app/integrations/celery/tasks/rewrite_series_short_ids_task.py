@@ -147,7 +147,11 @@ def _finish(db: Session, state: RewriteState) -> None:
     if state.failed:
         get_redis_client().delete(_STATE_KEY)
         return
-    started = db.get(DataMigration, STARTED)
+    # Locked, so a downgrade deleting it meanwhile either comes first or also deletes the marker written here
+    started = db.get(DataMigration, STARTED, with_for_update={"read": True})
+    if started is None:
+        db.rollback()
+        return
     DataMigrationRepository().mark_completed(db, MIGRATION)
     db.commit()
     get_redis_client().delete(_STATE_KEY)
@@ -155,7 +159,7 @@ def _finish(db: Session, state: RewriteState) -> None:
     logger.info(
         "Short id rewrite: done",
         rows=state.rows,
-        hours=round((time.time() - started.created_at.timestamp()) / 3600, 2) if started else None,
+        hours=round((time.time() - started.created_at.timestamp()) / 3600, 2),
         series_sample_bytes=size,
     )
 

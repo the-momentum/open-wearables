@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from itertools import count
@@ -216,6 +217,23 @@ class TestTask:
 
         assert result == {"finished": True, "rows": 4, "failed": 0}
         assert unfilled(db) == 0
+
+    @pytest.mark.usefixtures("queued")
+    def test_a_pass_reset_by_a_downgrade_meanwhile_is_not_recorded(self, db: Session, mocker: MockerFixture) -> None:
+        stored_before_short_ids(db, UserFactory(), "Watch", 2)
+        rewrite = task.rewrite
+
+        def rewrite_then_downgrade(
+            db: Session, budget_seconds: float, keep_alive: Callable[[], bool]
+        ) -> tuple[task.RewriteState, bool]:
+            result = rewrite(db, budget_seconds, keep_alive)
+            db.execute(text("DELETE FROM data_migration WHERE name = :name"), {"name": task.STARTED})
+            return result
+
+        mocker.patch.object(task, "rewrite", rewrite_then_downgrade)
+
+        assert task.rewrite_series_short_ids()["finished"] is True
+        assert not DataMigrationRepository().is_completed(db, task.MIGRATION)
 
     @pytest.mark.usefixtures("queued")
     def test_a_second_run_waits_for_the_first(self) -> None:
