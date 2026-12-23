@@ -8,6 +8,7 @@ Timeout detection lives in ``backfill_timeout``.
 Redis state management lives in ``app.services.providers.garmin.backfill_state``.
 """
 
+import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
@@ -52,13 +53,16 @@ from app.services.providers.garmin.backfill_state import (
 from app.services.providers.garmin.oauth import is_garmin_permission_scope
 from app.services.sync_coordination import (
     clear_secondaries,
+    consume_primary_outcome,
     get_secondary_runs,
     register_secondary,
     release_primary_for_user,
+    store_primary_outcome,
     store_primary_token,
     try_become_primary,
 )
 from app.services.sync_status_service import (
+    emit_sync_cancelled,
     emit_sync_completed,
     emit_sync_failed,
     emit_sync_progress,
@@ -87,13 +91,53 @@ def _release_shared_backfill_primary(
         return
     provider_user_id = raw if isinstance(raw, str) else raw.decode()
 
+    # Persist non-success outcomes under the current lock token before releasing so that if
+    # the release fails transiently and a later completion path retries with SUCCESS, secondaries
+    # still receive the original terminal failure and error message.
+    if error is not None or overall_status != SyncStatus.SUCCESS:
+        persisted_status = SyncStatus.FAILED if error is not None else overall_status
+        store_primary_outcome(
+            "garmin",
+            provider_user_id,
+            UUID(user_id),
+            json.dumps({"status": persisted_status.value, "error": error}),
+            scope="backfill",
+        )
+
     # The mapping goes together with the lock. Deleted earlier, a failed release could not be retried;
     # deleted later, it could be the new value of this user's next backfill.
     # Release before the read: nobody can register with this token afterwards, so the read is complete.
     token = release_primary_for_user(
         "garmin", provider_user_id, UUID(user_id), scope="backfill", cleanup_key=mapping_key
     )
-    if token and _close_secondary_runs(user_id, provider_user_id, token, overall_status=overall_status, error=error):
+    if not token:
+        return
+
+    try:
+        raw_outcome = consume_primary_outcome("garmin", provider_user_id, token, scope="backfill")
+    except Exception as exc:
+        logger.error(
+            "Failed to consume persisted backfill outcome",
+            provider="garmin",
+            user_id=user_id,
+            exc_info=exc,
+        )
+        raw_outcome = None
+
+    if error is None and overall_status == SyncStatus.SUCCESS and raw_outcome:
+        try:
+            persisted = json.loads(raw_outcome)
+            overall_status = SyncStatus(persisted["status"])
+            error = persisted.get("error")
+        except (ValueError, KeyError, TypeError) as exc:
+            logger.error(
+                "Malformed persisted backfill outcome",
+                provider="garmin",
+                user_id=user_id,
+                exc_info=exc,
+            )
+
+    if _close_secondary_runs(user_id, provider_user_id, token, overall_status=overall_status, error=error):
         clear_secondaries("garmin", provider_user_id, token, scope="backfill")
 
 
@@ -156,17 +200,90 @@ def _close_secondary_runs(
     return True
 
 
-def _join_shared_backfill(provider_user_id: str, user_id: UUID, run_id: str) -> tuple[str | None, UUID | None]:
-    """Win the shared backfill lock, or register *run_id* with the primary that holds it.
+def _cancel_unregistered_secondary_run(
+    user_id: UUID,
+    *,
+    run_id: str,
+    primary_user_id: UUID | None,
+    trace_id: str,
+) -> None:
+    """Close a secondary run whose registration did not succeed so it never stays IN_PROGRESS."""
+    try:
+        emit_sync_cancelled(
+            user_id,
+            "garmin",
+            SyncSource.LINKED_ACCOUNT,
+            run_id=run_id,
+            scope=SyncScope.HISTORICAL,
+            message="Linked Garmin backfill ended before registration",
+            metadata={
+                "trace_id": trace_id,
+                "primary_user_id": str(primary_user_id) if primary_user_id else None,
+            },
+        )
+    except Exception as exc:
+        logger.error(
+            "Failed to cancel unregistered backfill secondary run",
+            provider="garmin",
+            user_id=str(user_id),
+            run_id=run_id,
+            exc_info=exc,
+        )
+
+
+def _join_shared_backfill(
+    provider_user_id: str,
+    user_id: UUID,
+    trace_id: str,
+) -> tuple[str | None, UUID | None]:
+    """Win the shared backfill lock, or open and register a secondary run with the primary that holds it.
+
+    Emits STARTED before registering so a primary releasing immediately after registration
+    cannot have its terminal event overwritten by a later STARTED. Any failed registration
+    closes its run_id before retrying or propagating.
 
     Returns ``(token, None)`` as primary and ``(None, primary_user_id)`` as secondary.
     """
+    attempt = 0
     while True:
         won, token, primary_user_id = try_become_primary("garmin", provider_user_id, user_id, scope="backfill")
         if won:
             return token, None
-        if register_secondary("garmin", provider_user_id, user_id, run_id=run_id, scope="backfill"):
+        attempt += 1
+        # Distinct run_id per attempt so a cancelled attempt never collides with a retry
+        # or a promoted primary run (SyncRun.ended_at is sticky once recorded).
+        sec_run_id = f"garmin_backfill_{user_id}_{trace_id}_linked_{attempt}"
+        emit_sync_started(
+            user_id,
+            "garmin",
+            SyncSource.LINKED_ACCOUNT,
+            run_id=sec_run_id,
+            scope=SyncScope.HISTORICAL,
+            message="Garmin backfill running via linked OW profile",
+            primary_user_id=primary_user_id,
+            metadata={
+                "trace_id": trace_id,
+                "primary_user_id": str(primary_user_id) if primary_user_id else None,
+            },
+        )
+        try:
+            registered = register_secondary("garmin", provider_user_id, user_id, run_id=sec_run_id, scope="backfill")
+        except Exception:
+            _cancel_unregistered_secondary_run(
+                user_id,
+                run_id=sec_run_id,
+                primary_user_id=primary_user_id,
+                trace_id=trace_id,
+            )
+            raise
+        if registered:
             return None, primary_user_id
+        _cancel_unregistered_secondary_run(
+            user_id,
+            run_id=sec_run_id,
+            primary_user_id=primary_user_id,
+            trace_id=trace_id,
+        )
         # The primary finished between the two calls, so the lock is up for grabs again.
 
 
@@ -246,8 +363,11 @@ def start_full_backfill(user_id: str, since: str | None = None) -> dict[str, Any
     # profile should make the API calls.  Others register as secondaries and
     # receive data via webhook fan-out (activities.py / wellness.py).
     if connection.provider_user_id:
-        run_id = f"garmin_backfill_{user_id}_{trace_id}"
-        shared_token, existing_primary = _join_shared_backfill(connection.provider_user_id, UUID(user_id), run_id)
+        try:
+            shared_token, existing_primary = _join_shared_backfill(connection.provider_user_id, UUID(user_id), trace_id)
+        except Exception:
+            release_backfill_lock(user_id)
+            raise
         if shared_token is None:
             release_backfill_lock(user_id)
             logger.info(
@@ -256,19 +376,6 @@ def start_full_backfill(user_id: str, since: str | None = None) -> dict[str, Any
                 trace_id=trace_id,
                 user_id=user_id,
                 primary_user_id=str(existing_primary) if existing_primary else None,
-            )
-            emit_sync_started(
-                UUID(user_id),
-                "garmin",
-                SyncSource.LINKED_ACCOUNT,
-                run_id=run_id,
-                scope=SyncScope.HISTORICAL,
-                message="Garmin backfill running via linked OW profile",
-                primary_user_id=existing_primary,
-                metadata={
-                    "trace_id": trace_id,
-                    "primary_user_id": str(existing_primary) if existing_primary else None,
-                },
             )
             return {"status": "secondary", "primary_user_id": str(existing_primary) if existing_primary else None}
 
@@ -295,10 +402,6 @@ def start_full_backfill(user_id: str, since: str | None = None) -> dict[str, Any
                     continue
                 sec_trace_id = set_trace_id(str(conn.user_id))
                 sec_run_id = f"garmin_backfill_{conn.user_id}_{sec_trace_id}"
-                if not register_secondary(
-                    "garmin", connection.provider_user_id, conn.user_id, run_id=sec_run_id, scope="backfill"
-                ):
-                    break  # Lock already gone: nobody would close the run
                 emit_sync_started(
                     conn.user_id,
                     "garmin",
@@ -312,6 +415,26 @@ def start_full_backfill(user_id: str, since: str | None = None) -> dict[str, Any
                         "primary_user_id": user_id,
                     },
                 )
+                try:
+                    registered = register_secondary(
+                        "garmin", connection.provider_user_id, conn.user_id, run_id=sec_run_id, scope="backfill"
+                    )
+                except Exception:
+                    _cancel_unregistered_secondary_run(
+                        conn.user_id,
+                        run_id=sec_run_id,
+                        primary_user_id=UUID(user_id),
+                        trace_id=sec_trace_id,
+                    )
+                    raise
+                if not registered:
+                    _cancel_unregistered_secondary_run(
+                        conn.user_id,
+                        run_id=sec_run_id,
+                        primary_user_id=UUID(user_id),
+                        trace_id=sec_trace_id,
+                    )
+                    break  # Lock already gone: nobody would close the run
                 logger.info(
                     "Notified linked profile of backfill start",
                     provider="garmin",

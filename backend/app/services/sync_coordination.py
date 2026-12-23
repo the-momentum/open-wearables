@@ -16,6 +16,10 @@ Redis keys (scoped to provider + provider_user_id + scope):
       that holds *token*.  Keyed by token so that a primary whose lock lapsed can
       only ever close its own secondaries, never those of its replacement.
 
+  linked_sync:{provider}:{provider_user_id}:{scope}:outcome:{token}
+      Optional terminal outcome payload stored for *token* before release so a
+      retry after a transient release failure still reports the original error.
+
 *scope* separates concurrent sync types, e.g. "pull" vs "backfill".
 """
 
@@ -75,6 +79,15 @@ end
 return 0
 """
 
+# Atomically read and delete a key (works across Redis versions without requiring GETDEL).
+_CONSUME_LUA = """
+local value = redis.call("get", KEYS[1])
+if value then
+    redis.call("del", KEYS[1])
+end
+return value
+"""
+
 # Record a secondary run only while the primary it waits on still holds the lock. Once that
 # primary has released, no run can be added behind the one read of its secondaries.
 _REGISTER_LUA = """
@@ -102,6 +115,10 @@ def _secondaries_key(provider: str, provider_user_id: str, scope: str, token: st
 
 def _token_key(provider: str, provider_user_id: str, scope: str, user_id: UUID) -> str:
     return f"{_PREFIX}:{provider}:{provider_user_id}:{scope}:token:{user_id}"
+
+
+def _outcome_key(provider: str, provider_user_id: str, scope: str, token: str) -> str:
+    return f"{_PREFIX}:{provider}:{provider_user_id}:{scope}:outcome:{token}"
 
 
 def try_become_primary(
@@ -265,6 +282,41 @@ def store_primary_token(
     :func:`release_primary_for_user`.
     """
     get_redis_client().setex(_token_key(provider, provider_user_id, scope, user_id), _LATE_RELEASE_TTL, token)
+
+
+def store_primary_outcome(
+    provider: str,
+    provider_user_id: str,
+    user_id: UUID,
+    outcome: str,
+    *,
+    scope: str = "pull",
+) -> bool:
+    """Persist a terminal outcome bound to the user's currently stored primary token.
+
+    Returns True when a token existed and the outcome was recorded.
+    """
+    client = get_redis_client()
+    raw_token = client.get(_token_key(provider, provider_user_id, scope, user_id))
+    if not raw_token:
+        return False
+    token = raw_token if isinstance(raw_token, str) else raw_token.decode()
+    client.setex(_outcome_key(provider, provider_user_id, scope, token), _LATE_RELEASE_TTL, outcome)
+    return True
+
+
+def consume_primary_outcome(
+    provider: str,
+    provider_user_id: str,
+    token: str,
+    *,
+    scope: str = "pull",
+) -> str | None:
+    """Atomically read and delete any persisted terminal outcome for *token*."""
+    raw = get_redis_client().eval(_CONSUME_LUA, 1, _outcome_key(provider, provider_user_id, scope, token))
+    if raw is None:
+        return None
+    return raw if isinstance(raw, str) else raw.decode()
 
 
 def release_primary_for_user(

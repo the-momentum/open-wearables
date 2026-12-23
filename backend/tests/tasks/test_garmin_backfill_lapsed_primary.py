@@ -171,14 +171,23 @@ def test_failed_read_keeps_the_secondary_runs(
     assert redis.hgetall(runs_key) == {opened[user]: str(user) for user in secondaries}
 
 
-@pytest.mark.parametrize("end_backfill", [_stop_on_error, _finish], ids=["error", "success"])
+@pytest.mark.parametrize(
+    ("end_backfill", "expected_status", "expected_error"),
+    [
+        (_stop_on_error, SyncStatus.FAILED, ERROR_MSG),
+        (_finish, SyncStatus.SUCCESS, None),
+    ],
+    ids=["error", "success"],
+)
 def test_failed_release_can_be_retried(
     profiles: list[UUID],
     emit_event: MagicMock,
     mocker: MockerFixture,
     end_backfill: Callable[[UUID], None],
+    expected_status: SyncStatus,
+    expected_error: str | None,
 ) -> None:
-    """A Redis error during the release must leave everything the next cleanup needs."""
+    """A Redis error during the release must leave everything the next cleanup needs, including terminal errors."""
     primary, *secondaries = profiles
     opened = _start(emit_event, primary, "started")
     redis = get_redis_client()
@@ -206,8 +215,13 @@ def test_failed_release_can_be_retried(
     emit_event.reset_mock()
     assert trigger_next_pending_type(str(primary))["status"] == "complete"
 
-    closed = {user: run_id for user, run_id, _ in _runs(emit_event, *CLOSED)}
-    assert {user: closed.get(user) for user in secondaries} == {user: opened[user] for user in secondaries}
+    closed_events = {
+        call.kwargs["user_id"]: call.kwargs for call in emit_event.call_args_list if call.kwargs["status"] in CLOSED
+    }
+    for user in secondaries:
+        assert closed_events[user]["run_id"] == opened[user]
+        assert closed_events[user]["status"] == expected_status
+        assert closed_events[user].get("error") == expected_error
     assert not redis.exists(mapping_key)
     assert not redis.keys("linked_sync:*")
 
@@ -237,6 +251,69 @@ def test_primary_that_finishes_during_registration_is_replaced(
     mocker.patch(f"{MODULE}.try_become_primary", autospec=True, side_effect=[(False, "", first), won])
 
     assert start_full_backfill(str(second))["status"] == "started"
+
+    started_runs = _runs(emit_event, SyncStatus.IN_PROGRESS)
+    cancelled_runs = {(u, rid) for u, rid, _ in _runs(emit_event, SyncStatus.CANCELLED)}
+    second_started = [rid for u, rid, _ in started_runs if u == second]
+    assert len(second_started) == 2
+    assert second_started[0] != second_started[1]
+    assert (second, second_started[0]) in cancelled_runs
+    # Any proactive secondary whose registration returned False must also be cancelled.
+    for u, rid, _ in started_runs:
+        if u != second:
+            assert (u, rid) in cancelled_runs
+
+
+def test_secondary_started_is_emitted_before_registration(
+    profiles: list[UUID], emit_event: MagicMock, mocker: MockerFixture
+) -> None:
+    """STARTED must be emitted before register_secondary at both proactive and self-join sites."""
+    first, second, waiting = profiles
+    observed_before_register: list[tuple[UUID, str]] = []
+
+    def spy_register(provider: str, provider_user_id: str, user_id: UUID, *, run_id: str, scope: str = "pull") -> bool:
+        started_so_far = {(u, rid) for u, rid, _ in _runs(emit_event, SyncStatus.IN_PROGRESS)}
+        assert (user_id, run_id) in started_so_far
+        observed_before_register.append((user_id, run_id))
+        return register_secondary(provider, provider_user_id, user_id, run_id=run_id, scope=scope)
+
+    mocker.patch(f"{MODULE}.register_secondary", autospec=True, side_effect=spy_register)
+
+    # Proactive registration site
+    assert start_full_backfill(str(first))["status"] == "started"
+    assert {u for u, _ in observed_before_register} == {second, waiting}
+
+    # Self-join registration site
+    observed_before_register.clear()
+    emit_event.reset_mock()
+    assert start_full_backfill(str(waiting))["status"] == "secondary"
+    assert len(observed_before_register) == 1
+    assert observed_before_register[0][0] == waiting
+
+
+def test_failed_secondary_registration_closes_run(
+    profiles: list[UUID], emit_event: MagicMock, mocker: MockerFixture
+) -> None:
+    """An exception during register_secondary must close the opened run at both sites."""
+    first, second, waiting = profiles
+
+    # Proactive site: registration raises, primary still starts, secondary run is cancelled
+    mocker.patch(f"{MODULE}.register_secondary", autospec=True, side_effect=ConnectionError("redis went away"))
+    assert start_full_backfill(str(first))["status"] == "started"
+    proactive_started = [(u, rid) for u, rid, _ in _runs(emit_event, SyncStatus.IN_PROGRESS) if u != first]
+    proactive_cancelled = {(u, rid) for u, rid, _ in _runs(emit_event, SyncStatus.CANCELLED)}
+    assert len(proactive_started) == 1
+    assert proactive_started[0] in proactive_cancelled
+
+    # Self-join site: registration raises, opened secondary run is cancelled and error propagates
+    emit_event.reset_mock()
+    with pytest.raises(ConnectionError):
+        start_full_backfill(str(waiting))
+    self_started = [(u, rid) for u, rid, _ in _runs(emit_event, SyncStatus.IN_PROGRESS)]
+    self_cancelled = {(u, rid) for u, rid, _ in _runs(emit_event, SyncStatus.CANCELLED)}
+    assert len(self_started) == 1
+    assert self_started[0][0] == waiting
+    assert self_started[0] in self_cancelled
 
 
 def test_register_secondary_needs_a_primary() -> None:
