@@ -31,8 +31,8 @@ _LOCK_TTL_SECONDS = 600
 _BUDGET_SECONDS = 240
 BATCH_ROWS = 10_000
 _SOURCES_PER_QUERY = 100
-# After each batch the run rests as long as the batch took, leaving the database at least half its time.
-REST_PER_BATCH = 1.0
+# After each batch the run rests half as long as the batch took, leaving the database a third of its time.
+REST_PER_BATCH = 0.5
 # A batch that fails (most often a lock held by a sync) is tried again by the next run before its source is skipped.
 ATTEMPTS = 3
 _FIRST = UUID(int=0)
@@ -75,8 +75,11 @@ def rewrite_series_short_ids() -> dict:
             migrations = DataMigrationRepository()
             if migrations.is_completed(db, MIGRATION):
                 return {"skipped": "done"}
-            migrations.mark_completed(db, STARTED)
-            db.commit()
+            if not migrations.is_completed(db, STARTED):
+                # A checkpoint left from before a downgrade would skip rows the new pass has to fill
+                get_redis_client().delete(_STATE_KEY)
+                migrations.mark_completed(db, STARTED)
+                db.commit()
             state, finished = rewrite(
                 db, _BUDGET_SECONDS, keep_alive=lambda: redis_lock.extend(_LOCK_KEY, token, _LOCK_TTL_SECONDS)
             )

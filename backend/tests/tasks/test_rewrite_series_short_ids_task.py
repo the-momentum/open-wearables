@@ -205,7 +205,17 @@ class TestTask:
         result = task.rewrite_series_short_ids()
 
         assert result["finished"] is False
-        assert queued.called
+        queued.assert_called_once_with(countdown=5)
+
+    def test_a_checkpoint_from_before_the_pass_started_is_dropped(self, db: Session, queued: MagicMock) -> None:
+        stored_before_short_ids(db, UserFactory(), "Watch", 2)
+        past_every_source = task.RewriteState(source=UUID(int=2**128 - 1))
+        get_redis_client().set(task._STATE_KEY, past_every_source.dumps())
+
+        result = task.rewrite_series_short_ids()
+
+        assert result == {"finished": True, "rows": 4, "failed": 0}
+        assert unfilled(db) == 0
 
     @pytest.mark.usefixtures("queued")
     def test_a_second_run_waits_for_the_first(self) -> None:
