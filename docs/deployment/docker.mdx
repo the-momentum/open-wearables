@@ -283,6 +283,14 @@ A newer `app` that restarts before step 2 applies the migration again; in that c
 
 Never start a worker or API of 0.11 or earlier against a database with encrypted tokens: it can revoke the connections it syncs.
 
+## Rewrite of stored series samples
+
+After the upgrade that adds short ids to series samples, `celery-beat` starts a background job that rewrites every series sample stored before it, once. It works in small batches with a pause after each, and continues where it stopped after a restart or deploy, so syncs keep running meanwhile. On a large database it can take hours.
+
+While it runs, the `series_sample` table and the write-ahead log (WAL) grow: every rewritten row is written anew, and its old version is freed only once autovacuum reaches it. The table file doesn't shrink afterwards; later writes reuse the freed space. Before upgrading, check that the database has free disk space for this, including WAL kept for replicas or backups.
+
+The job is done when the `data_migration` table has a row named `series_short_ids`; until then each run logs `Short id rewrite: run ended` with the rows it rewrote.
+
 ## Logs
 
 The backend writes its application logs to stdout (in `legacy`, uvicorn's own lines go to stderr, as before). `LOG_FORMAT` selects their format:
