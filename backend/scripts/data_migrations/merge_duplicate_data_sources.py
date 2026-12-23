@@ -6,7 +6,8 @@ placeholder ("", "unknown" - Garmin edits), whose Google Health model is a platf
 (HEALTH_KIT, FITBIT, ...), or Polar rows without a source (sleep, before it set one) are
 renamed to the identity live sync now resolves. When a row with that identity already exists,
 everything is moved into it instead: events, samples, archive, day and session aggregates and health scores; records the
-target already holds at the same key are dropped from the source first.
+target already holds at the same key are dropped from the source first. An event dropped by its
+external_id may have reached further than the ones left, so its category's coverage is narrowed.
 
 Phase 2 - the same event stored under two data sources of one user and provider (legacy
 "apple" source vs the writer name, Garmin activities before and after the device was known).
@@ -39,6 +40,7 @@ from app.constants.devices_map.device_types import DEVICE_MODEL_PLACEHOLDERS
 from app.database import engine
 from app.integrations.rollup_queue import requeue_dirty_days
 from app.models.event_record import EXTERNAL_ID_KEYED_WHERE, TIME_KEYED_WHERE
+from app.repositories.data_type_coverage_repository import data_type_coverage_repository
 from app.services.data_migration_service import data_migration_service
 from app.utils.structured_logging import get_logger
 
@@ -143,6 +145,12 @@ _COPIES = f"""(
       AND s.{EXTERNAL_ID_KEYED_WHERE} AND t.{EXTERNAL_ID_KEYED_WHERE}
 )"""
 
+# Returns the categories that lost an event, whose coverage has to be narrowed
+_DROP_COPIES = text(f"""
+    WITH dropped AS (DELETE FROM event_record e USING {_COPIES} c WHERE e.id = c.id RETURNING e.category)
+    SELECT DISTINCT category FROM dropped
+""")
+
 # Move a data source's events, scores and itself into another, after its samples and archive moved.
 # Conflicting copies in the source are dropped first.
 _MERGE_STEPS = [
@@ -174,7 +182,7 @@ _MERGE_STEPS = [
                 AND k.computed_by = a.computed_by
           )
     """),
-    text(f"DELETE FROM event_record e USING {_COPIES} c WHERE e.id = c.id"),
+    _DROP_COPIES,
     text("UPDATE event_record SET data_source_id = :tgt WHERE data_source_id = :src"),
     text("UPDATE health_score SET data_source_id = :tgt WHERE data_source_id = :src"),
     text("""
@@ -365,8 +373,15 @@ def merge_duplicate_data_sources(db: Session, *, dry_run: bool) -> dict[str, int
                     moved_days = [row.day for row in db.execute(_SAMPLE_DAYS, {"src": src})]
                     for statements in _BATCHES:
                         _move_in_batches(db, statements, src, target)
+                dropped_categories: list[str] = []
                 for query, query_params in steps:
-                    db.execute(query, query_params)
+                    step_result = db.execute(query, query_params)
+                    if query is _DROP_COPIES:
+                        dropped_categories = list(step_result.scalars())
+                # Last, as a live sync also locks coverage after the events and sources it writes
+                data_type_coverage_repository.refresh_events(
+                    db, [(row["user_id"], row["provider"], category) for category in dropped_categories]
+                )
                 db.commit()
                 if target is not None and moved_days:
                     _queue_rollup(target, moved_days)

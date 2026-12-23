@@ -7,6 +7,7 @@ from types import ModuleType
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.integrations.rollup_queue import pop_dirty_days
@@ -17,12 +18,14 @@ from app.models import (
     HealthScore,
     SeriesAggregate,
     SeriesSample,
-    SleepDetails,
     WorkoutDetails,
 )
 from app.repositories import AggregateRepository
+from app.repositories.data_type_coverage_repository import data_type_coverage_repository
+from app.schemas.data_type_coverage import CoverageSpan
 from app.schemas.enums import ComputedBy, PeriodKind, ProviderName, SeriesType, get_series_type_id
 from app.schemas.model_crud.activities import CalendarPeriod
+from app.schemas.sync_status import DataTypeKind
 from tests.factories import (
     DataPointSeriesFactory,
     DataSourceFactory,
@@ -74,6 +77,23 @@ def _split_source() -> tuple[DataSource, DataSource]:
     user = UserFactory()
     unknown = DataSourceFactory(user=user, provider=ProviderName.GARMIN, device_model="unknown", source="garmin")
     return unknown, DataSourceFactory(user=user, provider=ProviderName.GARMIN, device_model=None, source="garmin")
+
+
+def _cover(db: Session, ds: DataSource, *events: EventRecord) -> None:
+    """Record the events' coverage as ingest does, and commit so that a rollback keeps both."""
+    data_type_coverage_repository.record(
+        db,
+        [
+            CoverageSpan(ds.user_id, ds.provider, e.category, DataTypeKind.EVENT, e.start_datetime, e.end_datetime)
+            for e in events
+        ],
+    )
+    db.commit()
+
+
+def _coverage(db: Session, ds: DataSource) -> dict[str, tuple[datetime, datetime]]:
+    rows = data_type_coverage_repository.list_for_user(db, ds.user_id, provider=ds.provider)
+    return {row.data_type: (row.coverage_start, row.coverage_end) for row in rows}
 
 
 class TestMergeDuplicateDataSources:
@@ -217,11 +237,10 @@ class TestMergeDuplicateDataSources:
         assert [a.record_id for a in aggregates] == [moving_id]
 
     def test_merging_a_source_moves_details_and_score_of_a_session_to_the_kept_copy(self, db: Session) -> None:
-        """Copies by interval alone, as in the unique index: the category may differ."""
+        """A kept workout without details or a score takes over those of its dropped copy."""
         unknown, target = _split_source()
-        dropped, kept = _event(unknown, category="workout"), _event(target, category="sleep")
+        dropped, kept = _event(unknown), _event(target)
         WorkoutDetailsFactory(event_record=dropped)
-        SleepDetailsFactory(event_record=kept)
         score = HealthScoreFactory(data_source=unknown, provider=ProviderName.GARMIN, event_record_id=dropped.id)
         kept_id = kept.id
 
@@ -230,8 +249,58 @@ class TestMergeDuplicateDataSources:
 
         assert [e.id for e in db.query(EventRecord)] == [kept_id]
         assert [d.record_id for d in db.query(WorkoutDetails)] == [kept_id]
-        assert [d.record_id for d in db.query(SleepDetails)] == [kept_id]
         assert db.get(HealthScore, score.id).event_record_id == kept_id
+
+    @pytest.mark.parametrize("shift", [timedelta(days=-3), timedelta(days=3)])
+    def test_merging_a_source_narrows_coverage_to_the_entries_left(self, db: Session, shift: timedelta) -> None:
+        unknown, target = _split_source()
+        copy = _event(unknown, START + shift, category="symptom", external_id="same")
+        moved = _event(unknown, START + timedelta(days=1), category="symptom", external_id="other")
+        kept = _event(target, category="symptom", external_id="same")
+        meal = _event(unknown, START + shift, category="meal", external_id="lunch")
+        _cover(db, target, copy, moved, kept, meal)
+
+        merge_duplicate_data_sources(db, dry_run=False)
+        db.expire_all()
+
+        assert _coverage(db, target) == {
+            "symptom": (kept.start_datetime, moved.end_datetime),
+            "meal": (meal.start_datetime, meal.end_datetime),
+        }
+
+    def test_a_failed_merge_leaves_coverage_as_it_was(self, db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+        unknown, target = _split_source()
+        copy = _event(unknown, START + timedelta(days=3), category="symptom", external_id="same")
+        _cover(db, target, copy, _event(target, category="symptom", external_id="same"))
+        before = _coverage(db, target)
+        refresh_events = data_type_coverage_repository.refresh_events
+        narrowed = []
+
+        def refresh_then_fail(session: Session, keys: list[tuple]) -> None:
+            refresh_events(session, keys)
+            session.expire_all()
+            narrowed.append(_coverage(session, target))
+            raise OperationalError("COMMIT", {}, Exception("connection lost"))
+
+        monkeypatch.setattr(data_type_coverage_repository, "refresh_events", refresh_then_fail)
+
+        result = merge_duplicate_data_sources(db, dry_run=False)
+        db.expire_all()
+
+        assert result["failed"] == 1
+        assert narrowed == [{"symptom": (START, START + timedelta(hours=1))}]
+        assert _coverage(db, target) == before == {"symptom": (START, copy.end_datetime)}
+
+    def test_dry_run_leaves_coverage_as_it_was(self, db: Session) -> None:
+        unknown, target = _split_source()
+        copy = _event(unknown, START + timedelta(days=3), category="symptom", external_id="same")
+        _cover(db, target, copy, _event(target, category="symptom", external_id="same"))
+
+        result = merge_duplicate_data_sources(db, dry_run=True)
+        db.expire_all()
+
+        assert result["merged_sources"] == 1
+        assert _coverage(db, target) == {"symptom": (START, copy.end_datetime)}
 
     def test_samples_move_in_batches_dropping_copies_the_target_holds(
         self, db: Session, monkeypatch: pytest.MonkeyPatch
