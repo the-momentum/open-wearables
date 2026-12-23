@@ -37,6 +37,8 @@ class SleepState(BaseModel):
     last_end_timestamp: datetime
     last_received_at: datetime | None = None
     has_apple_watch_sleep: bool = False
+    # Whether a sample came with a parentId, which the SDK sends only with a whole sleep session.
+    has_whole_session: bool = False
     # Whether a SLEEP_START_STAGES stage arrived; until then the session holds only awake.
     has_sleep_stage: bool = False
 

@@ -162,7 +162,10 @@ def delete_sleep_state(user_id: str, state: SleepState) -> None:
 
 
 def is_ready_to_finish(state: SleepState, now: datetime) -> bool:
-    """True after the end gap, or for a session with Apple Watch sleep once its writer's uploads go quiet."""
+    """True for a whole session, after the end gap, or for a session with Apple Watch sleep once its writer's
+    uploads go quiet."""
+    if state.has_whole_session:
+        return True
     if now - as_utc(state.end_time) >= timedelta(minutes=settings.sleep_end_gap_minutes):
         return True
     return (
@@ -446,6 +449,8 @@ def handle_sleep_data(
                 device_manufacturer,
             )
 
+            if sjson.parentId is not None:
+                current_state.has_whole_session = True
             states[field] = current_state
             received_fields.add(field)
 
