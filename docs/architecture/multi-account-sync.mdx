@@ -65,8 +65,8 @@ When `start_full_backfill` is triggered for a profile:
 1. Acquires the per-user Garmin backfill lock (existing mechanism).
 2. Calls `try_become_primary("garmin", provider_user_id, user_id, scope="backfill")`.
    - **Won** → stores the lock token in Redis for later cross-task release; proceeds with the backfill chain normally.
-   - **Lost** → releases the per-user lock, registers as secondary (`SADD` to a Redis set), emits a `LINKED_ACCOUNT / STARTED` event, and returns early.
-3. When the primary's backfill completes (`trigger_next_pending_type` → `complete_backfill`), it calls `release_primary_for_user` and `clear_secondaries` to clean up.
+   - **Lost** → registers its run with the primary that holds the lock (or tries step 2 again if that primary just finished), releases the per-user lock, emits a `LINKED_ACCOUNT / STARTED` event, and returns early.
+3. When the primary's backfill completes (`trigger_next_pending_type` → `complete_backfill`), or stops on a Garmin error, it calls `release_primary_for_user`, emits the closing event to each registered run, and calls `clear_secondaries`. Secondary runs are stored per lock token, so a primary that finishes after its lock lapsed closes only its own secondaries, not those of the profile that took over.
 
 Secondary profiles receive their data through the **webhook fan-out** described above — every Garmin webhook the primary triggers is processed by the platform for all linked profiles automatically.
 
@@ -84,12 +84,12 @@ The lock TTL is 4 hours. Because `sync_vendor_data` tasks for different profiles
 
 ## Redis Keys
 
-All keys use the `linked_sync:` namespace and expire after 4 hours.
+All keys use the `linked_sync:` namespace and expire: the backfill lock after 4 hours, the persisted token and the secondaries after 24 hours, so a primary that finishes late can still close its own runs.
 
 | Key | Type | Purpose |
 |-----|------|---------|
 | `linked_sync:{provider}:{provider_user_id}:{scope}:primary` | String | Primary lock — value is `{user_id}:{token}` |
-| `linked_sync:{provider}:{provider_user_id}:{scope}:secondaries` | Set | Secondary user IDs registered for this run |
+| `linked_sync:{provider}:{provider_user_id}:{scope}:secondaries:{token}` | Hash | `run_id → user_id` of the secondary runs waiting on the primary that holds `{token}` |
 | `linked_sync:{provider}:{provider_user_id}:{scope}:token:{user_id}` | String | Persisted token for cross-task lock release (backfill only) |
 
 `scope` is `"pull"` for REST syncs and `"backfill"` for Garmin historical backfill.
@@ -116,7 +116,7 @@ primary_user_id: <uuid of the profile that ran the sync>
 
 | File | Role |
 |------|------|
-| `app/services/sync_coordination.py` | Redis lock primitives: `try_become_primary`, `release_primary`, `store_primary_token`, `release_primary_for_user`, `register_secondary`, `get_secondary_user_ids`, `clear_secondaries` |
+| `app/services/sync_coordination.py` | Redis lock primitives: `try_become_primary`, `release_primary`, `store_primary_token`, `release_primary_for_user`, `register_secondary`, `get_secondary_runs`, `clear_secondaries` |
 | `app/schemas/sync_status.py` | `SyncSource.LINKED_ACCOUNT` enum value; `primary_user_id` field on `SyncStatusEvent` and `SyncRunSummary` |
 | `app/repositories/user_connection_repository.py` | `get_all_by_provider_user_id()` — returns all active connections for a (provider, provider_user_id) pair; partial index `ix_user_connection_provider_external_id` |
 | `app/services/providers/garmin/handlers/activities.py` | Webhook fan-out for activity notifications |

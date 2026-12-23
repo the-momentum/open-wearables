@@ -70,11 +70,14 @@ def _classify_chain_stop_error(status_code: int | None, error_text: str) -> tupl
 
 def _finalize_chain_stop(user_id: str, current_window: int, error_msg: str) -> None:
     """Mark all pending types as failed and finalize the backfill."""
+    from app.integrations.celery.tasks.garmin.backfill_task import _release_shared_backfill_primary
+
     pending = get_pending_types(user_id)
     for pending_type in pending:
         mark_type_failed(user_id, pending_type, error_msg)
     persist_window_results(user_id, current_window)
     complete_backfill(user_id)
+    _release_shared_backfill_primary(user_id, error=error_msg)
 
 
 @shared_task(name=CeleryTask.GARMIN_CHECK_TRIGGERED_TIMEOUT)
