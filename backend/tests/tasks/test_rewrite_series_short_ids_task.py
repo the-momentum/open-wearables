@@ -1,0 +1,200 @@
+from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.integrations import redis_lock
+from app.integrations.celery.tasks import rewrite_series_short_ids_task as task
+from app.models import DataSource, SeriesSample, User
+from app.repositories.data_migration_repository import DataMigrationRepository
+from app.repositories.data_point_series_repository import DataPointSeriesRepository
+from app.repositories.series_short_id_repository import SeriesShortIdRepository
+from app.schemas.enums import SeriesType, get_series_type_id
+from app.schemas.model_crud.activities import TimeSeriesSampleCreate
+from tests.factories import UserFactory
+
+START = datetime(2099, 1, 1, tzinfo=timezone.utc)
+STEPS = get_series_type_id(SeriesType.steps)
+
+
+@pytest.fixture(autouse=True)
+def small_batches() -> None:
+    with patch.object(task, "BATCH_ROWS", 2), patch.object(task, "REST_PER_BATCH", 0):
+        yield
+
+
+def stored_before_short_ids(db: Session, user: User, device: str, count: int) -> None:
+    """Samples written, then stripped of their short ids as rows stored before the release are."""
+    samples = [
+        TimeSeriesSampleCreate(
+            user_id=user.id,
+            source="apple_health_sdk",
+            device_model=device,
+            recorded_at=START + timedelta(minutes=n),
+            value=n,
+            series_type=series_type,
+        )
+        for n in range(count)
+        for series_type in (SeriesType.steps, SeriesType.heart_rate)
+    ]
+    DataPointSeriesRepository(SeriesSample).bulk_create(db, samples)
+    db.execute(
+        text("""
+            UPDATE series_sample SET user_short_id = NULL, source_short_id = NULL, type_short_id = NULL
+            WHERE data_source_id IN (SELECT id FROM data_source WHERE device_model = :device)
+        """),
+        {"device": device},
+    )
+    db.commit()
+
+
+def mismatched(db: Session) -> int:
+    return db.execute(
+        text("""
+            SELECT count(*) FROM series_sample s
+            JOIN data_source d ON d.id = s.data_source_id JOIN "user" u ON u.id = d.user_id
+            WHERE (s.user_short_id, s.source_short_id, s.type_short_id)
+                IS DISTINCT FROM (u.short_id, d.short_id, s.series_type_definition_id::smallint)
+        """)
+    ).scalar_one()
+
+
+def unfilled(db: Session) -> int:
+    return db.execute(text("SELECT count(*) FROM series_sample WHERE user_short_id IS NULL")).scalar_one()
+
+
+class TestRewrite:
+    def test_every_stored_sample_gets_the_short_ids_of_its_user_source_and_type(self, db: Session) -> None:
+        alice, bob = UserFactory(), UserFactory()
+        stored_before_short_ids(db, alice, "Watch", 3)
+        stored_before_short_ids(db, bob, "Ring", 4)
+
+        state, finished = task.rewrite(db, budget_seconds=60)
+
+        assert finished
+        assert state.rows == 14
+        assert mismatched(db) == 0
+
+    def test_a_sample_written_with_short_ids_is_not_rewritten(self, db: Session) -> None:
+        user = UserFactory()
+        stored_before_short_ids(db, user, "Watch", 2)
+        DataPointSeriesRepository(SeriesSample).bulk_create(
+            db,
+            [
+                TimeSeriesSampleCreate(
+                    user_id=user.id, source="oura", recorded_at=START, value=1, series_type=SeriesType.steps
+                )
+            ],
+        )
+        place = db.execute(text("SELECT ctid FROM series_sample WHERE user_short_id IS NOT NULL")).scalar_one()
+
+        state, _ = task.rewrite(db, budget_seconds=60)
+
+        assert state.rows == 4
+        assert db.execute(text("SELECT count(*) FROM series_sample WHERE ctid = :place"), {"place": place}).scalar_one()
+
+    def test_a_pass_cut_short_goes_on_where_it_stopped(self, db: Session) -> None:
+        user = UserFactory()
+        stored_before_short_ids(db, user, "Watch", 5)
+
+        first, finished = task.rewrite(db, budget_seconds=0)
+        assert not finished
+        assert first.rows == 2
+        assert unfilled(db) == 8
+
+        state, finished = task.rewrite(db, budget_seconds=60)
+
+        assert finished
+        assert state.rows == 10
+        assert unfilled(db) == 0
+
+    def test_a_failing_source_is_counted_and_the_pass_goes_on(self, db: Session) -> None:
+        alice, bob = UserFactory(), UserFactory()
+        stored_before_short_ids(db, alice, "Watch", 2)
+        stored_before_short_ids(db, bob, "Ring", 2)
+        failing = db.query(DataSource.id).filter(DataSource.device_model == "Watch").scalar()
+        fill_batch = SeriesShortIdRepository.fill_batch
+
+        def fail_one(self, db, source, after, limit):  # noqa: ANN001, ANN202
+            if source.id == failing:
+                raise RuntimeError("locked")
+            return fill_batch(self, db, source, after, limit)
+
+        with patch.object(SeriesShortIdRepository, "fill_batch", fail_one):
+            state, finished = task.rewrite(db, budget_seconds=60)
+
+        assert finished
+        assert state.failed == 1
+        assert unfilled(db) == 4
+
+
+class TestTask:
+    def run(self, db: Session) -> dict:
+        with (
+            patch.object(task, "SessionLocal", return_value=nullcontext(db)),
+            patch.object(task.rewrite_series_short_ids, "apply_async") as queued,
+        ):
+            result = task.rewrite_series_short_ids()
+        self.queued = queued.called
+        return result
+
+    def test_a_finished_pass_is_recorded_and_not_queued_again(self, db: Session) -> None:
+        stored_before_short_ids(db, UserFactory(), "Watch", 2)
+
+        result = self.run(db)
+
+        assert result == {"finished": True, "rows": 4, "failed": 0}
+        assert not self.queued
+        migrations = DataMigrationRepository()
+        assert migrations.is_completed(db, task.MIGRATION)
+        assert migrations.is_completed(db, task.STARTED)
+        assert self.run(db) == {"skipped": "done"}
+
+    def test_a_pass_with_a_failed_source_is_not_recorded_and_starts_over(self, db: Session) -> None:
+        stored_before_short_ids(db, UserFactory(), "Watch", 2)
+
+        with patch.object(SeriesShortIdRepository, "fill_batch", side_effect=RuntimeError("locked")):
+            assert self.run(db)["failed"] == 1
+
+        assert not DataMigrationRepository().is_completed(db, task.MIGRATION)
+        assert self.run(db) == {"finished": True, "rows": 4, "failed": 0}
+
+    def test_an_unfinished_run_queues_the_next(self, db: Session) -> None:
+        stored_before_short_ids(db, UserFactory(), "Watch", 5)
+
+        with patch.object(task, "_BUDGET_SECONDS", 0):
+            result = self.run(db)
+
+        assert result["finished"] is False
+        assert self.queued
+
+    def test_a_second_run_waits_for_the_first(self, db: Session) -> None:
+        holder = redis_lock.acquire(task._LOCK_KEY, 60)
+        try:
+            assert self.run(db) == {"skipped": "previous_run_in_progress"}
+        finally:
+            redis_lock.release(task._LOCK_KEY, holder)
+
+
+class TestInsertWithoutShortIds:
+    def test_a_sample_inserted_without_short_ids_gets_them_from_its_source(self, db: Session) -> None:
+        user = UserFactory()
+        stored_before_short_ids(db, user, "Watch", 1)
+        source = db.query(DataSource).filter(DataSource.device_model == "Watch").one()
+
+        db.execute(
+            text("""
+                INSERT INTO series_sample (data_source_id, recorded_at, value, series_type_definition_id)
+                VALUES (:source, :at, 1, :steps)
+            """),
+            {"source": source.id, "at": START - timedelta(days=1), "steps": STEPS},
+        )
+
+        row = db.execute(
+            text("SELECT user_short_id, source_short_id, type_short_id FROM series_sample WHERE recorded_at = :at"),
+            {"at": START - timedelta(days=1)},
+        ).one()
+        assert tuple(row) == (user.short_id, source.short_id, STEPS)
