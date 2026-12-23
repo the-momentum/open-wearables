@@ -408,14 +408,29 @@ class TestGarminOAuth:
         assert registration.calls.last.request.headers["Authorization"] == "Bearer test_access_token"
         assert registration.calls.last.request.extensions["timeout"]["read"] == 30.0
 
-    def test_deregister_user_raises_on_http_error(
+    @pytest.mark.parametrize("status_code", [401, 403])
+    def test_deregister_user_state_error_is_a_provider_error(
+        self, respx_mock: respx.MockRouter, garmin_oauth: GarminOAuth, status_code: int
+    ) -> None:
+        """401/403 means the provider already revoked the token; report a ProviderError, not an HTTPStatusError (#2234)."""
+        respx_mock.delete(REGISTRATION_URL).respond(status_code)
+
+        with pytest.raises(ProviderError) as exc_info:
+            garmin_oauth.deregister_user("expired_token")
+
+        assert not isinstance(exc_info.value, httpx.HTTPStatusError)
+        assert exc_info.value.upstream_status == status_code
+
+    def test_deregister_user_server_error_is_still_reported(
         self, respx_mock: respx.MockRouter, garmin_oauth: GarminOAuth
     ) -> None:
-        """Test that deregister_user raises on HTTP error (caller handles it)."""
-        respx_mock.delete(REGISTRATION_URL).respond(401)
+        """A 5xx from the provider is a real failure and must still raise."""
+        respx_mock.delete(REGISTRATION_URL).respond(503)
 
-        with pytest.raises(httpx.HTTPStatusError):
-            garmin_oauth.deregister_user("expired_token")
+        with pytest.raises(ProviderError) as exc_info:
+            garmin_oauth.deregister_user("token")
+
+        assert exc_info.value.upstream_status == 503
 
 
 class TestOAuthTokenErrors:

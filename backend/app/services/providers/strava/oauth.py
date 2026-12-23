@@ -11,6 +11,7 @@ from app.schemas.model_crud.credentials import (
     ProviderEndpoints,
 )
 from app.services.providers.templates.base_oauth import BaseOAuthTemplate
+from app.utils.exceptions import provider_error_from_response
 
 
 class StravaOAuth(BaseOAuthTemplate):
@@ -40,13 +41,17 @@ class StravaOAuth(BaseOAuthTemplate):
 
     def deregister_user(self, access_token: str, provider_user_id: str | None = None) -> None:
         """Revoke access and remove the app from the athlete's connected apps."""
-        response = httpx.post(
-            f"{self.api_base_url}/oauth/revoke",
-            data={"token": access_token, "token_type_hint": "access_token"},
-            headers=self._get_basic_auth_headers(),
-            timeout=30.0,
-        )
-        response.raise_for_status()
+        try:
+            response = httpx.post(
+                f"{self.api_base_url}/oauth/revoke",
+                data={"token": access_token, "token_type_hint": "access_token"},
+                headers=self._get_basic_auth_headers(),
+                timeout=30.0,
+            )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as e:
+            # 401/403/404 means the provider already revoked the token; the deletion still succeeds.
+            raise provider_error_from_response(self.provider_name, e.response.status_code, e.response.text) from None
 
     def _get_provider_user_info(self, token_response: OAuthTokenResponse, user_id: str) -> dict[str, str | None]:
         """Fetches Strava athlete ID and username via API."""

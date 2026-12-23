@@ -9,6 +9,7 @@ from app.schemas.model_crud.credentials import (
     ProviderEndpoints,
 )
 from app.services.providers.templates.base_oauth import BaseOAuthTemplate
+from app.utils.exceptions import provider_error_from_response
 
 
 class FitbitOAuth(BaseOAuthTemplate):
@@ -45,10 +46,14 @@ class FitbitOAuth(BaseOAuthTemplate):
 
     def deregister_user(self, access_token: str, provider_user_id: str | None = None) -> None:
         """Call Fitbit's user deregistration endpoint to remove the app association."""
-        response = httpx.post(
-            f"{self.api_base_url}/oauth2/revoke",
-            data={"token": access_token},
-            headers=self._get_basic_auth_headers(),
-            timeout=30.0,
-        )
-        response.raise_for_status()
+        try:
+            response = httpx.post(
+                f"{self.api_base_url}/oauth2/revoke",
+                data={"token": access_token},
+                headers=self._get_basic_auth_headers(),
+                timeout=30.0,
+            )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as e:
+            # 401/403/404 means the provider already revoked the token; the deletion still succeeds.
+            raise provider_error_from_response(self.provider_name, e.response.status_code, e.response.text) from None
