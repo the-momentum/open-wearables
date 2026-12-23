@@ -99,6 +99,13 @@ Key variables you may want to customize on the **Backend** service:
 | `OTEL_ENABLED` | Also send logs to an OTLP/HTTP collector set with `OTEL_EXPORTER_OTLP_ENDPOINT`. See [Exporting logs with OpenTelemetry](/dev-guides/log-export) | `false` |
 | `REDIS_SSL` | Enable TLS for Redis connections (`rediss://`). Required for managed Redis with transit encryption (e.g. AWS ElastiCache, Upstash with TLS). | `false` |
 
+On the **Celery Worker** service:
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `IO_WORKER_CONCURRENCY` | Threads of the I/O worker (syncs, webhooks, SDK uploads). See [Worker threads](/deployment/docker#worker-threads) | the host's CPU count |
+| `IO_WORKER_PREFETCH_MULTIPLIER` | Messages the I/O worker reserves per thread, 1 or higher | `4` |
+
 <Note>
 Database and Redis connection strings are injected automatically by Railway — you do not need to set these manually. `REDIS_SSL` defaults to `false` and is only needed if you swap Railway's built-in Redis for an external managed instance with TLS enabled.
 </Note>

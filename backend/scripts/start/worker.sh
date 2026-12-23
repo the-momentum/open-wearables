@@ -29,7 +29,13 @@ fi
 
 if [[ "$roles" == *,io,* ]]; then
     echo "Starting I/O worker..."
-    uv run celery -A app.main:celery_app worker --loglevel=info --pool=threads -Q default,sdk_sync,garmin_sync,webhook_sync -n io@%h &
+    # 0 is Celery's default, one thread per CPU of the host. It ignores container CPU limits.
+    # Celery's command line reads a prefetch multiplier of 0 as unset, so refuse it rather than run with 4.
+    if [[ ! "${IO_WORKER_PREFETCH_MULTIPLIER:-4}" =~ ^[1-9][0-9]*$ ]]; then
+        echo "IO_WORKER_PREFETCH_MULTIPLIER must be 1 or higher, got '${IO_WORKER_PREFETCH_MULTIPLIER}'" >&2
+        exit 1
+    fi
+    uv run celery -A app.main:celery_app worker --loglevel=info --pool=threads --concurrency="${IO_WORKER_CONCURRENCY:-0}" --prefetch-multiplier="${IO_WORKER_PREFETCH_MULTIPLIER:-4}" -Q default,sdk_sync,garmin_sync,webhook_sync -n io@%h &
     io_pid=$!
 fi
 
