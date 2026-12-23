@@ -303,7 +303,11 @@
               "GET /api/v1/users/{user_id}/events/meals",
               "DELETE /api/v1/users/{user_id}/events/meals/{meal_id}",
               "GET /api/v1/users/{user_id}/events/reproductive-health",
-              "DELETE /api/v1/users/{user_id}/events/reproductive-health/{entry_id}"
+              "DELETE /api/v1/users/{user_id}/events/reproductive-health/{entry_id}",
+              "GET /api/v1/users/{user_id}/events/symptoms",
+              "DELETE /api/v1/users/{user_id}/events/symptoms/{entry_id}",
+              "GET /api/v1/users/{user_id}/events/health-events",
+              "DELETE /api/v1/users/{user_id}/events/health-events/{entry_id}"
             ]
           },
           {

@@ -81,5 +81,24 @@ class TestAppSyncConfig:
         assert "restingEnergy" not in types
         assert "bloodOxygen" not in types
 
+    def test_catalog_has_the_reproductive_types_of_the_ios_sdk(self) -> None:
+        assert {
+            "intermenstrualBleeding",
+            "infrequentMenstrualCycles",
+            "irregularMenstrualCycles",
+            "persistentIntermenstrualBleeding",
+            "prolongedMenstrualPeriods",
+            "progesteroneTestResult",
+            "contraceptive",
+            "pregnancy",
+            "pregnancyTestResult",
+            "lactation",
+            "bleedingDuringPregnancy",
+            "bleedingAfterPregnancy",
+            "menopausalState",
+            "bleedingAfterMenopause",
+            "basalBodyTemperature",
+        } <= set(APP_HEALTH_TYPES)
+
     def test_catalog_needs_a_developer(self, client: TestClient, db: Session, api_v1_prefix: str) -> None:
         assert client.get(f"{api_v1_prefix}/instance/app-health-types").status_code == 401

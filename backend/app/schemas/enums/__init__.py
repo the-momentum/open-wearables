@@ -17,6 +17,15 @@ from .device_type import (
 )
 from .entry_source import EntrySource
 from .event_category import EventCategory
+from .health_event import (
+    HEALTH_EVENT_VALUE_ENUMS,
+    CardioFitnessLevel,
+    EnvironmentalAudioLimit,
+    HeadphoneAudioLimit,
+    HealthEventType,
+    StandHour,
+    WalkingSteadinessLevel,
+)
 from .health_score_category import HealthScoreCategory
 from .period_kind import PeriodKind
 from .provider import (
@@ -44,6 +53,13 @@ from .series_types import (
     get_series_type_unit,
 )
 from .source_selection import SourceSelection
+from .symptom import (
+    SYMPTOM_VALUE_ENUMS,
+    AppetiteChange,
+    SymptomPresence,
+    SymptomSeverity,
+    SymptomType,
+)
 from .timeline import (
     TimelineBucket,
     TimelineGroupBy,
@@ -81,6 +97,18 @@ __all__ = [
     "DEFAULT_PROVIDER_PRIORITY",
     "HealthScoreCategory",
     "PeriodKind",
+    "SymptomType",
+    "SYMPTOM_VALUE_ENUMS",
+    "SymptomSeverity",
+    "SymptomPresence",
+    "AppetiteChange",
+    "HealthEventType",
+    "HEALTH_EVENT_VALUE_ENUMS",
+    "StandHour",
+    "WalkingSteadinessLevel",
+    "CardioFitnessLevel",
+    "EnvironmentalAudioLimit",
+    "HeadphoneAudioLimit",
     "ReproductiveHealthType",
     "REPRODUCTIVE_HEALTH_VALUE_ENUMS",
     "MenstrualFlow",

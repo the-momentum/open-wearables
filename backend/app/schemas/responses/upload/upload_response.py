@@ -26,7 +26,11 @@ class UploadDataResponse(BaseModel):
     )
     # Worker-side only: what the batch covered per type, for the run's progress. Never serialized.
     spans: dict[str, tuple[datetime, datetime]] = Field(default_factory=dict, exclude=True)
+    # Worker-side only: new entries per SDK type, named as in spans. Never serialized.
+    entries_inserted: dict[str, int] = Field(default_factory=dict, exclude=True)
     workouts_saved: int = Field(0, description="Workouts saved")
     meals_saved: int = Field(0, description="Meal correlations saved")
     reproductive_health_saved: int = Field(0, description="Reproductive health entries saved")
+    symptoms_saved: int = Field(0, description="Symptoms saved")
+    health_events_saved: int = Field(0, description="Health events saved")
     sleep_saved: int = Field(0, description="Sleep records saved")

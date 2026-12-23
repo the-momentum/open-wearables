@@ -22,11 +22,18 @@ if TYPE_CHECKING:
     from app.models.menstrual_cycle_details import MenstrualCycleDetails
     from app.models.meal_details import MealDetails
     from app.models.reproductive_health_details import ReproductiveHealthDetails
+    from app.models.symptom_details import SymptomDetails
+    from app.models.health_event_details import HealthEventDetails
 
 
 # Categories unique by (data source, external_id), not by time: several of their records can
 # share one interval, e.g. a flow and a mucus entry logged for the same day.
-EXTERNAL_ID_KEYED_CATEGORIES: tuple[EventCategory, ...] = (EventCategory.MEAL, EventCategory.REPRODUCTIVE_HEALTH)
+EXTERNAL_ID_KEYED_CATEGORIES: tuple[EventCategory, ...] = (
+    EventCategory.MEAL,
+    EventCategory.REPRODUCTIVE_HEALTH,
+    EventCategory.SYMPTOM,
+    EventCategory.HEALTH_EVENT,
+)
 _EXTERNAL_ID_KEYED_LIST = ", ".join(f"'{category}'" for category in EXTERNAL_ID_KEYED_CATEGORIES)
 # Partial index predicates, repeated verbatim in ON CONFLICT so Postgres picks the index.
 EXTERNAL_ID_KEYED_WHERE = f"category IN ({_EXTERNAL_ID_KEYED_LIST})"
@@ -99,6 +106,18 @@ class EventRecord(BaseDbModel):
         cascade="all, delete-orphan",
         foreign_keys="[ReproductiveHealthDetails.record_id]",
     )
+    symptom_detail: Mapped["SymptomDetails | None"] = relationship(
+        "SymptomDetails",
+        uselist=False,
+        cascade="all, delete-orphan",
+        foreign_keys="[SymptomDetails.record_id]",
+    )
+    health_event_detail: Mapped["HealthEventDetails | None"] = relationship(
+        "HealthEventDetails",
+        uselist=False,
+        cascade="all, delete-orphan",
+        foreign_keys="[HealthEventDetails.record_id]",
+    )
 
     @classmethod
     def detail_relationship(cls, category: EventCategory | None) -> list[QueryableAttribute]:
@@ -108,6 +127,8 @@ class EventRecord(BaseDbModel):
             EventCategory.MENSTRUAL_CYCLE: [cls.menstrual_cycle_detail],
             EventCategory.MEAL: [cls.meal_detail],
             EventCategory.REPRODUCTIVE_HEALTH: [cls.reproductive_health_detail],
+            EventCategory.SYMPTOM: [cls.symptom_detail],
+            EventCategory.HEALTH_EVENT: [cls.health_event_detail],
         }.get(
             category,
             [
@@ -116,5 +137,7 @@ class EventRecord(BaseDbModel):
                 cls.menstrual_cycle_detail,
                 cls.meal_detail,
                 cls.reproductive_health_detail,
+                cls.symptom_detail,
+                cls.health_event_detail,
             ],
         )

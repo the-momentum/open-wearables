@@ -343,6 +343,8 @@ Besides timeseries and workouts, the API returns these record types:
 | `/events/meals` | Meals with calories, macros and per-nutrient values (the `dietary_*` types above) |
 | `/events/menstrual-cycles` | Menstrual cycle records (cycle day, phase, period and cycle length) |
 | `/events/reproductive-health` | Single reproductive health entries from Apple Health and Health Connect: menstrual flow, ovulation tests and the other types [below](#reproductive-health-entries) |
+| `/events/symptoms` | Symptoms the user logged in Apple Health, with their severity: headache, fatigue, mood changes and the other types [below](#symptoms) |
+| `/events/health-events` | Alerts and short activities from Apple Health: heart rate alerts, stand hours, mindful sessions and the other types [below](#health-events) |
 | `/summaries/activity`, `/summaries/sleep`, `/summaries/recovery` | Per-day rollups |
 | `/summaries/body` | Current snapshot: latest slow-changing values (weight, body fat, ...), vitals averaged over `average_period` days, and readings from the last `latest_window_hours` |
 | `/health-scores` | Provider and Open Wearables scores |
@@ -388,6 +390,52 @@ The last four types are cycle deviations Apple Health detects from the logged pe
 <Warning>
 This is sensitive health data. The SDK reads only the types your app asks for, and the user grants each type separately on the phone. Request only the types your product needs.
 </Warning>
+
+### Symptoms
+
+`/events/symptoms` returns the symptoms the user, or an app, logged in Apple Health, one entry per record. Filter by type with `?type=`.
+
+| `type` | `value` |
+|--------|---------|
+| `abdominal_cramps`, `acne`, `bladder_incontinence`, `bloating`, `breast_pain`, `chest_tightness_or_pain`, `chills`, `constipation`, `coughing`, `diarrhea`, `dizziness`, `dry_skin`, `fainting`, `fatigue`, `fever`, `generalized_body_ache`, `hair_loss`, `headache`, `heartburn`, `hot_flashes`, `loss_of_smell`, `loss_of_taste`, `lower_back_pain`, `memory_lapse`, `nausea`, `night_sweats`, `pelvic_pain`, `rapid_or_fluttering_heartbeat`, `runny_nose`, `shortness_of_breath`, `sinus_congestion`, `skipped_heartbeat`, `sore_throat`, `vaginal_dryness`, `vomiting`, `wheezing` | `unspecified`, `not_present`, `mild`, `moderate`, `severe` |
+| `mood_changes`, `sleep_changes` | `present`, `not_present` |
+| `appetite_changes` | `unspecified`, `no_change`, `decreased`, `increased` |
+
+- `not_present` is an entry of its own: the user logged that they do **not** have the symptom. Leave these out when you count occurrences. `no_change` is the same for appetite.
+- `unspecified` means the user logged the symptom without saying how strong it was.
+- A null `value` means the phone sent a value Open Wearables does not know yet. The entry itself still holds.
+
+Health Connect has no symptom records. This is sensitive health data too: request only the types your product needs.
+
+### Health Events
+
+`/events/health-events` returns alerts the iPhone or Apple Watch raised, and activities HealthKit records as an event of their own. Filter by type with `?type=`.
+
+| `type` | `value` | What it records |
+|--------|---------|-----------------|
+| `high_heart_rate_event` | null; see `threshold` | Heart rate stayed above the user's limit while they seemed inactive |
+| `low_heart_rate_event` | null; see `threshold` | Heart rate stayed below the user's limit |
+| `irregular_heart_rhythm_event` | null | A rhythm that suggests atrial fibrillation |
+| `hypertension_event` | null | A pattern that suggests high blood pressure |
+| `sleep_apnea_event` | null | A pattern that suggests sleep apnea |
+| `low_cardio_fitness_event` | `low_fitness`; see `threshold` | VO2 max in the low range for the user's age and sex |
+| `walking_steadiness_event` | `initial_low`, `initial_very_low`, `repeat_low`, `repeat_very_low` | Walking steadiness dropped to, or stayed at, a low level |
+| `environmental_audio_event` | `momentary_limit`; see `audio_level_db` | Loud surroundings. HealthKit sends it as `HKCategoryTypeIdentifierAudioExposureEvent` |
+| `headphone_audio_event` | `seven_day_limit`; see `audio_level_db` | Headphone audio passed the 7-day exposure limit |
+| `stand_hour` | `stood`, `idle` | Whether the user stood during the hour |
+| `handwashing_event` | null | Handwashing, from `start_time` to `end_time` |
+| `toothbrushing_event` | null | Toothbrushing, from `start_time` to `end_time` |
+| `mindful_session` | null | A mindfulness or meditation session, from `start_time` to `end_time` |
+
+For a type that has no values, a null `value` means the event itself is the information: that it happened, and when. For a type that has them, such as `stand_hour`, it means the phone sent a value Open Wearables does not know yet.
+
+`threshold` and `threshold_unit` hold the limit that triggered an alert, as HealthKit sent it (`120`, `count/min`). Both are null for the other types and when the phone did not send one.
+
+`audio_level_db` holds the sound level measured for an audio event, in dBASPL (A-weighted decibels). It is not the limit that was passed. It is null for the other types and when the phone did not send one.
+
+<Note>
+These events are not a diagnosis, and no event does not mean the user is fine: each alert must be turned on, needs a supported Apple Watch or iPhone, and is not available in every country.
+</Note>
 
 ---
 

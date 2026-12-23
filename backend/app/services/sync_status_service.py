@@ -34,7 +34,7 @@ from typing import Any, Protocol, cast
 from uuid import UUID, uuid4
 
 from app.config import settings
-from app.constants.series_types.sdk.reproductive_health import SDK_TYPE_TO_REPRODUCTIVE_HEALTH_TYPE
+from app.constants.series_types.sdk.entry_categories import SDK_TYPE_TO_ENTRY_CATEGORY
 from app.constants.series_types.sdk.sync_types import sdk_types_for
 from app.database import DbSession, SessionLocal
 from app.extensions import events as extension_events
@@ -365,7 +365,7 @@ def last_backfill_requested_until(db: DbSession, user_id: UUID, provider: str) -
 
 
 # One SDK export names sleep and workouts differently per writer (batch vs the device's end event),
-# and reports each reproductive health type on its own.
+# and reports each reproductive health, symptom and health event type on its own.
 _SDK_EVENT_TYPE_NAMES: dict[str, str] = {
     "sleep": EventCategory.SLEEP,
     "SLEEP": EventCategory.SLEEP,
@@ -374,11 +374,11 @@ _SDK_EVENT_TYPE_NAMES: dict[str, str] = {
     "workouts": EventCategory.WORKOUT,
     "WORKOUT": EventCategory.WORKOUT,
     "HKWorkoutTypeIdentifier": EventCategory.WORKOUT,
-    **dict.fromkeys(SDK_TYPE_TO_REPRODUCTIVE_HEALTH_TYPE, EventCategory.REPRODUCTIVE_HEALTH),
+    **SDK_TYPE_TO_ENTRY_CATEGORY,
 }
 # Exported as several device types, so done only when each of them is, and the whole run:
 # a device type not exported yet has nothing on record.
-_SDK_SPLIT_TYPES = frozenset({EventCategory.REPRODUCTIVE_HEALTH})
+_SDK_SPLIT_TYPES = frozenset(SDK_TYPE_TO_ENTRY_CATEGORY.values())
 
 _FINISHED_STATUSES = frozenset({SyncStatus.SUCCESS, SyncStatus.SKIPPED})
 # IN_PROGRESS is no verdict: a batch writes it while the end event is still to come.

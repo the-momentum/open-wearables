@@ -638,8 +638,8 @@ class EventRecordRepository(
         if query_params.workout_type:
             filters.append(EventRecord.type == query_params.workout_type)
 
-        if query_params.reproductive_health_type:
-            filters.append(EventRecord.type == query_params.reproductive_health_type)
+        if query_params.entry_type:
+            filters.append(EventRecord.type == query_params.entry_type)
 
         if query_params.source_name:
             filters.append(EventRecord.source_name.ilike(f"%{query_params.source_name}%"))

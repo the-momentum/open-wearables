@@ -12,4 +12,6 @@ class EventCategory(StrEnum):
     MEAL = "meal"
     MENSTRUAL_CYCLE = "menstrual_cycle"
     REPRODUCTIVE_HEALTH = "reproductive_health"
+    SYMPTOM = "symptom"
+    HEALTH_EVENT = "health_event"
     ACTIVITY = "activity"

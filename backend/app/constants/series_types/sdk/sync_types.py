@@ -5,20 +5,16 @@ from collections.abc import Mapping
 from enum import Enum
 from typing import Any
 
+from app.constants.series_types.sdk.entry_categories import SDK_TYPE_TO_ENTRY_CATEGORY
 from app.constants.series_types.sdk.metric_types import (
     ANDROID_METRIC_TYPE_TO_SERIES_TYPE,
     APPLE_METRIC_TYPE_TO_SERIES_TYPE,
     SAMSUNG_METRIC_TYPE_TO_SERIES_TYPE,
 )
-from app.constants.series_types.sdk.reproductive_health import SDK_TYPE_TO_REPRODUCTIVE_HEALTH_TYPE
 from app.schemas.enums import EventCategory, ProviderName
 
-_HEALTHKIT_REPRODUCTIVE = {
-    t: EventCategory.REPRODUCTIVE_HEALTH for t in SDK_TYPE_TO_REPRODUCTIVE_HEALTH_TYPE if t.startswith("HK")
-}
-_HEALTH_CONNECT_REPRODUCTIVE = {
-    t: EventCategory.REPRODUCTIVE_HEALTH for t in SDK_TYPE_TO_REPRODUCTIVE_HEALTH_TYPE if not t.startswith("HK")
-}
+_HEALTHKIT_ENTRIES = {t: category for t, category in SDK_TYPE_TO_ENTRY_CATEGORY.items() if t.startswith("HK")}
+_HEALTH_CONNECT_ENTRIES = {t: category for t, category in SDK_TYPE_TO_ENTRY_CATEGORY.items() if not t.startswith("HK")}
 _HEALTHKIT_EVENTS = {
     "HKCategoryTypeIdentifierSleepAnalysis": EventCategory.SLEEP,
     "HKWorkoutTypeIdentifier": EventCategory.WORKOUT,
@@ -35,9 +31,9 @@ def _by_data_type(*maps: Mapping[Any, Enum]) -> dict[str, list[str]]:
 
 
 SDK_TYPES_BY_PROVIDER: dict[str, dict[str, list[str]]] = {
-    ProviderName.APPLE: _by_data_type(APPLE_METRIC_TYPE_TO_SERIES_TYPE, _HEALTHKIT_EVENTS, _HEALTHKIT_REPRODUCTIVE),
+    ProviderName.APPLE: _by_data_type(APPLE_METRIC_TYPE_TO_SERIES_TYPE, _HEALTHKIT_EVENTS, _HEALTHKIT_ENTRIES),
     ProviderName.HEALTH_CONNECT: _by_data_type(
-        ANDROID_METRIC_TYPE_TO_SERIES_TYPE, _ANDROID_EVENTS, _HEALTH_CONNECT_REPRODUCTIVE
+        ANDROID_METRIC_TYPE_TO_SERIES_TYPE, _ANDROID_EVENTS, _HEALTH_CONNECT_ENTRIES
     ),
     # Samsung Health has no reproductive health types.
     ProviderName.SAMSUNG: _by_data_type(SAMSUNG_METRIC_TYPE_TO_SERIES_TYPE, _ANDROID_EVENTS),

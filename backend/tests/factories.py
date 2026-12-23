@@ -26,6 +26,7 @@ from app.models import (
     Developer,
     EventRecord,
     EventRecordDetail,
+    HealthEventDetails,
     HealthScore,
     MealDetails,
     PersonalRecord,
@@ -35,6 +36,7 @@ from app.models import (
     SeriesSample,
     SeriesTypeDefinition,
     SleepDetails,
+    SymptomDetails,
     User,
     UserConnection,
     WorkoutDetails,
@@ -543,6 +545,40 @@ class ReproductiveHealthDetailsFactory(BaseFactory):
         kwargs.pop("record_id", None)
         if event_record is None:
             event_record = EventRecordFactory(category="reproductive_health", type_="menstrual_flow")
+        kwargs["record_id"] = event_record.id
+        return super()._create(model_class, *args, **kwargs)
+
+
+class SymptomDetailsFactory(BaseFactory):
+    """Factory for SymptomDetails model."""
+
+    class Meta:
+        model = SymptomDetails
+
+    @classmethod
+    def _create(cls, model_class: type[SymptomDetails], *args: Any, **kwargs: Any) -> SymptomDetails:
+        """Override create to handle event_record relationship."""
+        event_record = kwargs.pop("event_record", None)
+        kwargs.pop("record_id", None)
+        if event_record is None:
+            event_record = EventRecordFactory(category="symptom", type_="headache")
+        kwargs["record_id"] = event_record.id
+        return super()._create(model_class, *args, **kwargs)
+
+
+class HealthEventDetailsFactory(BaseFactory):
+    """Factory for HealthEventDetails model."""
+
+    class Meta:
+        model = HealthEventDetails
+
+    @classmethod
+    def _create(cls, model_class: type[HealthEventDetails], *args: Any, **kwargs: Any) -> HealthEventDetails:
+        """Override create to handle event_record relationship."""
+        event_record = kwargs.pop("event_record", None)
+        kwargs.pop("record_id", None)
+        if event_record is None:
+            event_record = EventRecordFactory(category="health_event", type_="mindful_session")
         kwargs["record_id"] = event_record.id
         return super()._create(model_class, *args, **kwargs)
 

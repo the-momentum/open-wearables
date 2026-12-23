@@ -6,7 +6,8 @@ placeholder ("", "unknown" - Garmin edits), whose Google Health model is a platf
 (HEALTH_KIT, FITBIT, ...), or Polar rows without a source (sleep, before it set one) are
 renamed to the identity live sync now resolves. When a row with that identity already exists,
 everything is moved into it instead: events, samples, archive, day and session aggregates and health scores; records the
-target already holds at the same key are dropped from the source first.
+target already holds at the same key are dropped from the source first. An event dropped by its
+external_id may have reached further than the ones left, so its category's coverage is narrowed.
 
 Phase 2 - the same event stored under two data sources of one user and provider (legacy
 "apple" source vs the writer name, Garmin activities before and after the device was known).
@@ -38,6 +39,8 @@ from sqlalchemy.sql.elements import TextClause
 from app.constants.devices_map.device_types import DEVICE_MODEL_PLACEHOLDERS
 from app.database import engine
 from app.integrations.rollup_queue import requeue_dirty_days
+from app.models.event_record import EXTERNAL_ID_KEYED_WHERE, TIME_KEYED_WHERE
+from app.repositories.data_type_coverage_repository import data_type_coverage_repository
 from app.services.data_migration_service import data_migration_service
 from app.utils.structured_logging import get_logger
 
@@ -129,48 +132,57 @@ def _batch_statements(table: str, key: tuple[str, ...]) -> _BatchStatements:
 
 _BATCHES = [_batch_statements(table, key) for table, key in _BATCHED_TABLES.items()]
 
+# The source's events the target already holds, by the keys of event_record's two partial unique indexes.
+# Two arms rather than an OR, so that each can be hash joined.
+_COPIES = f"""(
+    SELECT s.id, t.id AS keep_id FROM event_record s
+    JOIN event_record t ON t.start_datetime = s.start_datetime AND t.end_datetime = s.end_datetime
+    WHERE s.data_source_id = :src AND t.data_source_id = :tgt AND s.{TIME_KEYED_WHERE} AND t.{TIME_KEYED_WHERE}
+    UNION ALL
+    SELECT s.id, t.id FROM event_record s
+    JOIN event_record t ON t.external_id = s.external_id
+    WHERE s.data_source_id = :src AND t.data_source_id = :tgt
+      AND s.{EXTERNAL_ID_KEYED_WHERE} AND t.{EXTERNAL_ID_KEYED_WHERE}
+)"""
+
+# Returns the categories that lost an event, whose coverage has to be narrowed
+_DROP_COPIES = text(f"""
+    WITH dropped AS (DELETE FROM event_record e USING {_COPIES} c WHERE e.id = c.id RETURNING e.category)
+    SELECT DISTINCT category FROM dropped
+""")
+
 # Move a data source's events, scores and itself into another, after its samples and archive moved.
 # Conflicting copies in the source are dropped first.
 _MERGE_STEPS = [
-    text("""
-        UPDATE health_score h SET event_record_id = t.id
-        FROM event_record s
-        JOIN event_record t ON t.data_source_id = :tgt
-            AND t.start_datetime = s.start_datetime AND t.end_datetime = s.end_datetime
-        WHERE s.data_source_id = :src AND h.event_record_id = s.id
+    text(f"""
+        UPDATE health_score h SET event_record_id = c.keep_id
+        FROM {_COPIES} c
+        WHERE h.event_record_id = c.id
           AND NOT EXISTS (
               SELECT 1 FROM health_score h2
-              WHERE h2.event_record_id = t.id AND h2.provider = h.provider AND h2.category = h.category
+              WHERE h2.event_record_id = c.keep_id AND h2.provider = h.provider AND h2.category = h.category
           )
     """),
     *(
         text(f"""
-            UPDATE {table} d SET record_id = t.id
-            FROM event_record s
-            JOIN event_record t ON t.data_source_id = :tgt
-                AND t.start_datetime = s.start_datetime AND t.end_datetime = s.end_datetime
-            WHERE s.data_source_id = :src AND d.record_id = s.id
-              AND NOT EXISTS (SELECT 1 FROM {table} k WHERE k.record_id = t.id)
+            UPDATE {table} d SET record_id = c.keep_id
+            FROM {_COPIES} c
+            WHERE d.record_id = c.id
+              AND NOT EXISTS (SELECT 1 FROM {table} k WHERE k.record_id = c.keep_id)
         """)
         for table in _DETAIL_TABLES
     ),
-    text("""
-        UPDATE event_record_aggregate a SET record_id = t.id
-        FROM event_record s
-        JOIN event_record t ON t.data_source_id = :tgt
-            AND t.start_datetime = s.start_datetime AND t.end_datetime = s.end_datetime
-        WHERE s.data_source_id = :src AND a.record_id = s.id
+    text(f"""
+        UPDATE event_record_aggregate a SET record_id = c.keep_id
+        FROM {_COPIES} c
+        WHERE a.record_id = c.id
           AND NOT EXISTS (
               SELECT 1 FROM event_record_aggregate k
-              WHERE k.record_id = t.id AND k.series_type_definition_id = a.series_type_definition_id
+              WHERE k.record_id = c.keep_id AND k.series_type_definition_id = a.series_type_definition_id
                 AND k.computed_by = a.computed_by
           )
     """),
-    text("""
-        DELETE FROM event_record s USING event_record t
-        WHERE s.data_source_id = :src AND t.data_source_id = :tgt
-          AND t.start_datetime = s.start_datetime AND t.end_datetime = s.end_datetime
-    """),
+    _DROP_COPIES,
     text("UPDATE event_record SET data_source_id = :tgt WHERE data_source_id = :src"),
     text("UPDATE health_score SET data_source_id = :tgt WHERE data_source_id = :src"),
     text("""
@@ -186,7 +198,7 @@ _MERGE_STEPS = [
 # Duplicate events across a user's sources of one provider, ranked most specific source first.
 # Only users with several sources of a provider can have them. Groups spanning several device ids
 # are different devices' records, not copies, so they are left alone.
-_RANKED_DUPLICATES = """
+_RANKED_DUPLICATES = f"""
     WITH multi_source AS (
         SELECT user_id, provider FROM data_source GROUP BY user_id, provider HAVING count(*) > 1
     ),
@@ -205,8 +217,8 @@ _RANKED_DUPLICATES = """
         FROM event_record e
         JOIN data_source ds ON ds.id = e.data_source_id
         JOIN multi_source ms ON ms.user_id = ds.user_id AND ms.provider = ds.provider
-        -- Meals are unique by external_id, so several can share one interval
-        WHERE e.category <> 'meal' AND NOT EXISTS (
+        -- Meals, symptoms and the like are unique by external_id, so several can share one interval
+        WHERE e.{TIME_KEYED_WHERE} AND NOT EXISTS (
             SELECT 1 FROM multi_device m
             WHERE m.user_id = ds.user_id AND m.provider = ds.provider AND m.category = e.category
               AND m.start_datetime = e.start_datetime AND m.end_datetime = e.end_datetime
@@ -361,8 +373,15 @@ def merge_duplicate_data_sources(db: Session, *, dry_run: bool) -> dict[str, int
                     moved_days = [row.day for row in db.execute(_SAMPLE_DAYS, {"src": src})]
                     for statements in _BATCHES:
                         _move_in_batches(db, statements, src, target)
+                dropped_categories: list[str] = []
                 for query, query_params in steps:
-                    db.execute(query, query_params)
+                    step_result = db.execute(query, query_params)
+                    if query is _DROP_COPIES:
+                        dropped_categories = list(step_result.scalars())
+                # Last, as a live sync also locks coverage after the events and sources it writes
+                data_type_coverage_repository.refresh_events(
+                    db, [(row["user_id"], row["provider"], category) for category in dropped_categories]
+                )
                 db.commit()
                 if target is not None and moved_days:
                     _queue_rollup(target, moved_days)

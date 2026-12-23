@@ -50,6 +50,8 @@ class WebhookEventType(StrEnum):
     MEAL_CREATED = "meal.created"
     MENSTRUAL_CYCLE_CREATED = "menstrual_cycle.created"
     REPRODUCTIVE_HEALTH_CREATED = "reproductive_health.created"
+    SYMPTOM_CREATED = "symptom.created"
+    HEALTH_EVENT_CREATED = "health_event.created"
 
     # -------------------------------------------------------------------------
     # TimeSeries — GROUP events (one per category)
@@ -230,6 +232,12 @@ EVENT_TYPE_DESCRIPTIONS: dict[WebhookEventType, str] = {
     WebhookEventType.MENSTRUAL_CYCLE_CREATED: "A new menstrual cycle record was saved.",
     WebhookEventType.REPRODUCTIVE_HEALTH_CREATED: (
         "A new reproductive health entry (menstrual flow, ovulation test, ...) was saved."
+    ),
+    WebhookEventType.SYMPTOM_CREATED: (
+        "A new symptom entry (headache, fatigue, ...) was saved, including one logged as not present."
+    ),
+    WebhookEventType.HEALTH_EVENT_CREATED: (
+        "A new health event (heart rate alert, stand hour, mindful session, ...) was saved."
     ),
     # Group events
     WebhookEventType.HEART_RATE_CREATED: "Any heart-rate samples (all HR variants) were ingested.",

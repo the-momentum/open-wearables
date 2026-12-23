@@ -13,7 +13,7 @@ from app.repositories.event_record_repository import EventRecordRepository
 from app.repositories.user_connection_repository import UserConnectionRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import LiveSyncMode
-from app.schemas.enums import ReproductiveHealthType, SeriesType
+from app.schemas.enums import HealthEventType, ReproductiveHealthType, SeriesType, SymptomType
 from app.schemas.enums.health_score_category import HealthScoreCategory
 from app.services.providers.templates.base_247_data import Base247DataTemplate
 from app.services.providers.templates.base_oauth import BaseOAuthTemplate
@@ -48,6 +48,8 @@ class ProviderCoverage:
     health_scores:             HealthScoreCategory values produced by this provider
     meal_fields:               EventRecordDetail fields populated in meal records
     reproductive_health_types: ReproductiveHealthType values of reproductive-health records
+    symptom_types:             SymptomType values of symptom records
+    health_event_types:        HealthEventType values of health-event records
 
     Define the frozensets in the provider's coverage.py and assign here in
     strategy.py — keeps implementation files free of metadata declarations.
@@ -62,6 +64,8 @@ class ProviderCoverage:
     health_scores: frozenset[HealthScoreCategory] = field(default_factory=frozenset)
     meal_fields: frozenset[str] = field(default_factory=frozenset)
     reproductive_health_types: frozenset[ReproductiveHealthType] = field(default_factory=frozenset)
+    symptom_types: frozenset[SymptomType] = field(default_factory=frozenset)
+    health_event_types: frozenset[HealthEventType] = field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)

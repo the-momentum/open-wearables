@@ -11,8 +11,10 @@ from app.schemas.enums import (
     DeviceType,
     EntrySource,
     EventCategory,
+    HealthEventType,
     ReproductiveHealthType,
     SeriesType,
+    SymptomType,
     WorkoutIntensity,
     WorkoutType,
 )
@@ -141,8 +143,8 @@ class EventRecordQueryParams(SourceFilterParams):
         None, description="Subtype filter, substring match (e.g. HKWorkoutActivityTypeRunning)"
     )
     workout_type: WorkoutType | None = Field(None, description="Exact normalized workout type filter")
-    reproductive_health_type: ReproductiveHealthType | None = Field(
-        None, description="Exact reproductive health entry type filter"
+    entry_type: ReproductiveHealthType | SymptomType | HealthEventType | None = Field(
+        None, description="Exact type filter of reproductive health entries, symptoms and health events"
     )
 
     # Source filtering (provider, source, device_model, data_source_id come from SourceFilterParams)

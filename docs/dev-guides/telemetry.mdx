@@ -109,7 +109,7 @@ Each level is deliberately coarse:
 - **Status class** is `2xx`, `3xx`, `4xx` or `5xx`.
 - **Count** is an order-of-magnitude bucket, never the exact number: `1-10`, `11-100`, `101-1k`, `1k-10k`, `10k-100k`, `100k-1M` or `1M+`.
 
-Endpoints for menstrual cycle data are excluded entirely. User agents are not recorded, and there is no per-hour breakdown.
+Endpoints for menstrual cycle data, reproductive health entries, symptoms and health events are excluded entirely. User agents are not recorded, and there is no per-hour breakdown.
 
 Counting happens in memory and is flushed to Redis every 30 seconds, off the request path. The cost is a few microseconds per request.
 

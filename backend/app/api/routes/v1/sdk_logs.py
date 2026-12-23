@@ -102,7 +102,7 @@ def _data_type_outcomes(body: SDKLogRequest) -> list[DataTypeOutcome]:
         outcomes.append(
             DataTypeOutcome(
                 data_type=series_type.value if series_type else event.dataType,
-                # The identifiers with no series type are events: sleep, workouts, reproductive health.
+                # The identifiers with no series type are events: sleep, workouts, symptoms and the like.
                 kind=DataTypeKind.SERIES if series_type else DataTypeKind.EVENT,
                 native_type=event.dataType,
                 status=status,

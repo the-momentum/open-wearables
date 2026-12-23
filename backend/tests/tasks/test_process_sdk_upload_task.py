@@ -4,6 +4,7 @@ Tests for process_apple_upload Celery task.
 Tests Apple Health data import processing with user validation.
 """
 
+import json
 from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.integrations.celery.tasks.process_sdk_upload_task import _batch_outcomes, process_sdk_upload
+from app.models import SyncRun, SyncRunDataType
 from app.schemas.responses.upload import UploadDataResponse
 from app.schemas.sync_status import DataTypeKind, SyncScope, SyncStatus
 from tests.factories import UserFactory
@@ -278,33 +280,126 @@ class TestBatchOutcomes:
         """weather_temperature comes from workout statistics: no end event will ever close it."""
         spans = {"heart_rate": (self.START, self.END), "workouts": (self.START, self.END)}
 
-        outcomes = _batch_outcomes(["heart_rate", "weather_temperature"], spans, 1, 0, SyncScope.HISTORICAL)
+        outcomes = _batch_outcomes(["heart_rate", "weather_temperature"], spans, 1, 0, {}, SyncScope.HISTORICAL)
 
         assert [(o.data_type, o.status, o.covered_start, o.covered_end) for o in outcomes] == [
             ("heart_rate", SyncStatus.IN_PROGRESS, self.START, self.END),
             ("workouts", SyncStatus.IN_PROGRESS, self.START, self.END),
         ]
 
-    def test_reproductive_health_types_are_reported_under_their_device_names(self) -> None:
+    @pytest.mark.parametrize(
+        "sdk_type",
+        [
+            "HKCategoryTypeIdentifierCervicalMucusQuality",
+            "HKCategoryTypeIdentifierHeadache",
+            "HKCategoryTypeIdentifierMindfulSession",
+        ],
+    )
+    def test_single_entry_types_are_reported_under_their_device_names(self, sdk_type: str) -> None:
         """Their end events use those names, so a type still uploading shows up as in flight."""
-        spans = {"HKCategoryTypeIdentifierCervicalMucusQuality": (self.START, self.END)}
+        spans = {sdk_type: (self.START, self.END)}
 
-        outcomes = _batch_outcomes([], spans, 0, 0, SyncScope.HISTORICAL)
+        outcomes = _batch_outcomes([], spans, 0, 0, {}, SyncScope.HISTORICAL)
 
         assert [(o.data_type, o.kind, o.status, o.covered_start, o.covered_end) for o in outcomes] == [
-            (
-                "HKCategoryTypeIdentifierCervicalMucusQuality",
-                DataTypeKind.EVENT,
-                SyncStatus.IN_PROGRESS,
-                self.START,
-                self.END,
-            ),
+            (sdk_type, DataTypeKind.EVENT, SyncStatus.IN_PROGRESS, self.START, self.END),
         ]
 
     def test_live_batch_reports_every_series_it_wrote(self) -> None:
-        outcomes = _batch_outcomes(["heart_rate", "weather_temperature"], {}, 0, 0, SyncScope.LIVE)
+        outcomes = _batch_outcomes(["heart_rate", "weather_temperature"], {}, 0, 0, {}, SyncScope.LIVE)
 
         assert [(o.data_type, o.status) for o in outcomes] == [
             ("heart_rate", SyncStatus.SUCCESS),
             ("weather_temperature", SyncStatus.SUCCESS),
         ]
+
+
+HEADACHE, NAUSEA, STAND_HOUR, FLOW, HEART_RATE = (
+    "HKCategoryTypeIdentifierHeadache",
+    "HKCategoryTypeIdentifierNausea",
+    "HKCategoryTypeIdentifierAppleStandHour",
+    "HKCategoryTypeIdentifierMenstrualFlow",
+    "HKQuantityTypeIdentifierHeartRate",
+)
+
+
+def _batch(*records: tuple[str, str]) -> str:
+    """A payload of (id, SDK type) records."""
+    return json.dumps(
+        {
+            "provider": "apple",
+            "sdkVersion": "1.0.0",
+            "syncTimestamp": "2026-11-02T08:00:00Z",
+            "data": {
+                "records": [
+                    {
+                        "id": record_id,
+                        "type": sdk_type,
+                        "startDate": "2026-11-01T09:00:00Z",
+                        "endDate": "2026-11-01T10:00:00Z",
+                        "source": {"appId": "com.apple.health.4F2A", "deviceModel": "iPhone15,2"},
+                        "value": 1,
+                        "unit": "count/min" if sdk_type == HEART_RATE else None,
+                    }
+                    for record_id, sdk_type in records
+                ]
+            },
+        }
+    )
+
+
+class TestEntryCounts:
+    """New entries per SDK type, from the real importer down to the stored run."""
+
+    @pytest.fixture(autouse=True)
+    def _use_test_session(self, mocker: MockerFixture, db: Session) -> None:
+        for module in (_MODULE, "app.services.sync_status_service"):
+            mocker.patch(f"{module}.SessionLocal", autospec=True).return_value.__enter__.return_value = db
+
+    @pytest.mark.parametrize("scope", [SyncScope.HISTORICAL, SyncScope.LIVE])
+    def test_each_batch_reports_its_own_new_entries(self, mocker: MockerFixture, scope: SyncScope) -> None:
+        record_data_types = mocker.patch(f"{_MODULE}.try_record_data_types", autospec=True)
+        user = UserFactory()
+        first = [("h1", HEADACHE), ("h2", HEADACHE), ("n1", NAUSEA), ("s1", STAND_HOUR), ("f1", FLOW)]
+        mixed = [("h2", HEADACHE), ("h3", HEADACHE), ("n1", NAUSEA), ("s2", STAND_HOUR), ("s2", STAND_HOUR)]
+
+        reported = []
+        for records in (first, first, mixed):
+            process_sdk_upload(
+                content=_batch(*records),
+                content_type="application/json",
+                user_id=str(user.id),
+                provider="apple",
+                sync_session_id="export",
+                sync_type=scope,
+            )
+            outcomes = record_data_types.call_args.args[1]
+            reported.append({o.data_type: o.items_inserted for o in outcomes})
+
+        assert reported == [
+            {HEADACHE: 2, NAUSEA: 1, STAND_HOUR: 1, FLOW: 1},
+            {HEADACHE: 0, NAUSEA: 0, STAND_HOUR: 0, FLOW: 0},
+            {HEADACHE: 1, NAUSEA: 0, STAND_HOUR: 1},
+        ]
+
+    def test_a_stored_run_counts_every_entry_once(self, db: Session) -> None:
+        user = UserFactory()
+        for records in (
+            [("h1", HEADACHE), ("n1", NAUSEA), ("hr1", HEART_RATE)],
+            [("h1", HEADACHE), ("h2", HEADACHE)],
+        ):
+            result = process_sdk_upload(
+                content=_batch(*records),
+                content_type="application/json",
+                user_id=str(user.id),
+                provider="apple",
+                sync_session_id="export",
+                sync_type=SyncScope.HISTORICAL,
+            )
+            assert "entries_inserted" not in result
+
+        run = db.query(SyncRun).filter(SyncRun.run_key == "sdk_export").one()
+        rows = db.query(SyncRunDataType).filter(SyncRunDataType.run_id == run.id)
+        assert {row.data_type: row.items_inserted for row in rows} == {HEADACHE: 2, NAUSEA: 1, "heart_rate": 0}
+        # The run's own total is of samples, as before
+        assert run.items_inserted == 1

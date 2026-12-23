@@ -182,6 +182,24 @@ curl -X GET "http://localhost:8000/api/v1/users/550e8400-e29b-41d4-a716-44665544
   -H "X-Open-Wearables-API-Key: YOUR_API_KEY"
 ```
 
+### Symptoms
+
+Symptoms logged in Apple Health, with their severity. An entry with the value `not_present` says that the user does not have the symptom. Narrow them with `type`:
+
+```bash
+curl -X GET "http://localhost:8000/api/v1/users/550e8400-e29b-41d4-a716-446655440000/events/symptoms?start_date=2025-01-01T00:00:00Z&end_date=2025-01-31T00:00:00Z&type=headache" \
+  -H "X-Open-Wearables-API-Key: YOUR_API_KEY"
+```
+
+### Health Events
+
+Alerts and short activities from Apple Health, such as high heart rate alerts, stand hours and mindful sessions. Narrow them with `type`:
+
+```bash
+curl -X GET "http://localhost:8000/api/v1/users/550e8400-e29b-41d4-a716-446655440000/events/health-events?start_date=2025-01-01T00:00:00Z&end_date=2025-01-31T00:00:00Z&type=mindful_session" \
+  -H "X-Open-Wearables-API-Key: YOUR_API_KEY"
+```
+
 ## Complete JavaScript Example
 
 ```javascript

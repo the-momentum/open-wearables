@@ -14,6 +14,8 @@ DetailType = Literal[
     EventCategory.MENSTRUAL_CYCLE,
     EventCategory.MEAL,
     EventCategory.REPRODUCTIVE_HEALTH,
+    EventCategory.SYMPTOM,
+    EventCategory.HEALTH_EVENT,
 ]
 
 
