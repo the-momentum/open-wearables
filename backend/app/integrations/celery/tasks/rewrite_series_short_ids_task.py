@@ -109,13 +109,13 @@ def rewrite(
 
     while sources := repo.sources(db, state.source if state.key is None else _before(state.source), _SOURCES_PER_QUERY):
         for source in sources:
-            key = state.key if source.id == state.source and state.key else BEFORE_FIRST
+            key = state.key if source == state.source and state.key else BEFORE_FIRST
             try:
                 while key is not None:
                     began = time.monotonic()
                     key, rows = repo.fill_batch(db, source, key, BATCH_ROWS)
                     db.commit()
-                    state = replace(state, source=source.id, key=key, rows=state.rows + rows, attempts=0)
+                    state = replace(state, source=source, key=key, rows=state.rows + rows, attempts=0)
                     redis.set(_STATE_KEY, state.dumps())
                     now = time.monotonic()
                     time.sleep(max(0.0, min((now - began) * REST_PER_BATCH, deadline - now)))
@@ -126,14 +126,14 @@ def rewrite(
                 raise
             except Exception as exc:
                 db.rollback()
-                logger.warning("Short id rewrite: a batch failed", exc_info=exc, data_source_id=str(source.id))
+                logger.warning("Short id rewrite: a batch failed", exc_info=exc, data_source_id=str(source))
                 if state.attempts + 1 < ATTEMPTS:
                     state = replace(state, attempts=state.attempts + 1)
                     redis.set(_STATE_KEY, state.dumps())
                     _log_run(state, started_rows, finished=False)
                     return state, False
-                logger.error("Short id rewrite: a data source skipped", exc_info=exc, data_source_id=str(source.id))
-                state = replace(state, source=source.id, key=None, failed=state.failed + 1, attempts=0)
+                logger.error("Short id rewrite: a data source skipped", exc_info=exc, data_source_id=str(source))
+                state = replace(state, source=source, key=None, failed=state.failed + 1, attempts=0)
                 redis.set(_STATE_KEY, state.dumps())
             if spent():
                 _log_run(state, started_rows, finished=False)

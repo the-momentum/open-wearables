@@ -107,14 +107,28 @@ class TestShortIdsMigration:
         assert db.execute(text("SELECT nth_short_id(:n, 32767)"), {"n": n}).scalar_one() == expected
 
 
+def rewrite_recorded(db: Session) -> None:
+    for name in (rewrite_task.MIGRATION, rewrite_task.STARTED):
+        DataMigrationRepository().mark_completed(db, name)
+
+
+def rewrite_markers(db: Session) -> list[str]:
+    return list(db.execute(text("SELECT name FROM data_migration WHERE name LIKE 'series_short_ids%'")).scalars())
+
+
 class TestFillShortIdsMigration:
-    def test_a_downgrade_lets_the_rewrite_run_again_after_the_next_upgrade(self, db: Session, run: Step) -> None:
-        migrations = DataMigrationRepository()
-        for name in (rewrite_task.MIGRATION, rewrite_task.STARTED):
-            migrations.mark_completed(db, name)
+    def test_a_downgrade_lets_the_rewrite_run_again(self, db: Session, run: Step) -> None:
+        rewrite_recorded(db)
 
         run(fill_migration.downgrade)
+
+        assert rewrite_markers(db) == []
         run(fill_migration.upgrade)
 
-        assert not migrations.is_completed(db, rewrite_task.MIGRATION)
-        assert not migrations.is_completed(db, rewrite_task.STARTED)
+    def test_an_upgrade_runs_the_rewrite_again(self, db: Session, run: Step) -> None:
+        run(fill_migration.downgrade)
+        rewrite_recorded(db)
+
+        run(fill_migration.upgrade)
+
+        assert rewrite_markers(db) == []

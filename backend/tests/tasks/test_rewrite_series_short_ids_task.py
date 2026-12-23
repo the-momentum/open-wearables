@@ -20,7 +20,6 @@ from app.repositories.series_short_id_repository import (
     BEFORE_FIRST,
     SampleKey,
     SeriesShortIdRepository,
-    SourceShortIds,
 )
 from app.schemas.enums import SeriesType, get_series_type_id
 from app.schemas.model_crud.activities import TimeSeriesSampleCreate
@@ -78,9 +77,9 @@ def failing(mocker: MockerFixture, source_id: UUID, times: int | None = None) ->
     failures = count()
 
     def fill_or_fail(
-        repo: SeriesShortIdRepository, db: Session, source: SourceShortIds, after: SampleKey, limit: int
+        repo: SeriesShortIdRepository, db: Session, source: UUID, after: SampleKey, limit: int
     ) -> tuple[SampleKey | None, int]:
-        if source.id == source_id and (times is None or (after != BEFORE_FIRST and next(failures) < times)):
+        if source == source_id and (times is None or (after != BEFORE_FIRST and next(failures) < times)):
             raise RuntimeError("lock timeout")
         return fill_batch(repo, db, source, after, limit)
 
@@ -135,6 +134,26 @@ class TestRewrite:
         assert finished
         assert state.rows == 10
         assert unfilled(db) == 0
+
+    def test_short_ids_renumbered_after_the_sources_were_listed_are_the_ones_written(
+        self, db: Session, mocker: MockerFixture
+    ) -> None:
+        stored_before_short_ids(db, UserFactory(), "Watch", 3)
+        sources = SeriesShortIdRepository.sources
+
+        def list_then_renumber(repo: SeriesShortIdRepository, db: Session, after: UUID, limit: int) -> list[UUID]:
+            listed = sources(repo, db, after, limit)
+            if listed:
+                db.execute(text('UPDATE "user" SET short_id = short_id + 100'))
+                db.execute(text("UPDATE data_source SET short_id = short_id + 100"))
+            return listed
+
+        mocker.patch.object(SeriesShortIdRepository, "sources", list_then_renumber)
+
+        task.rewrite(db, budget_seconds=60)
+
+        assert unfilled(db) == 0
+        assert mismatched(db) == 0
 
     def test_a_failed_batch_is_tried_again_by_the_next_run(self, db: Session, mocker: MockerFixture) -> None:
         alice, bob = UserFactory(), UserFactory()

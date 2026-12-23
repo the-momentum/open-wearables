@@ -30,12 +30,17 @@ def upgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '5s'")
     for statement in SHORT_ID_SQL:
         op.execute(statement)
+    _restart_rewrite()
 
 
 def downgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '5s'")
     op.execute("DROP TRIGGER fill_short_ids ON series_sample")
-    # Upgrading again runs the rewrite again: rows written meanwhile, or the columns recreated, may lack short ids.
-    # The start marker goes first: a rewrite finishing meanwhile holds it until its done marker is committed.
+    _restart_rewrite()
+
+
+def _restart_rewrite() -> None:
+    """Rows written without the trigger, or columns recreated, may lack short ids, so the rewrite runs again. The
+    start marker goes first: a rewrite finishing meanwhile holds it until its done marker is committed."""
     op.execute("DELETE FROM data_migration WHERE name = 'series_short_ids:started'")
     op.execute("DELETE FROM data_migration WHERE name = 'series_short_ids'")
