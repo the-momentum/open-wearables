@@ -3,15 +3,15 @@
 	import Link2 from '@lucide/svelte/icons/link-2';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import ActionMenu from '$lib/components/ui/ActionMenu.svelte';
-	import IconButton from '$lib/components/ui/IconButton.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { menuItemClass } from '$lib/components/ui/menu';
-	import { fullName } from '$lib/users/avatar';
-	import { fetchPairingLink } from '$lib/pairing/links';
-	import { getRowActions } from '$lib/users/row-actions';
-	import type { User } from '$lib/users/types';
-	import { createCopier } from '$lib/utils/clipboard.svelte';
+	import ActionMenu from '#lib/components/ui/ActionMenu.svelte';
+	import IconButton from '#lib/components/ui/IconButton.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { menuItemClass } from '#lib/components/ui/menu.ts';
+	import { fullName } from '#lib/users/avatar.ts';
+	import { fetchPairingLink } from '#lib/pairing/links.ts';
+	import { getRowActions } from '#lib/users/row-actions.ts';
+	import type { User } from '#lib/users/types.ts';
+	import { createCopier } from '#lib/utils/clipboard.svelte.ts';
 
 	let {
 		user,

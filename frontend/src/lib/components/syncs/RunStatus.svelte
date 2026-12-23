@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import { isRunning, statusTone } from '$lib/syncs/format';
-	import { humanise } from '$lib/utils/text';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import { isRunning, statusTone } from '#lib/syncs/format.ts';
+	import { humanise } from '#lib/utils/text.ts';
 
 	let { run }: { run: { status: string; stage?: string } } = $props();
 </script>

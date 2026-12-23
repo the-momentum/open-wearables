@@ -556,7 +556,6 @@ class Garmin247Data(Base247DataTemplate):
             ),
             "active_time": seconds_to_minutes(raw_daily.get("activeTimeInSeconds")),
             "heart_rate_samples": raw_daily.get("timeOffsetHeartRateSamples"),
-            "garmin_summary_id": raw_daily.get("summaryId"),
         }
         return normalized, self._normalize_dailies_health_scores(normalized, user_id)
 
@@ -601,7 +600,6 @@ class Garmin247Data(Base247DataTemplate):
                         zone_offset=zone_offset,
                         value=Decimal(str(value)),
                         series_type=series_type,
-                        external_id=normalized_daily.get("garmin_summary_id"),
                         is_daily_total=daily_total_flag(series_type, is_daily=True),
                         period=period,
                     )
@@ -774,20 +772,12 @@ class Garmin247Data(Base247DataTemplate):
         recorded_at = self._from_epoch_seconds(start_ts)
         zone_offset = offset_to_iso(epoch.get("startTimeOffsetInSeconds"))
 
-        # Garmin epoch summaryId is "{devicePrefix}-{hex(startTimeInSeconds)}-{activityTypeCode}".
-        # Strip only the activityType suffix → "{devicePrefix}-{hex(start)}", a stable
-        # per-slot id shared by every activity in the slot, so intraday rows carry a real,
-        # deterministic external_id. Require >=2 dashes before stripping so a malformed
-        # 2-part id can't collapse to the bare device prefix (which would collide across slots).
-        summary_id = epoch.get("summaryId")
-        slot_external_id = summary_id.rpartition("-")[0] if summary_id and summary_id.count("-") >= 2 else summary_id
         window_seconds = epoch.get("durationInSeconds") or None
 
         slot = slots.setdefault(start_ts, {"epochs": {}})
         slot.update(
             timestamp=recorded_at.isoformat(),
             zone_offset=zone_offset,
-            external_id=slot_external_id,
             window_seconds=window_seconds,
         )
         slot["epochs"][epoch.get("activityType")] = epoch
@@ -800,7 +790,6 @@ class Garmin247Data(Base247DataTemplate):
                     "timestamp": recorded_at.isoformat(),
                     "value": mean_hr,
                     "zone_offset": zone_offset,
-                    "external_id": slot_external_id,
                     "window_seconds": window_seconds,
                 }
             )
@@ -834,7 +823,6 @@ class Garmin247Data(Base247DataTemplate):
                         zone_offset=sample.get("zone_offset"),
                         value=Decimal(str(value)),
                         series_type=series_type,
-                        external_id=sample.get("external_id"),
                         window_seconds=sample.get("window_seconds"),
                         is_daily_total=daily_total_flag(series_type, is_daily=False),
                     )
@@ -861,7 +849,6 @@ class Garmin247Data(Base247DataTemplate):
             return samples
 
         recorded_at = self._from_epoch_seconds(measurement_ts)
-        summary_id = raw_body_comp.get("summaryId")
         zone_offset = offset_to_iso(raw_body_comp.get("measurementTimeOffsetInSeconds"))
 
         # Weight (convert grams to kg)
@@ -875,7 +862,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(weight_grams)) / 1000,  # Convert to kg
                     series_type=SeriesType.weight,
-                    external_id=summary_id,
                 )
             )
 
@@ -890,7 +876,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(body_fat)),
                     series_type=SeriesType.body_fat_percentage,
-                    external_id=summary_id,
                 )
             )
 
@@ -905,7 +890,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(bmi)),
                     series_type=SeriesType.body_mass_index,
-                    external_id=summary_id,
                 )
             )
 
@@ -920,7 +904,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(muscle_mass_grams)) / 1000,  # Convert to kg
                     series_type=SeriesType.skeletal_muscle_mass,
-                    external_id=summary_id,
                 )
             )
 
@@ -935,7 +918,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(bone_mass_grams)) / 1000,  # Convert to kg
                     series_type=SeriesType.bone_mass,
-                    external_id=summary_id,
                 )
             )
 
@@ -950,7 +932,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(body_water)),
                     series_type=SeriesType.body_water_percentage,
-                    external_id=summary_id,
                 )
             )
 
@@ -968,7 +949,6 @@ class Garmin247Data(Base247DataTemplate):
         """Build time series samples from HRV data (no DB interaction)."""
         samples: list[TimeSeriesSampleCreate] = []
         start_ts = raw_hrv.get("startTimeInSeconds", 0)
-        summary_id = raw_hrv.get("summaryId")
         calendar_date = raw_hrv.get("calendarDate")
         zone_offset = offset_to_iso(raw_hrv.get("startTimeOffsetInSeconds"))
 
@@ -994,7 +974,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(last_night_avg)),
                     series_type=SeriesType.heart_rate_variability_rmssd,
-                    external_id=summary_id,
                     period=CalendarPeriod.of_date(night_of.date(), zone_offset) if night_of else None,
                 )
             )
@@ -1019,7 +998,6 @@ class Garmin247Data(Base247DataTemplate):
                         zone_offset=zone_offset,
                         value=Decimal(str(hrv_ms)),
                         series_type=SeriesType.heart_rate_variability_rmssd,
-                        external_id=f"{summary_id}:{offset_str}" if summary_id else None,
                     )
                     samples.append(sample)
                 except Exception as e:
@@ -1262,7 +1240,6 @@ class Garmin247Data(Base247DataTemplate):
         """Build time series samples from respiration data (no DB interaction)."""
         samples: list[TimeSeriesSampleCreate] = []
         start_ts = raw_respiration.get("startTimeInSeconds", 0)
-        summary_id = raw_respiration.get("summaryId")
 
         if not start_ts:
             return samples
@@ -1281,7 +1258,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(avg_respiration)),
                     series_type=SeriesType.respiratory_rate,
-                    external_id=summary_id,
                 )
             )
 
@@ -1320,7 +1296,6 @@ class Garmin247Data(Base247DataTemplate):
         """Build time series samples from pulse ox data (no DB interaction)."""
         samples: list[TimeSeriesSampleCreate] = []
         start_ts = raw_pulse_ox.get("startTimeInSeconds", 0)
-        summary_id = raw_pulse_ox.get("summaryId")
 
         if not start_ts:
             return samples
@@ -1339,7 +1314,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(avg_spo2)),
                     series_type=SeriesType.oxygen_saturation,
-                    external_id=summary_id,
                 )
             )
 
@@ -1386,7 +1360,6 @@ class Garmin247Data(Base247DataTemplate):
             or raw_bp.get("measurementTimestampGMT")
             or raw_bp.get("startTimeInSeconds", 0)
         )
-        summary_id = raw_bp.get("summaryId")
 
         if not measurement_ts:
             return samples
@@ -1408,7 +1381,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(systolic)),
                     series_type=SeriesType.blood_pressure_systolic,
-                    external_id=summary_id,
                 )
             )
 
@@ -1423,7 +1395,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(diastolic)),
                     series_type=SeriesType.blood_pressure_diastolic,
-                    external_id=summary_id,
                 )
             )
 
@@ -1441,7 +1412,6 @@ class Garmin247Data(Base247DataTemplate):
         """Build time series samples from user metrics data (no DB interaction)."""
         samples: list[TimeSeriesSampleCreate] = []
         calendar_date = raw_metrics.get("calendarDate")
-        summary_id = raw_metrics.get("summaryId")
 
         if not calendar_date:
             return samples
@@ -1460,7 +1430,6 @@ class Garmin247Data(Base247DataTemplate):
                     recorded_at=recorded_at,
                     value=Decimal(str(vo2_max)),
                     series_type=SeriesType.vo2_max,
-                    external_id=summary_id,
                     period=CalendarPeriod.of_date(recorded_at.date()),
                 )
             )
@@ -1475,7 +1444,6 @@ class Garmin247Data(Base247DataTemplate):
                     recorded_at=recorded_at,
                     value=Decimal(str(fitness_age)),
                     series_type=SeriesType.garmin_fitness_age,
-                    external_id=summary_id,
                     period=CalendarPeriod.of_date(recorded_at.date()),
                 )
             )
@@ -1494,7 +1462,6 @@ class Garmin247Data(Base247DataTemplate):
         """Build time series samples from skin temperature data (no DB interaction)."""
         samples: list[TimeSeriesSampleCreate] = []
         calendar_date = raw_skin_temp.get("calendarDate")
-        summary_id = raw_skin_temp.get("summaryId")
 
         if not calendar_date:
             return samples
@@ -1514,7 +1481,6 @@ class Garmin247Data(Base247DataTemplate):
                     recorded_at=recorded_at,
                     value=Decimal(str(deviation)),
                     series_type=SeriesType.skin_temperature_deviation,
-                    external_id=summary_id,
                     period=CalendarPeriod.of_date(recorded_at.date()),
                 )
             )
@@ -1533,7 +1499,6 @@ class Garmin247Data(Base247DataTemplate):
         """Build time series samples from health snapshot data (no DB interaction)."""
         samples: list[TimeSeriesSampleCreate] = []
         start_ts = raw_snapshot.get("startTimeInSeconds", 0)
-        summary_id = raw_snapshot.get("summaryId")
 
         if not start_ts:
             return samples
@@ -1553,7 +1518,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(heart_rate)),
                     series_type=SeriesType.heart_rate,
-                    external_id=f"{summary_id}:hr" if summary_id else None,
                 )
             )
 
@@ -1567,7 +1531,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(rmssd)),
                     series_type=SeriesType.heart_rate_variability_rmssd,
-                    external_id=f"{summary_id}:rmssd_hrv" if summary_id else None,
                 )
             )
 
@@ -1581,7 +1544,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(sdrr)),
                     series_type=SeriesType.heart_rate_variability_sdnn,
-                    external_id=f"{summary_id}:sdrr_hrv" if summary_id else None,
                 )
             )
 
@@ -1597,7 +1559,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(stress)),
                     series_type=SeriesType.garmin_stress_level,
-                    external_id=f"{summary_id}:stress" if summary_id else None,
                 )
             )
 
@@ -1611,7 +1572,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(spo2)),
                     series_type=SeriesType.oxygen_saturation,
-                    external_id=f"{summary_id}:spo2" if summary_id else None,
                 )
             )
 
@@ -1625,7 +1585,6 @@ class Garmin247Data(Base247DataTemplate):
                     zone_offset=zone_offset,
                     value=Decimal(str(respiration)),
                     series_type=SeriesType.respiratory_rate,
-                    external_id=f"{summary_id}:resp" if summary_id else None,
                 )
             )
 

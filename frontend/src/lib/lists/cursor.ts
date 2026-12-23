@@ -1,4 +1,5 @@
-import { withParams } from '$lib/utils/url';
+import type { ReadonlyURL } from '$app/state';
+import { withParams } from '#lib/utils/url.ts';
 
 /**
  * Keyset paging for a list whose endpoint hands out cursors. `at` rides in the
@@ -8,7 +9,7 @@ import { withParams } from '$lib/utils/url';
  * `key` is the parameter the endpoint reads it under - `cursor` on the event
  * lists, `iterator` on anything coming through Svix.
  */
-export function cursorHrefs(url: URL, key = 'cursor') {
+export function cursorHrefs(url: URL | ReadonlyURL, key = 'cursor') {
 	const at = Math.max(Number(url.searchParams.get('at') ?? 1), 1);
 
 	// A cursor names a position in one query, so any filter change drops it - and
@@ -33,8 +34,8 @@ export function cursorHrefs(url: URL, key = 'cursor') {
  * filtered set: totals do not change from one page to the next, so stepping
  * through the list must not ask for them again.
  */
-export function filterSearch(url: URL, key = 'cursor'): string {
-	const next = new URL(url);
+export function filterSearch(url: URL | ReadonlyURL, key = 'cursor'): string {
+	const next = new URL(url.href);
 	for (const param of [key, 'at', 'size']) next.searchParams.delete(param);
 	return next.search;
 }

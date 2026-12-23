@@ -1,10 +1,10 @@
 <script lang="ts">
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import { TONE_COLOUR } from '$lib/components/ui/tone';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { GROWTH } from '$lib/lifecycle/growth';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import { TONE_COLOUR } from '#lib/components/ui/tone.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { GROWTH } from '#lib/lifecycle/growth.ts';
 	import {
 		dailyIngest,
 		growthOf,
@@ -12,9 +12,9 @@
 		project,
 		PROJECTION_MONTHS,
 		ROLLUP_RATIO_LABEL
-	} from '$lib/lifecycle/projection';
-	import type { Policy, StorageEstimate } from '$lib/lifecycle/types';
-	import { formatBytes } from '$lib/utils/format';
+	} from '#lib/lifecycle/projection.ts';
+	import type { Policy, StorageEstimate } from '#lib/lifecycle/types.ts';
+	import { formatBytes } from '#lib/utils/format.ts';
 	import ProjectionChart from './ProjectionChart.svelte';
 
 	let { storage, policy }: { storage: StorageEstimate; policy: Policy } = $props();

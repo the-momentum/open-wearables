@@ -179,7 +179,13 @@ test.describe('mobile', () => {
 		// anything. Comparing the unscrolled box only ever tested that the page
 		// was shorter than the window, which stopped being true the moment a real
 		// page replaced the placeholder.
-		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+		// Until the client starts, it restores this entry's saved scroll and undoes the scroll.
+		await expect
+			.poll(async () => {
+				await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+				return page.evaluate(() => window.scrollY);
+			})
+			.toBeGreaterThan(0);
 
 		const contentBottom = await page
 			.getByRole('main')

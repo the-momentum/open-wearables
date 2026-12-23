@@ -2,9 +2,11 @@ from decimal import Decimal
 from typing import Annotated, Any, TypeVar
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, Numeric, String, text
+from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Numeric, SmallInteger, String, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import mapped_column
+
+from app.utils.token_encryption import EncryptedText
 
 T = TypeVar("T")
 
@@ -26,6 +28,11 @@ type OneToOne[T] = T
 json_binary = Annotated[list[dict[str, Any]], mapped_column(JSONB)]
 json_object = Annotated[dict[str, Any], mapped_column(JSONB)]
 int_zero = Annotated[int, mapped_column(server_default=text("0"))]
+bigint_zero = Annotated[int, mapped_column(BigInteger, server_default=text("0"))]
+smallint = Annotated[int, mapped_column(SmallInteger)]
+# Numbered on insert by a database trigger (migration 0b1e044e76aa)
+short_id_int = Annotated[int, mapped_column(server_default=FetchedValue())]
+short_id_small = Annotated[int, mapped_column(SmallInteger, server_default=FetchedValue())]
 bool_true = Annotated[bool, mapped_column(server_default=text("true"))]
 bool_false = Annotated[bool, mapped_column(server_default=text("false"))]
 email = Annotated[str, mapped_column(String)]
@@ -41,6 +48,11 @@ numeric_10_3 = Annotated[Decimal, mapped_column(Numeric(10, 3))]
 numeric_10_2 = Annotated[Decimal, mapped_column(Numeric(10, 2))]
 numeric_15_5 = Annotated[Decimal, mapped_column(Numeric(15, 5))]
 numeric_unbounded = Annotated[Decimal, mapped_column(Numeric)]
+# A provider secret (OAuth token, webhook secret): plaintext or encrypted in the row, always the secret on the model.
+# Deferred, decrypted on access: a secret that doesn't decrypt fails only what reads it, not listing or disconnecting.
+encrypted_secret = Annotated[str, mapped_column(EncryptedText, deferred=True)]
+# The OAuth token pair: one group, so reading either loads both in one query
+encrypted_token = Annotated[str, mapped_column(EncryptedText, deferred=True, deferred_group="tokens")]
 # Values written to the unbounded columns are rounded here: GPS keeps ~1 cm, float noise stays out of the rows.
 SERIES_VALUE_SCALE = 7
 

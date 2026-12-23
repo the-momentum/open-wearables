@@ -80,6 +80,7 @@ import {
 	resetCycles,
 	resetWebhooks,
 	updateSubscription,
+	resetScores,
 	resetSleep,
 	resetWorkouts,
 	APP_HEALTH_TYPES
@@ -194,6 +195,7 @@ const server = Bun.serve({
 			EMPTY_AGGREGATES = false;
 			PASSWORD_CHANGE = 'required';
 			resetWorkouts();
+			resetScores();
 			resetSleep();
 			resetActivity();
 			resetCycles();
@@ -375,6 +377,10 @@ const server = Bun.serve({
 			});
 		}
 
+		if (pathname === '/__provider') {
+			return Response.redirect(new URL(request.url).searchParams.get('to') ?? '/', 302);
+		}
+
 		const authorizeMatch = pathname.match(/^\/api\/v1\/oauth\/([^/]+)\/authorize$/);
 		if (authorizeMatch) {
 			const provider = authorizeMatch[1];
@@ -391,8 +397,9 @@ const server = Bun.serve({
 			if (provider === 'suunto') {
 				return problem(400, 'Provider credentials are not configured.', 'BAD_REQUEST');
 			}
-			// A real provider sends the browser to redirect_uri once the person
-			// consents, and the callback adds the result, so handing it straight back walks the same path.
+			// A real provider sends the browser to redirect_uri once the person consents, and the
+			// callback adds the result. `/__provider` stands in for its sign-in page: on another
+			// origin than the portal, because that is what the portal has to be allowed to redirect to.
 			const redirectUri = new URL(
 				new URL(request.url).searchParams.get('redirect_uri') ?? '/',
 				'http://placeholder'
@@ -402,7 +409,7 @@ const server = Bun.serve({
 			const target =
 				redirectUri.origin === 'http://placeholder'
 					? `${redirectUri.pathname}${redirectUri.search}`
-					: redirectUri.toString();
+					: `http://localhost:${PORT}/__provider?${new URLSearchParams({ to: redirectUri.toString() })}`;
 			return json({ authorization_url: target, state: 'state-1' });
 		}
 
@@ -673,6 +680,13 @@ const server = Bun.serve({
 				return problem(400, 'Invitation is accepted', 'INVITATION_ALREADY_ACCEPTED');
 			if (token === 'invite-revoked')
 				return problem(400, 'Invitation is revoked', 'INVITATION_WITHDRAWN');
+			if (token === 'invite-strict') {
+				return invalid(
+					['body', 'password'],
+					'String should have at least 12 characters',
+					'string_too_short'
+				);
+			}
 			if (token === 'invite-down') return problem(500, 'Internal server error', 'INTERNAL_ERROR');
 			if (token === 'invite-new') {
 				return json({ ...DEVELOPER, id: 'dev-new', email: 'ada@example.com' }, 201);

@@ -1,7 +1,7 @@
 <svelte:options namespace="svg" />
 
 <script lang="ts">
-	import type { Box } from '$lib/charts/geometry';
+	import type { Box } from '#lib/charts/geometry.ts';
 
 	let { box }: { box: Pick<Box, 'width' | 'height'> } = $props();
 </script>

@@ -1,5 +1,5 @@
 import { apiGet } from './api';
-import type { Coverage } from '$lib/coverage/types';
+import type { Coverage } from '#lib/coverage/types.ts';
 
 /**
  * What every provider can deliver. Static - the backend builds it from the

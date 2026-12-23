@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Info from '@lucide/svelte/icons/info';
-	import { cn } from '$lib/utils/cn';
+	import { cn } from '#lib/utils/cn.ts';
 	import { ICON } from './icon';
 	import { TOOLTIP } from './typography';
 

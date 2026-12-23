@@ -1,8 +1,8 @@
 <script lang="ts">
 	import History from '@lucide/svelte/icons/history';
-	import Card from '$lib/components/ui/Card.svelte';
-	import Switch from '$lib/components/ui/Switch.svelte';
-	import type { HistoryRollup } from '$lib/lifecycle/types';
+	import Card from '#lib/components/ui/Card.svelte';
+	import Switch from '#lib/components/ui/Switch.svelte';
+	import type { HistoryRollup } from '#lib/lifecycle/types.ts';
 	import HistoryRollupProgress from './HistoryRollupProgress.svelte';
 
 	let {

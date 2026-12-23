@@ -1,9 +1,9 @@
 import { apiGet } from './api';
 import { eventWindow, SUMMARY_CAP, tomorrow, windowParams } from './events';
-import { DAY_MS, periodWindow, type Period } from '$lib/filters/period';
-import type { DayWindow } from '$lib/scores/paging';
-import type { ScorePage } from '$lib/scores/types';
-import { localDayKey } from '$lib/utils/format';
+import { DAY_MS, periodWindow, type Period } from '#lib/filters/period.ts';
+import type { DayWindow } from '#lib/scores/paging.ts';
+import type { ScorePage } from '#lib/scores/types.ts';
+import { localDayKey } from '#lib/utils/format.ts';
 
 const path = (userId: string) => `/api/v1/users/${userId}/health-scores`;
 

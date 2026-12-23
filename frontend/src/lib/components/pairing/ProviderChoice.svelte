@@ -1,11 +1,11 @@
 <script lang="ts">
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-	import { ICON } from '$lib/components/ui/icon';
+	import { ICON } from '#lib/components/ui/icon.ts';
 	import { enhance } from '$app/forms';
-	import type { Provider } from '$lib/server/providers';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
-	import ProviderLogo from '$lib/components/providers/ProviderLogo.svelte';
+	import type { Provider } from '#lib/server/providers.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
+	import ProviderLogo from '#lib/components/providers/ProviderLogo.svelte';
 
 	let {
 		provider,

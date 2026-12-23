@@ -1,7 +1,7 @@
 import { apiDelete, apiGet } from './api';
 import { eventWindow } from './events';
-import type { Period } from '$lib/filters/period';
-import type { MealPage } from '$lib/meals/types';
+import type { Period } from '#lib/filters/period.ts';
+import type { MealPage } from '#lib/meals/types.ts';
 
 export type MealQuery = { period: Period; provider?: string; cursor?: string; limit?: number };
 

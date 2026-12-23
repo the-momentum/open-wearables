@@ -3,18 +3,18 @@
 	import Mail from '@lucide/svelte/icons/mail';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { publicApiUrl } from '$lib/config/public-api';
-	import SeatUsage from '$lib/components/mobile-app/SeatUsage.svelte';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import CopyField from '$lib/components/ui/CopyField.svelte';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
-	import TextField from '$lib/components/ui/TextField.svelte';
-	import type { AppEntitlement } from '$lib/server/app-registration';
-	import type { InvitationCode } from '$lib/server/invitations';
-	import type { User } from '$lib/users/types';
-	import { formatDateTime } from '$lib/utils/datetime';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
+	import { publicApiUrl } from '#lib/config/public-api.ts';
+	import SeatUsage from '#lib/components/mobile-app/SeatUsage.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import CopyField from '#lib/components/ui/CopyField.svelte';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import TextField from '#lib/components/ui/TextField.svelte';
+	import type { AppEntitlement } from '#lib/server/app-registration.ts';
+	import type { InvitationCode } from '#lib/server/invitations.ts';
+	import type { User } from '#lib/users/types.ts';
+	import { formatDateTime } from '#lib/utils/datetime.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
 
 	let {
 		open = $bindable(false),
@@ -26,15 +26,16 @@
 		mobileApp = false,
 		sentTo,
 		emailMessage
+
+		/** Why no invitation could be issued, when the attempt failed. */
+		/** MOBILE_APP_ENABLED: off, the dialog shows the code and API URL only and never names the Connect app. */
 	}: {
 		open?: boolean;
 		user: User;
-		/** Why no invitation could be issued, when the attempt failed. */
 		message?: string;
 		invitation: InvitationCode | null;
 		appEnabled: boolean;
 		seats: AppEntitlement | null;
-		/** MOBILE_APP_ENABLED: off, the dialog shows the code and API URL only and never names the Connect app. */
 		mobileApp?: boolean;
 		sentTo?: string;
 		emailMessage?: string;
@@ -166,7 +167,8 @@
 			<Alert tone="warning">
 				The Open Wearables Connect app is not enabled for this instance, so no invitation can be
 				issued yet.
-				<a class="font-medium underline" href={resolve('/settings/mobile-app')}>
+
+				<a class="font-medium underline" href={resolve('settings/mobile-app')}>
 					Register in Settings
 				</a>
 			</Alert>

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { formatRelativeTime } from '$lib/utils/datetime';
-	import type { User } from '$lib/users/types';
+	import { formatRelativeTime } from '#lib/utils/datetime.ts';
+	import type { User } from '#lib/users/types.ts';
 
 	let { user }: { user: User } = $props();
 </script>

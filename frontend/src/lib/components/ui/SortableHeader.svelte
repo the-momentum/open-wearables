@@ -3,7 +3,7 @@
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
-	import type { SortOrder } from '$lib/lists/types';
+	import type { SortOrder } from '#lib/lists/types.ts';
 	import { ICON } from './icon';
 
 	let {

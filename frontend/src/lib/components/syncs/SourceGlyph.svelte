@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ICON } from '$lib/components/ui/icon';
-	import { sourceIcon, sourceLabel } from '$lib/syncs/source';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { sourceIcon, sourceLabel } from '#lib/syncs/source.ts';
 
 	let { source }: { source: string } = $props();
 

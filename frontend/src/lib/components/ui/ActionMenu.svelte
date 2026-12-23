@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import Sheet from '$lib/components/ui/Sheet.svelte';
-	import { cn } from '$lib/utils/cn';
+	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import { cn } from '#lib/utils/cn.ts';
 	import { buttonClass, ICON_BUTTON } from './button';
 	import { ICON } from './icon';
 

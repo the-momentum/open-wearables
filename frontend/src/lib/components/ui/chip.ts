@@ -1,4 +1,4 @@
-import { cn } from '$lib/utils/cn';
+import { cn } from '#lib/utils/cn.ts';
 
 /** On and off for anything the reader picks: filter chips, event chips. */
 export const CHIP_ON = 'border-primary/40 bg-primary/10 text-primary';

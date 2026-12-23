@@ -1,9 +1,9 @@
 <script lang="ts">
-	import BarTrack from '$lib/components/charts/BarTrack.svelte';
-	import ChartRow from '$lib/components/ui/ChartRow.svelte';
-	import { LIST_FRAME } from '$lib/components/ui/table';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { formatShare } from '$lib/utils/format';
+	import BarTrack from '#lib/components/charts/BarTrack.svelte';
+	import ChartRow from '#lib/components/ui/ChartRow.svelte';
+	import { LIST_FRAME } from '#lib/components/ui/table.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { formatShare } from '#lib/utils/format.ts';
 
 	let {
 		totals,

@@ -1,4 +1,4 @@
-import { humanise } from '$lib/utils/text';
+import { humanise } from '#lib/utils/text.ts';
 import type { Cycle } from './types';
 
 /**

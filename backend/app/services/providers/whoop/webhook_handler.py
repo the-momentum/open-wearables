@@ -267,12 +267,12 @@ class WhoopWebhookHandler(BaseWebhookHandler):
     ) -> dict[str, Any]:
         """Delete the EventRecord matching external_id.
 
-        Recovery is stored as SeriesSample (no external_id index), so
+        Recovery is stored as SeriesSample, with no id to match, so
         recovery.deleted is logged but not actioned.
         """
         if event_type == WhoopWebhookNotificationType.RECOVERY_DELETED:
             logger.info(
-                "Ignoring recovery.deleted (recovery stored as time-series, no external_id index)",
+                "Ignoring recovery.deleted (recovery stored as time-series, no id to match)",
                 provider="whoop",
                 action="whoop_webhook_recovery_delete_skipped",
                 user_id=str(user_id),

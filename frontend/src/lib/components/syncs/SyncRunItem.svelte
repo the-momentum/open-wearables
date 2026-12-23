@@ -1,18 +1,18 @@
 <script lang="ts">
-	import ExpandChevron from '$lib/components/ui/ExpandChevron.svelte';
+	import ExpandChevron from '#lib/components/ui/ExpandChevron.svelte';
 	import { resolve } from '$app/paths';
-	import { togglesCard } from '$lib/components/events/accordion';
-	import ProviderMark from '$lib/components/providers/ProviderMark.svelte';
-	import CopyableId from '$lib/components/ui/CopyableId.svelte';
-	import Fact from '$lib/components/ui/Fact.svelte';
-	import Facts from '$lib/components/ui/Facts.svelte';
-	import { LIST_ROW } from '$lib/components/ui/table';
-	import { cn } from '$lib/utils/cn';
-	import { MICRO, MONO } from '$lib/components/ui/typography';
-	import { formatDuration, isRunning, itemsLabel, savedCounts } from '$lib/syncs/format';
-	import type { SyncRunSummary } from '$lib/syncs/types';
-	import { formatDateTime, formatRelativeTime } from '$lib/utils/datetime';
-	import { DASH } from '$lib/utils/format';
+	import { togglesCard } from '#lib/components/events/accordion.ts';
+	import ProviderMark from '#lib/components/providers/ProviderMark.svelte';
+	import CopyableId from '#lib/components/ui/CopyableId.svelte';
+	import Fact from '#lib/components/ui/Fact.svelte';
+	import Facts from '#lib/components/ui/Facts.svelte';
+	import { LIST_ROW } from '#lib/components/ui/table.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { MICRO, MONO } from '#lib/components/ui/typography.ts';
+	import { formatDuration, isRunning, itemsLabel, savedCounts } from '#lib/syncs/format.ts';
+	import type { SyncRunSummary } from '#lib/syncs/types.ts';
+	import { formatDateTime, formatRelativeTime } from '#lib/utils/datetime.ts';
+	import { DASH } from '#lib/utils/format.ts';
 	import RunProgress from './RunProgress.svelte';
 	import RunStatus from './RunStatus.svelte';
 	import SavedCounts from './SavedCounts.svelte';
@@ -85,7 +85,7 @@
 			</span>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 			<a
-				href={resolve(`/users/${run.user_id}`)}
+				href={resolve(`users/${run.user_id}`)}
 				class="{MONO} text-muted-foreground transition-colors hover:text-primary"
 				title="Open this user"
 			>

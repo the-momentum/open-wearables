@@ -37,22 +37,23 @@ def create_access_token(
     return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
 
 
+# bcrypt reads at most 72 bytes of a password and raises for a longer one
+BCRYPT_MAX_PASSWORD_BYTES = 72
+
+
+def _bcrypt_password(password: str) -> bytes:
+    """The bytes bcrypt hashes: the same for hashing and verifying, or a long password never matches its hash."""
+    return password.encode("utf-8")[:BCRYPT_MAX_PASSWORD_BYTES]
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against a bcrypt hash."""
-    return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    return bcrypt.checkpw(_bcrypt_password(plain_password), hashed_password.encode("utf-8"))
 
 
 def get_password_hash(password: str) -> str:
     """Generate bcrypt hash for a password."""
-    # Bcrypt has a 72 byte limit - truncate if needed
-    password_bytes = password.encode("utf-8")
-    if len(password_bytes) > 72:
-        password_bytes = password_bytes[:72]
-
-    # Generate salt and hash
-    salt = bcrypt.gensalt()
-    hashed = bcrypt.hashpw(password_bytes, salt)
-    return hashed.decode("utf-8")
+    return bcrypt.hashpw(_bcrypt_password(password), bcrypt.gensalt()).decode("utf-8")
 
 
 def hash_api_key(api_key: str) -> str:

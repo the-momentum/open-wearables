@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { MICRO } from '$lib/components/ui/typography';
+	import { MICRO } from '#lib/components/ui/typography.ts';
 	import AccountAvatar from './AccountAvatar.svelte';
 
 	// The layout load already carries it, so this costs no request.

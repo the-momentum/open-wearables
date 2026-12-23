@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { VITALS } from '$lib/body/metrics';
-	import Skeleton from '$lib/components/ui/Skeleton.svelte';
-	import { NOTE } from '$lib/components/ui/typography';
-	import { dailyMeans, toSeries, VITAL_TYPES, type Sample } from '$lib/timeseries/samples';
-	import { resource } from '$lib/utils/resource.svelte';
+	import { VITALS } from '#lib/body/metrics.ts';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
+	import { NOTE } from '#lib/components/ui/typography.ts';
+	import { dailyMeans, toSeries, VITAL_TYPES, type Sample } from '#lib/timeseries/samples.ts';
+	import { resource } from '#lib/utils/resource.svelte.ts';
 	import VitalTrend from './VitalTrend.svelte';
 
 	let { url, from, to }: { url: () => string; from: number; to: number } = $props();

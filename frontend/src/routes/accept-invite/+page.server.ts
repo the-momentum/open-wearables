@@ -1,16 +1,16 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { API, ApiError, apiGet, login, type Developer } from '$lib/server/api';
-import { field } from '$lib/server/form';
-import { createSession } from '$lib/server/session';
-import { acceptInvitation } from '$lib/server/settings';
-import { newPasswordProblem } from '$lib/settings/password';
+import { API, ApiError, apiGet, login, type Developer } from '#lib/server/api.ts';
+import { field } from '#lib/server/form.ts';
+import { createSession } from '#lib/server/session.ts';
+import { acceptInvitation } from '#lib/server/settings.ts';
+import { newPasswordProblem } from '#lib/settings/password.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 // The backend writes this path and `token` into every invitation email.
 
 export const load: PageServerLoad = async ({ url, locals }) => {
-	if (locals.auth.session()) redirect(303, resolve('/dashboard'));
+	if (locals.auth.session()) redirect(303, resolve('dashboard'));
 	return { token: url.searchParams.get('token') ?? '' };
 };
 
@@ -50,6 +50,10 @@ export const actions: Actions = {
 		} catch (error) {
 			const dead = error instanceof ApiError ? deadLink(error) : null;
 			if (dead) return fail(400, { ...kept, dead });
+			// Trying again cannot help here: the backend's own password minimum can be above ours.
+			if (error instanceof ApiError && error.status === 422) {
+				return fail(400, { ...kept, message: error.message });
+			}
 			return fail(503, {
 				...kept,
 				message: 'Your account could not be created. Try again in a moment.'
@@ -64,6 +68,6 @@ export const actions: Actions = {
 			return { joined: developer.email };
 		}
 
-		redirect(303, resolve('/dashboard'));
+		redirect(303, resolve('dashboard'));
 	}
 };

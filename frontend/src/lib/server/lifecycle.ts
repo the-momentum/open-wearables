@@ -1,6 +1,6 @@
 import { apiGet, apiPost, apiPut } from './api';
 import { keep, recall } from './cache';
-import type { ArchivalSettings, Lifecycle } from '$lib/lifecycle/types';
+import type { ArchivalSettings, Lifecycle } from '#lib/lifecycle/types.ts';
 
 const PATH = '/api/v1/settings/archival';
 const KEY = 'ow:lifecycle';

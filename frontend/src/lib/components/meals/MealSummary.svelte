@@ -3,9 +3,9 @@
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
 	import Flame from '@lucide/svelte/icons/flame';
 	import Utensils from '@lucide/svelte/icons/utensils';
-	import EventTotals from '$lib/components/events/EventTotals.svelte';
-	import type { MealTotals } from '$lib/meals/totals';
-	import { formatNumber } from '$lib/utils/format';
+	import EventTotals from '#lib/components/events/EventTotals.svelte';
+	import type { MealTotals } from '#lib/meals/totals.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
 
 	let { userId, search }: { userId: string; search: string } = $props();
 </script>

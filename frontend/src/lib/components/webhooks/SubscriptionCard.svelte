@@ -4,16 +4,16 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Webhook from '@lucide/svelte/icons/webhook';
 	import { resolve } from '$app/paths';
-	import { togglesCard } from '$lib/components/events/accordion';
-	import Button from '$lib/components/ui/Button.svelte';
-	import ExpandChevron from '$lib/components/ui/ExpandChevron.svelte';
-	import { ICON, ICON_TILE } from '$lib/components/ui/icon';
-	import LinkButton from '$lib/components/ui/LinkButton.svelte';
-	import { HEADING, MICRO } from '$lib/components/ui/typography';
-	import { cn } from '$lib/utils/cn';
-	import { plural } from '$lib/utils/text';
-	import { summarise } from '$lib/webhooks/events';
-	import type { EventType, Subscription } from '$lib/webhooks/types';
+	import { togglesCard } from '#lib/components/events/accordion.ts';
+	import Button from '#lib/components/ui/Button.svelte';
+	import ExpandChevron from '#lib/components/ui/ExpandChevron.svelte';
+	import { ICON, ICON_TILE } from '#lib/components/ui/icon.ts';
+	import LinkButton from '#lib/components/ui/LinkButton.svelte';
+	import { HEADING, MICRO } from '#lib/components/ui/typography.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { plural } from '#lib/utils/text.ts';
+	import { summarise } from '#lib/webhooks/events.ts';
+	import type { EventType, Subscription } from '#lib/webhooks/types.ts';
 	import EventList from './EventList.svelte';
 	import RecentDeliveries from './RecentDeliveries.svelte';
 	import SigningSecret from './SigningSecret.svelte';
@@ -99,7 +99,7 @@
 			<LinkButton
 				variant="outline"
 				size="sm"
-				href={resolve(`/webhooks/${subscription.id}/deliveries`)}
+				href={resolve(`webhooks/${subscription.id}/deliveries`)}
 				class="max-sm:flex-1"
 			>
 				<Send size={ICON.xs} aria-hidden="true" />
@@ -138,6 +138,7 @@
 			<!-- Side by side: what you send lands in what it listens to. -->
 			<div class="grid gap-3 sm:grid-cols-2 sm:gap-8">
 				<EventList {groups} />
+
 				<TestEvent {subscription} {types} message={testMessage} />
 			</div>
 			<hr class="border-border" />

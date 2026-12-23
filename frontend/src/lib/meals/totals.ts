@@ -1,4 +1,4 @@
-import { isPartial, sumOf } from '$lib/events/totals';
+import { isPartial, sumOf } from '#lib/events/totals.ts';
 import type { Meal } from './types';
 
 export type MealTotals = {

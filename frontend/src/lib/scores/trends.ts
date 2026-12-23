@@ -1,7 +1,7 @@
-import { spanOf, type Line } from '$lib/charts/geometry';
-import { dailyPoints } from '$lib/timeseries/daily';
-import { collect } from '$lib/utils/collect';
-import { localDayKey } from '$lib/utils/format';
+import { spanOf, type Line } from '#lib/charts/geometry.ts';
+import { dailyPoints } from '#lib/timeseries/daily.ts';
+import { collect } from '#lib/utils/collect.ts';
+import { localDayKey } from '#lib/utils/format.ts';
 import { byCategory, knownCategory, providerOf, scoreOf } from './categories';
 import type { HealthScore } from './types';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { extent, linePath, scaleY } from '$lib/charts/geometry';
-import { SERIES_TONES } from '$lib/charts/palette';
+import { extent, linePath, scaleY } from '#lib/charts/geometry.ts';
+import { SERIES_TONES } from '#lib/charts/palette.ts';
 import {
 	dailyMeans,
 	resolutionFor,

@@ -3,9 +3,9 @@
 	import Gauge from '@lucide/svelte/icons/gauge';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sunrise from '@lucide/svelte/icons/sunrise';
-	import EventTotals from '$lib/components/events/EventTotals.svelte';
-	import type { SleepTotals } from '$lib/sleep/totals';
-	import { DASH, formatDuration, formatNumber } from '$lib/utils/format';
+	import EventTotals from '#lib/components/events/EventTotals.svelte';
+	import type { SleepTotals } from '#lib/sleep/totals.ts';
+	import { DASH, formatDuration, formatNumber } from '#lib/utils/format.ts';
 
 	let { userId, search }: { userId: string; search: string } = $props();
 </script>

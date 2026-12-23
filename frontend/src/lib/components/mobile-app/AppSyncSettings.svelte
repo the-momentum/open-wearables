@@ -1,14 +1,14 @@
 <script lang="ts">
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { enhance } from '$app/forms';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import NumberField from '$lib/components/ui/NumberField.svelte';
-	import Segmented from '$lib/components/ui/Segmented.svelte';
-	import { CAPTION, MICRO } from '$lib/components/ui/typography';
-	import { createSubmitFlag, messageFrom } from '$lib/utils/forms.svelte';
-	import type { AppHealthTypeGroup, InstanceSettings } from '$lib/server/instance';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import NumberField from '#lib/components/ui/NumberField.svelte';
+	import Segmented from '#lib/components/ui/Segmented.svelte';
+	import { CAPTION, MICRO } from '#lib/components/ui/typography.ts';
+	import { createSubmitFlag, messageFrom } from '#lib/utils/forms.svelte.ts';
+	import type { AppHealthTypeGroup, InstanceSettings } from '#lib/server/instance.ts';
 	import HealthTypePicker from './HealthTypePicker.svelte';
 
 	/** Which health data the Connect app asks a phone for, and how far back its first sync reads. */

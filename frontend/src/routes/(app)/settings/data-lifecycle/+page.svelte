@@ -1,11 +1,11 @@
 <script lang="ts">
 	import HardDrive from '@lucide/svelte/icons/hard-drive';
-	import LifecycleForm from '$lib/components/lifecycle/LifecycleForm.svelte';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import Skeleton from '$lib/components/ui/Skeleton.svelte';
-	import { messageFrom } from '$lib/utils/forms.svelte';
+	import LifecycleForm from '#lib/components/lifecycle/LifecycleForm.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
+	import { messageFrom } from '#lib/utils/forms.svelte.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import Skeleton from '$lib/components/ui/Skeleton.svelte';
-	import { MICRO, NOTE } from '$lib/components/ui/typography';
-	import { resource } from '$lib/utils/resource.svelte';
-	import type { Delivery, WebhookPage } from '$lib/webhooks/types';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
+	import { MICRO, NOTE } from '#lib/components/ui/typography.ts';
+	import { resource } from '#lib/utils/resource.svelte.ts';
+	import type { Delivery, WebhookPage } from '#lib/webhooks/types.ts';
 	import DeliveryRow from './DeliveryRow.svelte';
 
 	let { id }: { id: string } = $props();
@@ -23,7 +23,7 @@
 		{/each}
 
 		<a
-			href={resolve(`/webhooks/${id}/deliveries`)}
+			href={resolve(`webhooks/${id}/deliveries`)}
 			class="{MICRO} self-start transition-colors hover:text-primary"
 		>
 			All deliveries →

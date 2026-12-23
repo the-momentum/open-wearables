@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { tagClass } from '$lib/components/ui/chip';
-	import { CAPTION, TEXT_LINK } from '$lib/components/ui/typography';
-	import { toggled, withAll } from '$lib/utils/collect';
+	import { tagClass } from '#lib/components/ui/chip.ts';
+	import { CAPTION, TEXT_LINK } from '#lib/components/ui/typography.ts';
+	import { toggled, withAll } from '#lib/utils/collect.ts';
 
 	export type ChipGroup = { label: string; items: { id: string; label: string }[] };
 

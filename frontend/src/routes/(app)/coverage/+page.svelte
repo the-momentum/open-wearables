@@ -1,17 +1,17 @@
 <script lang="ts">
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import { page } from '$app/state';
-	import CapabilityRow from '$lib/components/coverage/CapabilityRow.svelte';
-	import CoverageFilters from '$lib/components/coverage/CoverageFilters.svelte';
-	import ProviderCoverage from '$lib/components/coverage/ProviderCoverage.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import { LIST_FRAME } from '$lib/components/ui/table';
-	import { HEADING, MICRO } from '$lib/components/ui/typography';
-	import { capabilities, filterCapabilities, providerTotals } from '$lib/coverage/rows';
-	import { brandOf, providerLabel } from '$lib/providers/labels';
-	import { grouped } from '$lib/utils/collect';
-	import { withParams } from '$lib/utils/url';
+	import CapabilityRow from '#lib/components/coverage/CapabilityRow.svelte';
+	import CoverageFilters from '#lib/components/coverage/CoverageFilters.svelte';
+	import ProviderCoverage from '#lib/components/coverage/ProviderCoverage.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import { LIST_FRAME } from '#lib/components/ui/table.ts';
+	import { HEADING, MICRO } from '#lib/components/ui/typography.ts';
+	import { capabilities, filterCapabilities, providerTotals } from '#lib/coverage/rows.ts';
+	import { brandOf, providerLabel } from '#lib/providers/labels.ts';
+	import { grouped } from '#lib/utils/collect.ts';
+	import { withParams } from '#lib/utils/url.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

@@ -1,9 +1,9 @@
 <script lang="ts" generics="T extends { count: number; partial: boolean }">
 	import type { Component } from 'svelte';
-	import Figures from '$lib/components/ui/Figures.svelte';
-	import Skeleton from '$lib/components/ui/Skeleton.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { resource } from '$lib/utils/resource.svelte';
+	import Figures from '#lib/components/ui/Figures.svelte';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { resource } from '#lib/utils/resource.svelte.ts';
 
 	let {
 		url,

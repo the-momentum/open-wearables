@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import { extent } from '$lib/charts/geometry';
-	import Sparkline from '$lib/components/charts/Sparkline.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { unitLabel, type Series } from '$lib/timeseries/samples';
-	import { showDecimal } from '$lib/utils/format';
+	import { extent } from '#lib/charts/geometry.ts';
+	import Sparkline from '#lib/components/charts/Sparkline.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { unitLabel, type Series } from '#lib/timeseries/samples.ts';
+	import { showDecimal } from '#lib/utils/format.ts';
 
 	let {
 		series,

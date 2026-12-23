@@ -1,7 +1,7 @@
 import { ApiError, apiGet } from './api';
 import { forget, keep, recall } from './cache';
-import { SYNC_WINDOW, type RunFilters } from '$lib/syncs/runs';
-import type { SyncRun, SyncRunDetail, SyncRunSummary } from '$lib/syncs/types';
+import { SYNC_WINDOW, type RunFilters } from '#lib/syncs/runs.ts';
+import type { SyncRun, SyncRunDetail, SyncRunSummary } from '#lib/syncs/types.ts';
 
 /** Postgres: not time limited, but only historical runs are stored. */
 export const fetchSyncHistory = (userId: string, accessToken: string, limit = 50) =>

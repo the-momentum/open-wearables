@@ -1,6 +1,6 @@
 <script lang="ts">
-	import ChartRow from '$lib/components/ui/ChartRow.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
+	import ChartRow from '#lib/components/ui/ChartRow.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
 
 	let {
 		rows,

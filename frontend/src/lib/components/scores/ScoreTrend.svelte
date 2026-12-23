@@ -1,11 +1,11 @@
 <script lang="ts">
-	import LegendItem from '$lib/components/charts/LegendItem.svelte';
-	import Sparkline from '$lib/components/charts/Sparkline.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { categorySpec } from '$lib/scores/categories';
-	import type { CategoryTrend } from '$lib/scores/trends';
-	import { showDecimal } from '$lib/utils/format';
+	import LegendItem from '#lib/components/charts/LegendItem.svelte';
+	import Sparkline from '#lib/components/charts/Sparkline.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { categorySpec } from '#lib/scores/categories.ts';
+	import type { CategoryTrend } from '#lib/scores/trends.ts';
+	import { showDecimal } from '#lib/utils/format.ts';
 
 	let {
 		trend,
@@ -30,7 +30,7 @@
 <svelte:element
 	this={href ? 'a' : 'div'}
 	{href}
-	data-sveltekit-noscroll
+	data-sveltekit-reset="false"
 	class="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 transition-colors
 		{href ? 'hover:border-primary/40' : ''}"
 >

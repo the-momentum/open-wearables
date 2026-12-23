@@ -1,5 +1,5 @@
-import { attempt, field } from '$lib/server/form';
-import { requireToken } from '$lib/server/guard';
+import { attempt, field } from '#lib/server/form.ts';
+import { requireToken } from '#lib/server/guard.ts';
 import {
 	createApiKey,
 	createApplication,
@@ -10,8 +10,8 @@ import {
 	renameApiKey,
 	rotateApiKey,
 	rotateApplicationSecret
-} from '$lib/server/settings';
-import type { ApiKeySecret, ApplicationSecret } from '$lib/settings/types';
+} from '#lib/server/settings.ts';
+import type { ApiKeySecret, ApplicationSecret } from '#lib/settings/types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {

@@ -1,7 +1,7 @@
 import { apiDelete, apiGet } from './api';
 import { eventWindow, periodBounds } from './events';
-import type { Period } from '$lib/filters/period';
-import type { WorkoutPage, WorkoutTotalsResponse } from '$lib/workouts/types';
+import type { Period } from '#lib/filters/period.ts';
+import type { WorkoutPage, WorkoutTotalsResponse } from '#lib/workouts/types.ts';
 
 export type WorkoutQuery = {
 	period: Period;
