@@ -1,6 +1,6 @@
 import { apiGet } from './api';
-import type { DataSummary, DataTimeline, TimelineGroupBy } from '$lib/summary/types';
-import { periodBucket, periodWindow, type Period } from '$lib/filters/period';
+import type { DataSummary, DataTimeline, TimelineGroupBy } from '#lib/summary/types.ts';
+import { periodBucket, periodWindow, type Period } from '#lib/filters/period.ts';
 
 const stamp = (date: Date) => `${date.toISOString().slice(0, 19)}Z`;
 

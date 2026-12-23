@@ -320,6 +320,25 @@ test.describe('header actions reach the server from a built tab', () => {
 	}
 });
 
+// A form action replaces the query string, so following it would reset the filters.
+test('header actions keep the filters in the URL', async ({ page }) => {
+	const filtered = `/users/${CONNECTED}/workouts?type=running`;
+	await page.goto(filtered);
+
+	await page.getByRole('button', { name: 'Mobile app' }).click();
+	const code = page.getByRole('dialog', { name: 'Connect mobile app' });
+	await expect(code).toBeVisible();
+	await expect(page).toHaveURL(filtered);
+	await page.keyboard.press('Escape');
+	await expect(code).toBeHidden();
+
+	await page.getByRole('button', { name: 'Edit user' }).click();
+	await page.getByLabel('First name').fill('Zofia-Filtered');
+	await page.getByRole('button', { name: 'Save changes' }).click();
+	await expect(page.getByRole('heading', { name: 'Zofia-Filtered Kowalska' })).toBeVisible();
+	await expect(page).toHaveURL(filtered);
+});
+
 test('edits the user from the profile and reflects it in the header', async ({ page }) => {
 	await page.goto(`/users/${CONNECTED}`);
 	await page.getByRole('button', { name: 'Edit user' }).click();

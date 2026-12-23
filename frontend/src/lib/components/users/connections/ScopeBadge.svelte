@@ -1,9 +1,9 @@
 <script lang="ts">
 	import KeyRound from '@lucide/svelte/icons/key-round';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Hint from '$lib/components/ui/Hint.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { parseScopes, scopeLabel } from '$lib/connections/scopes';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Hint from '#lib/components/ui/Hint.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { parseScopes, scopeLabel } from '#lib/connections/scopes.ts';
 
 	let { scope }: { scope: string | null } = $props();
 

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import Info from '@lucide/svelte/icons/info';
-	import Hint from '$lib/components/ui/Hint.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { MICRO, STAT } from '$lib/components/ui/typography';
-	import { cn } from '$lib/utils/cn';
+	import Hint from '#lib/components/ui/Hint.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { MICRO, STAT } from '#lib/components/ui/typography.ts';
+	import { cn } from '#lib/utils/cn.ts';
 
 	type Figure = {
 		label: string;

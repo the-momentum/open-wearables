@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import FilterSelect from '$lib/components/ui/FilterSelect.svelte';
-	import { PAGE_SIZES, isPageSize, type PageSize } from '$lib/lists/pagination';
+	import FilterSelect from '#lib/components/ui/FilterSelect.svelte';
+	import { PAGE_SIZES, isPageSize, type PageSize } from '#lib/lists/pagination.ts';
 
 	let { size, hrefFor }: { size: number; hrefFor: (size: PageSize) => string } = $props();
 

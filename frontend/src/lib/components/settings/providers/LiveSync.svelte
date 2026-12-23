@@ -2,12 +2,12 @@
 	import Timer from '@lucide/svelte/icons/timer';
 	import Zap from '@lucide/svelte/icons/zap';
 	import { enhance } from '$app/forms';
-	import { SEGMENTS, segmentClass } from '$lib/components/ui/chip';
-	import { ICON } from '$lib/components/ui/icon';
-	import { cn } from '$lib/utils/cn';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
-	import { liveSyncLabel } from '$lib/settings/providers';
-	import type { ProviderSetting } from '$lib/settings/types';
+	import { SEGMENTS, segmentClass } from '#lib/components/ui/chip.ts';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
+	import { liveSyncLabel } from '#lib/settings/providers.ts';
+	import type { ProviderSetting } from '#lib/settings/types.ts';
 
 	let { provider }: { provider: ProviderSetting } = $props();
 

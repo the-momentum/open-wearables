@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
-	import { formatRelativeTime } from '$lib/utils/datetime';
-	import { ICON } from '$lib/components/ui/icon';
+	import { formatRelativeTime } from '#lib/utils/datetime.ts';
+	import { ICON } from '#lib/components/ui/icon.ts';
 	import SettingRow from '../SettingRow.svelte';
 
 	let {

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { slowNavigation } from '$lib/utils/navigation.svelte';
-	import { isWithin } from '$lib/utils/url';
+	import { slowNavigation } from '#lib/utils/navigation.svelte.ts';
+	import { isWithin } from '#lib/utils/url.ts';
 	import TabSkeleton from './TabSkeleton.svelte';
 
 	let { within, children }: { within: string; children: Snippet } = $props();

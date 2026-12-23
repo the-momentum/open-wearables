@@ -1,4 +1,4 @@
-import type { SourceMetadata } from '$lib/events/types';
+import type { SourceMetadata } from '#lib/events/types.ts';
 
 /**
  * Mirrors backend `MenstrualCycleRecord`. The columns are the unified ones -

@@ -2,12 +2,12 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Send from '@lucide/svelte/icons/send';
 	import { enhance } from '$app/forms';
-	import Button from '$lib/components/ui/Button.svelte';
-	import { SELECT } from '$lib/components/ui/field';
-	import { ICON } from '$lib/components/ui/icon';
-	import { MICRO, MONO } from '$lib/components/ui/typography';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
-	import type { EventType, Subscription } from '$lib/webhooks/types';
+	import Button from '#lib/components/ui/Button.svelte';
+	import { SELECT } from '#lib/components/ui/field.ts';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { MICRO, MONO } from '#lib/components/ui/typography.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
+	import type { EventType, Subscription } from '#lib/webhooks/types.ts';
 
 	let {
 		subscription,

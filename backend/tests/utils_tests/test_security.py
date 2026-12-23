@@ -333,6 +333,25 @@ class TestPasswordHashing:
         assert verify_password(password_72, hash_73)
         assert verify_password(password_73[:72], hash_72)
 
+    def test_verify_password_rejects_a_wrong_password_over_the_limit(self) -> None:
+        """A wrong password longer than 72 bytes is rejected, not raised on."""
+        assert not verify_password("x" * 200, get_password_hash("correct_password"))
+
+    def test_verify_password_over_the_limit_checks_the_first_72_bytes(self) -> None:
+        """A 100-byte password verifies, so does one with the same first 72 bytes; a different first byte doesn't."""
+        password = "a" * 100
+        hashed = get_password_hash(password)
+
+        assert verify_password(password, hashed)
+        assert verify_password("a" * 72 + "b" * 28, hashed)
+        assert not verify_password("b" + "a" * 99, hashed)
+
+    def test_hash_and_verify_cut_a_multibyte_character_the_same_way(self) -> None:
+        """Byte 72 inside a 2-byte UTF-8 character: hashing and verifying cut it at the same byte."""
+        password = "a" * 71 + "é" * 5  # the first "é" spans bytes 72 and 73
+
+        assert verify_password(password, get_password_hash(password))
+
 
 class TestPasswordWorkflow:
     """Integration tests for password hashing and verification workflow."""

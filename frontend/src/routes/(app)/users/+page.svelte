@@ -1,19 +1,19 @@
 <script lang="ts">
-	import Pagination from '$lib/components/ui/Pagination.svelte';
-	import SearchField from '$lib/components/ui/SearchField.svelte';
-	import AddUserButton from '$lib/components/users/AddUserButton.svelte';
-	import ProviderFilter from '$lib/components/users/ProviderFilter.svelte';
-	import SelectedProviders from '$lib/components/users/SelectedProviders.svelte';
-	import DeleteUserDialog from '$lib/components/users/DeleteUserDialog.svelte';
-	import UserFormDialog from '$lib/components/users/UserFormDialog.svelte';
-	import UsersEmpty from '$lib/components/users/UsersEmpty.svelte';
-	import UsersList from '$lib/components/users/UsersList.svelte';
-	import type { PageSize } from '$lib/lists/pagination';
-	import { usersQueryHref, withPageSize, withUsersQuery } from '$lib/users/query';
-	import { setRowActions } from '$lib/users/row-actions';
-	import type { User } from '$lib/users/types';
+	import Pagination from '#lib/components/ui/Pagination.svelte';
+	import SearchField from '#lib/components/ui/SearchField.svelte';
+	import AddUserButton from '#lib/components/users/AddUserButton.svelte';
+	import ProviderFilter from '#lib/components/users/ProviderFilter.svelte';
+	import SelectedProviders from '#lib/components/users/SelectedProviders.svelte';
+	import DeleteUserDialog from '#lib/components/users/DeleteUserDialog.svelte';
+	import UserFormDialog from '#lib/components/users/UserFormDialog.svelte';
+	import UsersEmpty from '#lib/components/users/UsersEmpty.svelte';
+	import UsersList from '#lib/components/users/UsersList.svelte';
+	import type { PageSize } from '#lib/lists/pagination.ts';
+	import { usersQueryHref, withPageSize, withUsersQuery } from '#lib/users/query.ts';
+	import { setRowActions } from '#lib/users/row-actions.ts';
+	import type { User } from '#lib/users/types.ts';
 	import type { ActionData, PageData } from './$types';
-	import { messageFrom } from '$lib/utils/forms.svelte';
+	import { messageFrom } from '#lib/utils/forms.svelte.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 

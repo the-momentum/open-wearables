@@ -3,13 +3,13 @@
 	import Users from '@lucide/svelte/icons/users';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import CopyButton from '$lib/components/ui/CopyButton.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { INLINE_LINK, MICRO, MONO } from '$lib/components/ui/typography';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import CopyButton from '#lib/components/ui/CopyButton.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { INLINE_LINK, MICRO, MONO } from '#lib/components/ui/typography.ts';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
 
 	let {
 		payload,
@@ -17,8 +17,9 @@
 		problems,
 		message,
 		queued
-	}: {
+
 		/** The draft and its preset, as the one field the action reads. */
+	}: {
 		payload: string;
 		summary: { who: string; what: string; when: string };
 		problems: string[];
@@ -67,7 +68,7 @@
 					</span>
 				{/if}
 				<a
-					href={resolve('/users')}
+					href={resolve('users')}
 					class="inline-flex items-center gap-1.5 sm:ml-auto {INLINE_LINK}"
 				>
 					<Users size={ICON.sm} aria-hidden="true" />

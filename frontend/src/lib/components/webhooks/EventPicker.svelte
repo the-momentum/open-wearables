@@ -1,11 +1,11 @@
 <script lang="ts">
-	import ExpandChevron from '$lib/components/ui/ExpandChevron.svelte';
-	import { tagClass } from '$lib/components/ui/chip';
-	import { MICRO, MONO, TEXT_LINK } from '$lib/components/ui/typography';
-	import { cn } from '$lib/utils/cn';
-	import { toggled, withAll } from '$lib/utils/collect';
-	import { groupEvents, namesIn } from '$lib/webhooks/events';
-	import type { EventType } from '$lib/webhooks/types';
+	import ExpandChevron from '#lib/components/ui/ExpandChevron.svelte';
+	import { tagClass } from '#lib/components/ui/chip.ts';
+	import { MICRO, MONO, TEXT_LINK } from '#lib/components/ui/typography.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { toggled, withAll } from '#lib/utils/collect.ts';
+	import { groupEvents, namesIn } from '#lib/webhooks/events.ts';
+	import type { EventType } from '#lib/webhooks/types.ts';
 
 	let { types, chosen = $bindable([]) }: { types: EventType[]; chosen?: string[] } = $props();
 

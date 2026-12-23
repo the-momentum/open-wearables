@@ -2,14 +2,14 @@
 	import Building2 from '@lucide/svelte/icons/building-2';
 	import Scale from '@lucide/svelte/icons/scale';
 	import { enhance } from '$app/forms';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import SwitchField from '$lib/components/ui/SwitchField.svelte';
-	import TextField from '$lib/components/ui/TextField.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import type { InstanceSettings } from '$lib/server/instance';
-	import { createSubmitFlag, messageFrom } from '$lib/utils/forms.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import SwitchField from '#lib/components/ui/SwitchField.svelte';
+	import TextField from '#lib/components/ui/TextField.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import type { InstanceSettings } from '#lib/server/instance.ts';
+	import { createSubmitFlag, messageFrom } from '#lib/utils/forms.svelte.ts';
 
 	/** How the instance introduces itself in the app, and its own legal documents. */
 	let {

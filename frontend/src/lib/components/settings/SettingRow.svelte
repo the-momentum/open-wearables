@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { cn } from '$lib/utils/cn';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { cn } from '#lib/utils/cn.ts';
 
 	let {
 		lead,

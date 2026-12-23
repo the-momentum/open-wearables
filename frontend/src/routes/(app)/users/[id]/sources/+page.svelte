@@ -1,12 +1,12 @@
 <script lang="ts">
 	import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
 	import { resolve } from '$app/paths';
-	import SourceGroupCard from '$lib/components/sources/SourceGroupCard.svelte';
-	import Caption from '$lib/components/ui/Caption.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import { FOOTNOTE, INLINE_LINK } from '$lib/components/ui/typography';
-	import { brandOf } from '$lib/providers/labels';
+	import SourceGroupCard from '#lib/components/sources/SourceGroupCard.svelte';
+	import Caption from '#lib/components/ui/Caption.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import { FOOTNOTE, INLINE_LINK } from '#lib/components/ui/typography.ts';
+	import { brandOf } from '#lib/providers/labels.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -32,7 +32,8 @@
 		</div>
 		<p class={FOOTNOTE}>
 			Where sources cover the same day, summaries use the one higher in this order.
-			<a href={resolve('/settings/priorities')} class={INLINE_LINK}>Change the order</a>
+
+			<a href={resolve('settings/priorities')} class={INLINE_LINK}>Change the order</a>
 		</p>
 	</div>
 {/if}

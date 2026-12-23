@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPublicPost, apiPut } from './api';
-import { byName } from '$lib/providers/labels';
+import { byName } from '#lib/providers/labels.ts';
 import type {
 	ApiKey,
 	ApiKeySecret,
@@ -10,7 +10,7 @@ import type {
 	Invitation,
 	ProviderPriority,
 	ProviderSetting
-} from '$lib/settings/types';
+} from '#lib/settings/types.ts';
 
 const KEYS = '/api/v1/developer/api-keys';
 const APPS = '/api/v1/applications';

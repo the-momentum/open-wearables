@@ -50,6 +50,7 @@ from app.schemas.utils import (
 )
 from app.services.aggregate_backfill_service import days_from_samples
 from app.services.priority_service import priority_service
+from app.utils.dates import as_utc
 from app.utils.pagination import (
     decode_activity_cursor,
     encode_activity_cursor,
@@ -779,6 +780,9 @@ class SummariesService:
         begins, and widens it fourfold until it holds enough days or reaches the
         edge of the period. A user with daily data needs one pass; a sparse one a few.
         """
+        # Date-only bounds parse naive and the cursor's day is UTC, so compare both in UTC.
+        start_date, end_date = as_utc(start_date), as_utc(end_date)
+
         cursor_date: date | None = None
         direction = "next"
         if cursor:

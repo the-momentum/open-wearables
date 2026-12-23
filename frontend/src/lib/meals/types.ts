@@ -1,4 +1,4 @@
-import type { SourceMetadata } from '$lib/events/types';
+import type { SourceMetadata } from '#lib/events/types.ts';
 
 /** Mirrors backend `NutrientValue`: a value in its series' unit. */
 export type NutrientValue = { value: number; unit: string };

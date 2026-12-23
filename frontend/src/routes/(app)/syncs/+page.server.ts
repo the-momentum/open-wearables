@@ -1,8 +1,8 @@
-import { requireToken } from '$lib/server/guard';
-import { fetchProviders } from '$lib/server/providers';
-import { fetchRunWindow, forgetRunWindow } from '$lib/server/syncs';
-import { DEFAULT_PAGE_SIZE, isPageSize } from '$lib/lists/pagination';
-import { overview, pageOf, runFilters, SYNC_WINDOW } from '$lib/syncs/runs';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
+import { fetchRunWindow, forgetRunWindow } from '#lib/server/syncs.ts';
+import { DEFAULT_PAGE_SIZE, isPageSize } from '#lib/lists/pagination.ts';
+import { overview, pageOf, runFilters, SYNC_WINDOW } from '#lib/syncs/runs.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {

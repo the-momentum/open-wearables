@@ -1,12 +1,12 @@
 import { fail } from '@sveltejs/kit';
-import { attempt, jsonField } from '$lib/server/form';
-import { requireToken } from '$lib/server/guard';
-import { fetchCoverage } from '$lib/server/coverage';
-import { generateSeed, listPresets, listSleepProfiles } from '$lib/server/seed';
-import { listProviderSettings } from '$lib/server/settings';
-import { brandOf } from '$lib/providers/labels';
-import { SEED_PROVIDERS, seriesGroups } from '$lib/seed/catalogue';
-import { problems, requestOf, type Draft } from '$lib/seed/draft';
+import { attempt, jsonField } from '#lib/server/form.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchCoverage } from '#lib/server/coverage.ts';
+import { generateSeed, listPresets, listSleepProfiles } from '#lib/server/seed.ts';
+import { listProviderSettings } from '#lib/server/settings.ts';
+import { brandOf } from '#lib/providers/labels.ts';
+import { SEED_PROVIDERS, seriesGroups } from '#lib/seed/catalogue.ts';
+import { problems, requestOf, type Draft } from '#lib/seed/draft.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Four static reads; the coverage matrix only to group the series, so it stays here. */

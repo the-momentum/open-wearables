@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import Card from '$lib/components/ui/Card.svelte';
-	import { CAPTION } from '$lib/components/ui/typography';
-	import Heatmap from '$lib/components/summary/Heatmap.svelte';
-	import ShareBar from '$lib/components/charts/ShareBar.svelte';
-	import FilterBar from '$lib/components/filters/FilterBar.svelte';
-	import SummaryTotals from '$lib/components/summary/SummaryTotals.svelte';
-	import TimelinePanel from '$lib/components/summary/TimelinePanel.svelte';
-	import { providerLabel } from '$lib/providers/labels';
-	import { narrowToProvider, providerParts } from '$lib/summary/narrow';
-	import { plottable } from '$lib/filters/period';
-	import { humanise } from '$lib/utils/text';
-	import { withParams } from '$lib/utils/url';
+	import Card from '#lib/components/ui/Card.svelte';
+	import { CAPTION } from '#lib/components/ui/typography.ts';
+	import Heatmap from '#lib/components/summary/Heatmap.svelte';
+	import ShareBar from '#lib/components/charts/ShareBar.svelte';
+	import FilterBar from '#lib/components/filters/FilterBar.svelte';
+	import SummaryTotals from '#lib/components/summary/SummaryTotals.svelte';
+	import TimelinePanel from '#lib/components/summary/TimelinePanel.svelte';
+	import { providerLabel } from '#lib/providers/labels.ts';
+	import { narrowToProvider, providerParts } from '#lib/summary/narrow.ts';
+	import { plottable } from '#lib/filters/period.ts';
+	import { humanise } from '#lib/utils/text.ts';
+	import { withParams } from '#lib/utils/url.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

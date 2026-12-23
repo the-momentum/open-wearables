@@ -1,6 +1,13 @@
 <script lang="ts">
-	import { arcs, DONUT_RING, donutSlices, leastArc, ringPath, slicePath } from '$lib/charts/donut';
-	import { formatNumber, formatPercent } from '$lib/utils/format';
+	import {
+		arcs,
+		DONUT_RING,
+		donutSlices,
+		leastArc,
+		ringPath,
+		slicePath
+	} from '#lib/charts/donut.ts';
+	import { formatNumber, formatPercent } from '#lib/utils/format.ts';
 	import LegendItem from './LegendItem.svelte';
 
 	let {

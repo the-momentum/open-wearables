@@ -1,9 +1,9 @@
 <script lang="ts">
-	import ExpandChevron from '$lib/components/ui/ExpandChevron.svelte';
-	import { tagClass } from '$lib/components/ui/chip';
-	import { MICRO, TEXT_LINK } from '$lib/components/ui/typography';
-	import { toggled, withAll } from '$lib/utils/collect';
-	import type { AppHealthTypeGroup } from '$lib/server/instance';
+	import ExpandChevron from '#lib/components/ui/ExpandChevron.svelte';
+	import { tagClass } from '#lib/components/ui/chip.ts';
+	import { MICRO, TEXT_LINK } from '#lib/components/ui/typography.ts';
+	import { toggled, withAll } from '#lib/utils/collect.ts';
+	import type { AppHealthTypeGroup } from '#lib/server/instance.ts';
 
 	let { groups, chosen = $bindable([]) }: { groups: AppHealthTypeGroup[]; chosen?: string[] } =
 		$props();

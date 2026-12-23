@@ -1,9 +1,9 @@
-import { requireToken } from '$lib/server/guard';
-import { fetchAllProviders } from '$lib/server/providers';
-import { listDeviceTypePriorities, listProviderPriorities } from '$lib/server/settings';
-import { fetchDataSources } from '$lib/server/sources';
-import { userActions } from '$lib/server/user-actions';
-import { groupByProvider, rankSources } from '$lib/sources/sources';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchAllProviders } from '#lib/server/providers.ts';
+import { listDeviceTypePriorities, listProviderPriorities } from '#lib/server/settings.ts';
+import { fetchDataSources } from '#lib/server/sources.ts';
+import { userActions } from '#lib/server/user-actions.ts';
+import { groupByProvider, rankSources } from '#lib/sources/sources.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {

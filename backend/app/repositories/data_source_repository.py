@@ -345,6 +345,8 @@ class DataSourceRepository(
             return resolved
 
         ProviderPriorityRepository(ProviderPriority).ensure_provider_exists(db_session, provider)
+        # The short id trigger locks each user's row; one order keeps concurrent batches from deadlocking
+        pending.sort(key=lambda row: row.user_id)
         values = [{field: getattr(row, field) for field in _INSERT_FIELDS} for row in pending]
         db_session.execute(insert(self.model).values(values).on_conflict_do_nothing())
         # Re-read so a row a concurrent sync inserted first is returned instead of the transient one

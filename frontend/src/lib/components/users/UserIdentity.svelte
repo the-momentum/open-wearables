@@ -1,20 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { fullName } from '$lib/users/avatar';
-	import { DASH } from '$lib/utils/format';
-	import type { User } from '$lib/users/types';
+	import { fullName } from '#lib/users/avatar.ts';
+	import { DASH } from '#lib/utils/format.ts';
+	import type { User } from '#lib/users/types.ts';
 	import UserAvatar from './UserAvatar.svelte';
 
 	let {
 		user,
 		overlay = false,
 		secondary
-	}: {
-		user: User;
-		overlay?: boolean;
+
 		/** Under the name, where the email is not what the list is about. */
-		secondary?: string;
-	} = $props();
+	}: { user: User; overlay?: boolean; secondary?: string } = $props();
 
 	const name = $derived(fullName(user));
 </script>
@@ -26,7 +23,7 @@
 		<!-- `overlay` stretches this one link across the whole row, so the row is
 		     clickable without JS and still reachable by keyboard as a link. -->
 		<a
-			href={resolve(`/users/${user.id}`)}
+			href={resolve(`users/${user.id}`)}
 			class="block truncate text-sm font-medium transition-colors hover:text-primary
 				{overlay ? 'after:absolute after:inset-0' : ''}"
 		>

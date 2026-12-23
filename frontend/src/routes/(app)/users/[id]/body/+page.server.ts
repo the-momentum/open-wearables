@@ -1,8 +1,8 @@
-import { fetchBody } from '$lib/server/body';
-import { requireToken } from '$lib/server/guard';
-import { fetchProviders } from '$lib/server/providers';
-import { defaultRange, parsePeriod, periodWindow } from '$lib/filters/period';
-import { userActions } from '$lib/server/user-actions';
+import { fetchBody } from '#lib/server/body.ts';
+import { requireToken } from '#lib/server/guard.ts';
+import { fetchProviders } from '#lib/server/providers.ts';
+import { defaultRange, parsePeriod, periodWindow } from '#lib/filters/period.ts';
+import { userActions } from '#lib/server/user-actions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**

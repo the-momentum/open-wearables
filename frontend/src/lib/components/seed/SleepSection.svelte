@@ -1,14 +1,14 @@
 <script lang="ts">
 	import Moon from '@lucide/svelte/icons/moon';
-	import SwitchField from '$lib/components/ui/SwitchField.svelte';
+	import SwitchField from '#lib/components/ui/SwitchField.svelte';
 	import SectionCard from './SectionCard.svelte';
-	import NumberField from '$lib/components/ui/NumberField.svelte';
-	import RangeField from '$lib/components/ui/RangeField.svelte';
-	import { tagClass } from '$lib/components/ui/chip';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { LIMITS, stagesOf, type Draft } from '$lib/seed/draft';
-	import { sleepSummary } from '$lib/seed/summary';
-	import type { SleepProfile } from '$lib/seed/types';
+	import NumberField from '#lib/components/ui/NumberField.svelte';
+	import RangeField from '#lib/components/ui/RangeField.svelte';
+	import { tagClass } from '#lib/components/ui/chip.ts';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { LIMITS, stagesOf, type Draft } from '#lib/seed/draft.ts';
+	import { sleepSummary } from '#lib/seed/summary.ts';
+	import type { SleepProfile } from '#lib/seed/types.ts';
 	import StagePreview from './StagePreview.svelte';
 
 	let { sleep = $bindable(), profiles }: { sleep: Draft['sleep']; profiles: SleepProfile[] } =

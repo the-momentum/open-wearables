@@ -1,17 +1,17 @@
 <script lang="ts">
-	import CopyableId from '$lib/components/ui/CopyableId.svelte';
-	import SortableHeader from '$lib/components/ui/SortableHeader.svelte';
-	import { LIST_ROW, TABLE_CELL, TABLE_HEAD, TABLE_HEADER } from '$lib/components/ui/table';
-	import { cn } from '$lib/utils/cn';
-	import { formatDate } from '$lib/utils/datetime';
+	import CopyableId from '#lib/components/ui/CopyableId.svelte';
+	import SortableHeader from '#lib/components/ui/SortableHeader.svelte';
+	import { LIST_ROW, TABLE_CELL, TABLE_HEAD, TABLE_HEADER } from '#lib/components/ui/table.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { formatDate } from '#lib/utils/datetime.ts';
 	import {
 		usersQueryHref,
 		withUsersQuery,
 		type SortField,
 		type UsersQuery
-	} from '$lib/users/query';
-	import type { SortOrder } from '$lib/lists/types';
-	import type { User } from '$lib/users/types';
+	} from '#lib/users/query.ts';
+	import type { SortOrder } from '#lib/lists/types.ts';
+	import type { User } from '#lib/users/types.ts';
 	import ConnectionBadges from './ConnectionBadges.svelte';
 	import SyncCell from './SyncCell.svelte';
 	import UserActions from './UserActions.svelte';

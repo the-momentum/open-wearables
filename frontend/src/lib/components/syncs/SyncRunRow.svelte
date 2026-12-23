@@ -1,10 +1,10 @@
 <script lang="ts">
 	import Layers from '@lucide/svelte/icons/layers';
-	import { ICON } from '$lib/components/ui/icon';
-	import ProviderMark from '$lib/components/providers/ProviderMark.svelte';
-	import { isRunning, itemsLabel, savedCounts } from '$lib/syncs/format';
-	import type { SyncRunSummary } from '$lib/syncs/types';
-	import { formatDateTime, formatRelativeTime } from '$lib/utils/datetime';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import ProviderMark from '#lib/components/providers/ProviderMark.svelte';
+	import { isRunning, itemsLabel, savedCounts } from '#lib/syncs/format.ts';
+	import type { SyncRunSummary } from '#lib/syncs/types.ts';
+	import { formatDateTime, formatRelativeTime } from '#lib/utils/datetime.ts';
 	import RunProgress from './RunProgress.svelte';
 	import RunStatus from './RunStatus.svelte';
 	import SavedCounts from './SavedCounts.svelte';

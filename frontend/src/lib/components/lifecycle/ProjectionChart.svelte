@@ -1,10 +1,10 @@
 <script lang="ts">
-	import Gridlines from '$lib/components/charts/Gridlines.svelte';
-	import HoverReadout from '$lib/components/charts/HoverReadout.svelte';
-	import { MICRO } from '$lib/components/ui/typography';
-	import { CHART_BOX, linePath } from '$lib/charts/geometry';
-	import { DAYS_PER_MONTH, PROJECTION_MONTHS } from '$lib/lifecycle/projection';
-	import { formatBytes } from '$lib/utils/format';
+	import Gridlines from '#lib/components/charts/Gridlines.svelte';
+	import HoverReadout from '#lib/components/charts/HoverReadout.svelte';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { CHART_BOX, linePath } from '#lib/charts/geometry.ts';
+	import { DAYS_PER_MONTH, PROJECTION_MONTHS } from '#lib/lifecycle/projection.ts';
+	import { formatBytes } from '#lib/utils/format.ts';
 
 	let { points, colour }: { points: { month: number; bytes: number }[]; colour: string } = $props();
 

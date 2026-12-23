@@ -1,11 +1,11 @@
 <script lang="ts">
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import { page } from '$app/state';
-	import { PRIMARY_NAV_ITEMS, SECONDARY_NAV_ITEMS, isNavItemActive } from '$lib/config/nav';
-	import BetaMark from '$lib/components/ui/BetaMark.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { TINY } from '$lib/components/ui/typography';
-	import { cn } from '$lib/utils/cn';
+	import { PRIMARY_NAV_ITEMS, SECONDARY_NAV_ITEMS, isNavItemActive } from '#lib/config/nav.ts';
+	import BetaMark from '#lib/components/ui/BetaMark.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { TINY } from '#lib/components/ui/typography.ts';
+	import { cn } from '#lib/utils/cn.ts';
 	import MoreSheet from './MoreSheet.svelte';
 
 	let sheetOpen = $state(false);

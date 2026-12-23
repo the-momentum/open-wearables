@@ -3,10 +3,10 @@
 	import Copy from '@lucide/svelte/icons/copy';
 	import Eye from '@lucide/svelte/icons/eye';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
-	import Button from '$lib/components/ui/Button.svelte';
-	import { INLINE_LINK, MICRO, MONO } from '$lib/components/ui/typography';
-	import { createCopier } from '$lib/utils/clipboard.svelte';
-	import { fetchSigningSecret, MASKED_SECRET } from '$lib/webhooks/secret';
+	import Button from '#lib/components/ui/Button.svelte';
+	import { INLINE_LINK, MICRO, MONO } from '#lib/components/ui/typography.ts';
+	import { createCopier } from '#lib/utils/clipboard.svelte.ts';
+	import { fetchSigningSecret, MASKED_SECRET } from '#lib/webhooks/secret.ts';
 
 	let { id }: { id: string } = $props();
 

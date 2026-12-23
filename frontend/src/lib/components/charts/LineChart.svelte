@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { MICRO } from '$lib/components/ui/typography';
-	import { CHART_BOX, extent, linePath, scaleY, spanOf, type Line } from '$lib/charts/geometry';
-	import { seriesColour, unitLabel } from '$lib/timeseries/samples';
-	import { toggled } from '$lib/utils/collect';
-	import { formatNumber } from '$lib/utils/format';
+	import { MICRO } from '#lib/components/ui/typography.ts';
+	import { CHART_BOX, extent, linePath, scaleY, spanOf, type Line } from '#lib/charts/geometry.ts';
+	import { seriesColour, unitLabel } from '#lib/timeseries/samples.ts';
+	import { toggled } from '#lib/utils/collect.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
 	import Gridlines from './Gridlines.svelte';
 	import HoverReadout from './HoverReadout.svelte';
 	import SeriesLegend from './SeriesLegend.svelte';

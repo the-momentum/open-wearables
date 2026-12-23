@@ -33,10 +33,12 @@ from app.integrations.redis_client import get_redis_client
 from app.main import api, celery_app
 from app.models import SeriesTypeDefinition
 from app.schemas.enums import SERIES_TYPE_DEFINITIONS
+from app.utils import token_encryption
 from app.utils.structured_logging import strict_attributes
 from tests import factories
 from tests.utils import RecordingRouter
 from tests.utils.aws import mock_s3_client
+from tests.utils.migrations import SHORT_ID_MIGRATIONS, load_migration
 
 # An unserializable or clashing log attribute fails the test instead of being printed with str().
 strict_attributes(True)
@@ -129,6 +131,11 @@ def engine(_postgres_url: str) -> Any:
         max_overflow=10,
     )
     BaseDbModel.metadata.create_all(bind=test_engine)
+    # Built from the models, so the short id triggers come from their migrations
+    with test_engine.begin() as connection:
+        for migration in SHORT_ID_MIGRATIONS:
+            for statement in load_migration(migration).SHORT_ID_SQL:
+                connection.exec_driver_sql(statement)
 
     # Seed series type definitions (these need to exist for foreign key constraints)
     with Session(bind=test_engine) as session:
@@ -192,6 +199,17 @@ def set_factory_session(request: pytest.FixtureRequest) -> Generator[None]:
     factories.session_provider.reset(token)
     if used:
         factories.BaseFactory.reset_session()
+
+
+@pytest.fixture(autouse=True)
+def provider_token_write_schedule(db: Session) -> Generator[None, None, None]:
+    """Token writes go by the encryption marker in the test transaction (none: plaintext), read afresh per test."""
+    with patch.object(
+        token_encryption, "_load_encryption_start", lambda: token_encryption.read_encryption_start(db.connection())
+    ):
+        token_encryption.write_schedule.reset()
+        yield
+    token_encryption.write_schedule.reset()
 
 
 @pytest.fixture

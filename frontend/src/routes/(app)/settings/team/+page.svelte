@@ -3,19 +3,19 @@
 	import UserPlus from '@lucide/svelte/icons/user-plus';
 	import Users from '@lucide/svelte/icons/users';
 	import { page } from '$app/state';
-	import InviteDialog from '$lib/components/settings/team/InviteDialog.svelte';
-	import PasswordDialog from '$lib/components/settings/team/PasswordDialog.svelte';
-	import PendingInvite from '$lib/components/settings/team/PendingInvite.svelte';
-	import TeamMember from '$lib/components/settings/team/TeamMember.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
-	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
-	import EmptyState from '$lib/components/ui/EmptyState.svelte';
-	import { ICON } from '$lib/components/ui/icon';
-	import { outstanding } from '$lib/settings/invitations';
-	import type { Developer, Invitation } from '$lib/settings/types';
+	import InviteDialog from '#lib/components/settings/team/InviteDialog.svelte';
+	import PasswordDialog from '#lib/components/settings/team/PasswordDialog.svelte';
+	import PendingInvite from '#lib/components/settings/team/PendingInvite.svelte';
+	import TeamMember from '#lib/components/settings/team/TeamMember.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
+	import EmptyState from '#lib/components/ui/EmptyState.svelte';
+	import { ICON } from '#lib/components/ui/icon.ts';
+	import { outstanding } from '#lib/settings/invitations.ts';
+	import type { Developer, Invitation } from '#lib/settings/types.ts';
 	import type { ActionData, PageData } from './$types';
-	import { messageFrom } from '$lib/utils/forms.svelte';
+	import { messageFrom } from '#lib/utils/forms.svelte.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 

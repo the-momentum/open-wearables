@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-	import { ICON } from '$lib/components/ui/icon';
+	import { ICON } from '#lib/components/ui/icon.ts';
 
-	import PublicPage from '$lib/components/layout/PublicPage.svelte';
-	import Alert from '$lib/components/ui/Alert.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import TextField from '$lib/components/ui/TextField.svelte';
-	import { createSubmitFlag } from '$lib/utils/forms.svelte';
+	import PublicPage from '#lib/components/layout/PublicPage.svelte';
+	import Alert from '#lib/components/ui/Alert.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import TextField from '#lib/components/ui/TextField.svelte';
+	import { createSubmitFlag } from '#lib/utils/forms.svelte.ts';
 	import type { ActionData } from './$types';
 
 	let { form }: { form: ActionData } = $props();

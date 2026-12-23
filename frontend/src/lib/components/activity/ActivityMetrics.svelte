@@ -3,9 +3,9 @@
 	import Footprints from '@lucide/svelte/icons/footprints';
 	import HeartPulse from '@lucide/svelte/icons/heart-pulse';
 	import Route from '@lucide/svelte/icons/route';
-	import type { ActivityDay } from '$lib/activity/types';
-	import MetricRow from '$lib/components/events/MetricRow.svelte';
-	import { formatDistance, formatNumber } from '$lib/utils/format';
+	import type { ActivityDay } from '#lib/activity/types.ts';
+	import MetricRow from '#lib/components/events/MetricRow.svelte';
+	import { formatDistance, formatNumber } from '#lib/utils/format.ts';
 
 	let { day }: { day: ActivityDay } = $props();
 

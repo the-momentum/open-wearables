@@ -18,13 +18,14 @@ export function createAuthContext(cookies: Cookies): AuthContext {
 	async function signedOut(): Promise<never> {
 		// A cookie left behind would send /login straight back to the dashboard.
 		clearSession(cookies);
-		redirect(303, resolve('/login'));
+		redirect(303, resolve('login'));
 	}
 
 	return {
 		session: () => readSession(cookies),
 		accessToken: () => {
 			const session = readSession(cookies);
+
 			return (token ??= session ? validAccessToken(cookies, session) : Promise.resolve(null));
 		},
 		rejected: async (refused) => {
