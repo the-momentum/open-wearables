@@ -13,6 +13,7 @@ from .event_record_aggregate import EventRecordAggregate
 from .event_record_detail import DetailType, EventRecordDetail
 from .instance_settings import InstanceSettings
 from .legal_acceptance import LegalAcceptance
+from .health_event_details import HealthEventDetails
 from .health_score import HealthScore
 from .invitation import Invitation
 from .meal_details import MealDetails
@@ -28,6 +29,7 @@ from .series_sample import SeriesSample
 from .series_sample_backup import SeriesSampleBackup
 from .series_type_definition import SeriesTypeDefinition
 from .sleep_details import SleepDetails
+from .symptom_details import SymptomDetails
 from .sync_run import SyncRun
 from .sync_run_data_type import SyncRunDataType
 from .telemetry_state import TelemetryState
@@ -66,6 +68,8 @@ __all__ = [
     "MealDetails",
     "MenstrualCycleDetails",
     "ReproductiveHealthDetails",
+    "SymptomDetails",
+    "HealthEventDetails",
     "SleepDetails",
     "WorkoutDetails",
     "PersonalRecord",

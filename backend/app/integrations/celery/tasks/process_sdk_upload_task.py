@@ -8,7 +8,7 @@ from celery import shared_task
 from app.config import settings
 from app.constants.celery_tasks import CeleryTask
 from app.constants.sdk_providers import SDK_PROVIDERS
-from app.constants.series_types.sdk.reproductive_health import SDK_TYPE_TO_REPRODUCTIVE_HEALTH_TYPE
+from app.constants.series_types.sdk.entry_categories import SDK_TYPE_TO_ENTRY_CATEGORY
 from app.database import SessionLocal
 from app.integrations import rollup_queue
 from app.models import User
@@ -52,13 +52,15 @@ def _batch_outcomes(
     spans: dict[str, tuple[datetime, datetime]],
     workouts_saved: int,
     sleep_saved: int,
+    entries_inserted: dict[str, int],
     scope: SyncScope,
 ) -> list[DataTypeOutcome]:
     """What this batch wrote, per data type.
 
     types holds series type slugs only, since the importer collects it from the samples it
     writes. Workouts and sleep are event records counted separately, so they would go
-    unrecorded without their own entries; reproductive health types come from spans.
+    unrecorded without their own entries; reproductive health, symptom and health event types
+    come from spans.
 
     A historical export gets each type's verdict from the SDK's own end event, so a batch
     reports IN_PROGRESS and leaves the outcome to it — the two arrive in either order, and
@@ -76,7 +78,11 @@ def _batch_outcomes(
         if saved
     ]
     # Under the device's own name, the one its end event uses, so the export sees each of them in flight.
-    reported += [(name, DataTypeKind.EVENT, 0) for name in spans if name in SDK_TYPE_TO_REPRODUCTIVE_HEALTH_TYPE]
+    reported += [
+        (name, DataTypeKind.EVENT, entries_inserted.get(name, 0))
+        for name in spans
+        if name in SDK_TYPE_TO_ENTRY_CATEGORY
+    ]
     outcomes = []
     for data_type, kind, saved in reported:
         start, end = spans.get(data_type, (None, None))
@@ -274,7 +280,9 @@ def process_sdk_upload(
             )
             try_record_data_types(
                 run.run_id,
-                _batch_outcomes(types, response.spans, workouts_saved, sleep_saved, run.scope),
+                _batch_outcomes(
+                    types, response.spans, workouts_saved, sleep_saved, response.entries_inserted, run.scope
+                ),
                 scope=run.scope,
             )
             if payload_ref and settings.raw_payload_storage == "disabled":

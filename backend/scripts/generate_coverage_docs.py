@@ -17,11 +17,13 @@ from pathlib import Path
 from app.api.routes.v1.meta import _build_coverage
 from app.schemas.model_crud.coverage import (
     CoverageResponse,
+    HealthEventEntryType,
     HealthScore,
     MealField,
     MenstrualCycleField,
     ReproductiveHealthEntryType,
     SleepField,
+    SymptomEntryType,
     WorkoutField,
 )
 
@@ -105,6 +107,8 @@ def _field_groups(
     | list[SleepField]
     | list[MenstrualCycleField]
     | list[ReproductiveHealthEntryType]
+    | list[SymptomEntryType]
+    | list[HealthEventEntryType]
     | list[MealField]
     | list[HealthScore],
     group_name: str | None = None,
@@ -127,6 +131,8 @@ def generate_body(coverage: CoverageResponse) -> str:
             _field_groups(coverage.menstrual_cycle_fields, "Menstrual cycles (field)")
             + _field_groups(coverage.reproductive_health_types, "Reproductive health entries (type)"),
         ),
+        ("Symptoms", "Type", _field_groups(coverage.symptom_types)),
+        ("Health Events", "Type", _field_groups(coverage.health_event_types)),
         ("Meals", "Field", _field_groups(coverage.meal_fields)),
         ("Health Scores", "Score", _field_groups(coverage.health_scores)),
     ]

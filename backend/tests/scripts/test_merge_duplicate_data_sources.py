@@ -93,19 +93,20 @@ class TestMergeDuplicateDataSources:
         assert db.query(EventRecord).filter(EventRecord.id == dropped_id).one_or_none() is None
         assert db.get(HealthScore, score.id).event_record_id == kept.id
 
-    def test_meals_sharing_an_interval_are_kept(self, db: Session) -> None:
+    @pytest.mark.parametrize("category", ["meal", "reproductive_health", "symptom", "health_event"])
+    def test_entries_keyed_by_external_id_may_share_an_interval(self, db: Session, category: str) -> None:
         user = UserFactory()
         ds = DataSourceFactory(user=user, provider=ProviderName.APPLE, device_model=None, source="MyFitnessPal")
         other = DataSourceFactory(user=user, provider=ProviderName.APPLE, device_model=None, source="Cronometer")
         for source, external_id in ((ds, "breakfast-eggs"), (ds, "breakfast-coffee"), (other, "lunch")):
-            meal = _event(source, category="meal")
-            meal.external_id = external_id
+            entry = _event(source, category=category)
+            entry.external_id = external_id
         db.flush()
 
         result = merge_duplicate_data_sources(db, dry_run=False)
 
         assert result["duplicate_events_removed"] == 0
-        assert db.query(EventRecord).filter(EventRecord.category == "meal").count() == 3
+        assert db.query(EventRecord).filter(EventRecord.category == category).count() == 3
 
     def test_samples_move_in_batches_dropping_copies_the_target_holds(
         self, db: Session, monkeypatch: pytest.MonkeyPatch

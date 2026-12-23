@@ -208,6 +208,8 @@ Fired once when a complete session is saved or merged.
 | `meal.created` | A new meal or nutrition-log entry was saved. |
 | `menstrual_cycle.created` | A new menstrual cycle record was saved. |
 | `reproductive_health.created` | A new reproductive health entry (menstrual flow, ovulation test, ...) was saved. |
+| `symptom.created` | A new symptom entry (headache, fatigue, ...) was saved, including one logged as not present. |
+| `health_event.created` | A new health event (heart rate alert, stand hour, mindful session, ...) was saved. |
 
 ### Sync Events
 
@@ -501,6 +503,59 @@ For providers that don't flag naps, `is_nap` is derived by Open Wearables and ca
 
 <Note>
   One event per entry, sent when it is first saved. A synced edit updates the entry in place without a new event. `type`, `value` and the three flags mean the same as in `GET /events/reproductive-health`; see [Reproductive Health Entries](/architecture/data-types#reproductive-health-entries) for every value. Subscribe only if you use this data: the payload carries sensitive health information.
+</Note>
+
+### `symptom.created`
+
+```json
+{
+  "type": "symptom.created",
+  "data": {
+    "id": "f6a7b8c9-d0e1-2345-fabc-345678901234",
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "type": "headache",
+    "start_time": "2025-12-01T09:00:00+00:00",
+    "end_time": "2025-12-01T11:00:00+00:00",
+    "zone_offset": "+01:00",
+    "source": {
+      "provider": "apple",
+      "device": "iPhone15,2"
+    },
+    "value": "moderate"
+  }
+}
+```
+
+<Note>
+  One event per entry, sent when it is first saved. A synced edit updates the entry in place without a new event. Check `value` before you act on it: `not_present` means the user logged that they do not have the symptom. See [Symptoms](/architecture/data-types#symptoms) for every type and value.
+</Note>
+
+### `health_event.created`
+
+```json
+{
+  "type": "health_event.created",
+  "data": {
+    "id": "a7b8c9d0-e1f2-3456-abcd-456789012345",
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "type": "high_heart_rate_event",
+    "start_time": "2025-12-01T14:00:00+00:00",
+    "end_time": "2025-12-01T14:10:00+00:00",
+    "zone_offset": "+01:00",
+    "source": {
+      "provider": "apple",
+      "device": "Watch7,1"
+    },
+    "value": null,
+    "threshold": 120.0,
+    "threshold_unit": "count/min",
+    "audio_level_db": null
+  }
+}
+```
+
+<Note>
+  One event per entry, sent when it is first saved, which is when the phone syncs: this can be hours after the alert, so don't use it for emergencies. See [Health Events](/architecture/data-types#health-events) for every type and value. An Apple Watch records a `stand_hour` for most hours of the day, so expect many of these if your app requests them.
 </Note>
 
 ### `sync.started`

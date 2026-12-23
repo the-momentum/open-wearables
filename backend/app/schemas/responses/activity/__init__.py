@@ -6,6 +6,7 @@ from .data_point_responses import (
     TimeSeriesSample,
 )
 from .events import (
+    HealthEventRecord,
     Macros,
     Meal,
     Measurement,
@@ -14,6 +15,7 @@ from .events import (
     ReproductiveHealthRecord,
     SleepSession,
     SleepTotals,
+    SymptomRecord,
     Workout,
     WorkoutTotals,
 )
@@ -49,6 +51,8 @@ __all__ = [
     "Measurement",
     "MenstrualCycleRecord",
     "ReproductiveHealthRecord",
+    "SymptomRecord",
+    "HealthEventRecord",
     "SleepSession",
     "SleepTotals",
     # Summaries

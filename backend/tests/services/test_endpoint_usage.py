@@ -17,10 +17,12 @@ from app.main import api
 from app.middlewares import _EndpointUsageMiddleware, add_endpoint_usage_middleware
 from app.services.endpoint_usage import (
     _EXCLUDED_ROUTE_MARKERS,
+    UNMATCHED,
     UNRESOLVED,
     _path_template,
     caller_type,
     endpoint_usage,
+    route_key,
     usage_bucket,
 )
 from app.utils.security import create_access_token
@@ -54,6 +56,20 @@ def _build_client(*, telemetry_enabled: bool = True) -> TestClient:
     @router.get("/users/{user_id}/events/reproductive-health")
     async def reproductive_health(user_id: str) -> list[str]:
         return []
+
+    @router.get("/users/{user_id}/events/symptoms")
+    async def symptoms(user_id: str) -> list[str]:
+        return []
+
+    @router.get("/users/{user_id}/events/health-events")
+    async def health_events(user_id: str) -> list[str]:
+        return []
+
+    async def delete_entry(user_id: str, entry_id: str) -> None:
+        return None
+
+    for marker in _EXCLUDED_ROUTE_MARKERS:
+        router.add_api_route(f"/users/{{user_id}}/events{marker}/{{entry_id}}", delete_entry, methods=["DELETE"])
 
     @router.get("/boom")
     async def boom() -> None:
@@ -164,10 +180,18 @@ class TestEndpointUsageMiddleware:
 
         assert _recorded() == {"unmatched": {"none": {"4xx": "1-10"}}}
 
-    @pytest.mark.parametrize("route", ["menstrual-cycles", "reproductive-health"])
+    @pytest.mark.parametrize("route", ["menstrual-cycles", "reproductive-health", "symptoms", "health-events"])
     def test_sensitive_routes_are_not_counted(self, route: str) -> None:
         client = _build_client()
         client.get(f"{settings.api_v1}/users/{USER_ID}/events/{route}")
+
+        assert _recorded() == {}
+
+    @pytest.mark.parametrize("route", ["menstrual-cycles", "reproductive-health", "symptoms", "health-events"])
+    @pytest.mark.parametrize("entry_id", [None, "42"])
+    def test_a_parameter_value_cannot_hide_a_sensitive_route(self, route: str, entry_id: str | None) -> None:
+        client = _build_client()
+        client.delete(f"{settings.api_v1}/users/{USER_ID}/events/{route}/{entry_id or route}")
 
         assert _recorded() == {}
 
@@ -206,6 +230,14 @@ class TestEndpointUsageMiddleware:
             response = client.get(f"{settings.api_v1}/users/{USER_ID}")
 
         assert response.status_code == 200
+
+
+class TestRouteKey:
+    def test_an_unmatched_sensitive_path_is_not_counted(self) -> None:
+        scope = {"method": "GET", "path": f"{settings.api_v1}/users/{USER_ID}/events/symptoms/a/b"}
+
+        assert route_key(scope, 404) is None
+        assert route_key(scope | {"path": f"{settings.api_v1}/users/{USER_ID}/events/other/a/b"}, 404) == UNMATCHED
 
 
 class TestPathTemplate:

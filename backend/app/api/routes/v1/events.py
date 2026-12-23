@@ -4,14 +4,24 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, status
 
 from app.database import DbSession
-from app.schemas.enums import EventCategory, ProviderName, ReproductiveHealthType, SourceSelection, WorkoutType
+from app.schemas.enums import (
+    EventCategory,
+    HealthEventType,
+    ProviderName,
+    ReproductiveHealthType,
+    SourceSelection,
+    SymptomType,
+    WorkoutType,
+)
 from app.schemas.model_crud.activities import EventRecordQueryParams, SleepInclude, WorkoutInclude
 from app.schemas.responses.activity import (
+    HealthEventRecord,
     Meal,
     MenstrualCycleRecord,
     ReproductiveHealthRecord,
     SleepSession,
     SleepTotals,
+    SymptomRecord,
     Workout,
     WorkoutTotals,
 )
@@ -294,9 +304,90 @@ def list_reproductive_health(
         source=source,
         device_model=device_model,
         data_source_id=data_source_id,
-        reproductive_health_type=entry_type,
+        entry_type=entry_type,
     )
     return event_record_service.get_reproductive_health(db, user_id, params)
+
+
+@router.get("/users/{user_id}/events/symptoms")
+def list_symptoms(
+    user_id: UUID,
+    start_date: DateTimeQueryParam,
+    end_date: DateTimeQueryParam,
+    db: DbSession,
+    _api_key: ApiKeyDep,
+    entry_type: Annotated[
+        SymptomType | None, Query(alias="type", description="Return only entries of this type.")
+    ] = None,
+    cursor: str | None = None,
+    limit: PageLimitQueryParam = DEFAULT_PAGE_SIZE,
+    provider: ProviderName | None = None,
+    source: str | None = None,
+    device_model: str | None = None,
+    data_source_id: UUID | None = None,
+) -> PaginatedResponse[SymptomRecord]:
+    """Returns symptoms the user, or an app, logged in Apple Health: headache, fatigue, mood changes, ...
+
+    `value` says how strong the symptom was. `not_present` is an entry too: the user logged that they do
+    not have the symptom, so leave it out when you count occurrences. This is sensitive data: it reaches
+    Open Wearables only for the types your app requested and the user allowed on the phone.
+
+    An entry is returned when it overlaps the date range, so a symptom that started before `start_date`
+    or ends after `end_date` is still included.
+    """
+    params = EventRecordQueryParams(
+        start_datetime=parse_query_datetime(start_date),
+        end_datetime=parse_query_end_datetime(end_date),
+        cursor=cursor,
+        limit=limit,
+        provider=provider,
+        source=source,
+        device_model=device_model,
+        data_source_id=data_source_id,
+        entry_type=entry_type,
+    )
+    return event_record_service.get_symptoms(db, user_id, params)
+
+
+@router.get("/users/{user_id}/events/health-events")
+def list_health_events(
+    user_id: UUID,
+    start_date: DateTimeQueryParam,
+    end_date: DateTimeQueryParam,
+    db: DbSession,
+    _api_key: ApiKeyDep,
+    entry_type: Annotated[
+        HealthEventType | None, Query(alias="type", description="Return only entries of this type.")
+    ] = None,
+    cursor: str | None = None,
+    limit: PageLimitQueryParam = DEFAULT_PAGE_SIZE,
+    provider: ProviderName | None = None,
+    source: str | None = None,
+    device_model: str | None = None,
+    data_source_id: UUID | None = None,
+) -> PaginatedResponse[HealthEventRecord]:
+    """Returns health events from Apple Health.
+
+    These are alerts the iPhone or Apple Watch raised (high or low heart rate, irregular rhythm, possible
+    hypertension or sleep apnea, low cardio fitness, walking steadiness, loud audio) and what it logged as
+    an event of its own: stand hours, handwashing, toothbrushing and mindful sessions. They reach Open
+    Wearables only for the types your app requested and the user allowed on the phone.
+
+    An event is returned when it overlaps the date range, so a mindful session that started before
+    `start_date` is still included.
+    """
+    params = EventRecordQueryParams(
+        start_datetime=parse_query_datetime(start_date),
+        end_datetime=parse_query_end_datetime(end_date),
+        cursor=cursor,
+        limit=limit,
+        provider=provider,
+        source=source,
+        device_model=device_model,
+        data_source_id=data_source_id,
+        entry_type=entry_type,
+    )
+    return event_record_service.get_health_events(db, user_id, params)
 
 
 @router.delete("/users/{user_id}/events/workouts/{workout_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -357,3 +448,27 @@ def delete_reproductive_health_entry(
     """Delete a reproductive health entry."""
     if not event_record_service.delete_event_record(db, user_id, entry_id, EventCategory.REPRODUCTIVE_HEALTH):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reproductive health entry not found")
+
+
+@router.delete("/users/{user_id}/events/symptoms/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_symptom(
+    user_id: UUID,
+    entry_id: UUID,
+    db: DbSession,
+    _api_key: ApiKeyDep,
+) -> None:
+    """Delete a symptom entry."""
+    if not event_record_service.delete_event_record(db, user_id, entry_id, EventCategory.SYMPTOM):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Symptom not found")
+
+
+@router.delete("/users/{user_id}/events/health-events/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_health_event(
+    user_id: UUID,
+    entry_id: UUID,
+    db: DbSession,
+    _api_key: ApiKeyDep,
+) -> None:
+    """Delete a health event."""
+    if not event_record_service.delete_event_record(db, user_id, entry_id, EventCategory.HEALTH_EVENT):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Health event not found")

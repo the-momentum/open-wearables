@@ -30,7 +30,7 @@ UNRESOLVED = "unresolved"
 
 _COUNTED_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
 # Routes whose mere usage says something sensitive about an instance's users.
-_EXCLUDED_ROUTE_MARKERS = ("/menstrual-cycles", "/reproductive-health")
+_EXCLUDED_ROUTE_MARKERS = ("/menstrual-cycles", "/reproductive-health", "/symptoms", "/health-events")
 # `{provider}` is the one path parameter worth keeping: a closed enum, not an ID.
 _PROVIDERS = frozenset(provider.value for provider in ProviderName)
 
@@ -61,6 +61,9 @@ def route_key(scope: Scope, status_code: int) -> str | None:
     method = scope["method"]
     if method not in _COUNTED_METHODS:
         return None
+    # The raw path, as a parameter value equal to a marker's segment would hide it in the template.
+    if any(marker in scope["path"] for marker in _EXCLUDED_ROUTE_MARKERS):
+        return None
 
     route = scope.get("route")
     if route is None:
@@ -69,10 +72,7 @@ def route_key(scope: Scope, status_code: int) -> str | None:
     if not isinstance(route, APIRoute):
         return None
 
-    template = _path_template(scope["path"], scope.get("path_params", {}))
-    if any(marker in template for marker in _EXCLUDED_ROUTE_MARKERS):
-        return None
-    return f"{method} {template}"
+    return f"{method} {_path_template(scope['path'], scope.get('path_params', {}))}"
 
 
 def _path_template(path: str, path_params: dict[str, Any]) -> str:

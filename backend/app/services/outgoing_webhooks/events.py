@@ -240,6 +240,42 @@ def on_reproductive_health_created(
     )
 
 
+def on_health_entry_created(
+    event_type: WebhookEventType,
+    *,
+    record_id: UUID,
+    user_id: UUID,
+    provider: str,
+    device: str | None,
+    entry_type: str | None,
+    start_time: str,
+    end_time: str | None,
+    zone_offset: str | None,
+    detail: dict[str, Any],
+    sync: dict[str, str] | None = None,
+) -> None:
+    """Dispatch symptom.created or health_event.created for a newly saved entry."""
+    _dispatch(
+        event_type,
+        {
+            "type": event_type,
+            "data": {
+                "id": str(record_id),
+                "user_id": str(user_id),
+                "type": entry_type,
+                "start_time": start_time,
+                "end_time": end_time,
+                "zone_offset": zone_offset,
+                "source": {"provider": provider, "device": device},
+                **detail,
+                "sync": sync,
+            },
+        },
+        idempotency_key=f"{event_type}.{record_id}",
+        channels=[f"user.{user_id}"],
+    )
+
+
 def on_sleep_created(
     *,
     record_id: UUID,

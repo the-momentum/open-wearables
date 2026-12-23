@@ -1,9 +1,10 @@
 import json
 import time
 from collections import Counter
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Any, Iterable, TypedDict
 from uuid import UUID, uuid4
 
@@ -21,7 +22,10 @@ from app.constants.series_types.sdk import (
     get_series_type_from_metric_type,
     get_series_type_from_workout_statistic_type,
 )
+from app.constants.series_types.sdk.entry_categories import SDK_TYPE_TO_ENTRY_CATEGORY, EntryCategory
+from app.constants.series_types.sdk.health_events import SDK_TYPE_TO_HEALTH_EVENT_TYPE
 from app.constants.series_types.sdk.metric_types import METRIC_TYPE_TO_SERIES_TYPE
+from app.constants.series_types.sdk.symptoms import SDK_TYPE_TO_SYMPTOM_TYPE
 from app.constants.series_types.sdk.workout_samples import WORKOUT_ROUTE_FIELD_TO_SERIES_TYPE, WORKOUT_SAMPLE_TYPES
 from app.constants.series_types.sdk.workout_statistics import WORKOUT_ENERGY_SERIES, WORKOUT_STATISTIC_STAT
 from app.constants.series_types.workout_detail_stats import UNDECIDED_WORKOUT_SERIES
@@ -35,7 +39,6 @@ from app.schemas.model_crud.activities import (
     EventRecordMetrics,
     HeartRateSampleCreate,
     MealDetailCreate,
-    ReproductiveHealthDetailCreate,
     SessionValue,
     StepSampleCreate,
     TimeSeriesSampleCreate,
@@ -62,8 +65,10 @@ from app.utils.units import BloodGlucoseUnit, EnergyUnit, UnitConverter, VolumeU
 
 from .condensed_series import drop_condensed_series
 from .device_resolution import extract_device_ids, extract_device_info, extract_device_type
+from .health_events import health_event_detail
 from .reproductive_health import reproductive_health_detail, reproductive_health_type
 from .sleep_service import save_sleep
+from .symptoms import symptom_detail
 from .workout_segments import build_workout_segments
 
 logger = get_logger(__name__)
@@ -86,6 +91,15 @@ SHARED_SERIES_TYPES = frozenset(
 )
 
 MEAL_CORRELATION_TYPES = frozenset({"HKCorrelationTypeIdentifierFood", "FOOD"})
+
+# Per category of SDK_TYPE_TO_ENTRY_CATEGORY: what normalizes the record's type, and what builds its detail
+_ENTRY_BUILDERS: dict[
+    EntryCategory, tuple[Callable[[str], StrEnum | None], Callable[[MetricRecord, UUID], EventRecordDetailCreate]]
+] = {
+    EventCategory.REPRODUCTIVE_HEALTH: (reproductive_health_type, reproductive_health_detail),
+    EventCategory.SYMPTOM: (SDK_TYPE_TO_SYMPTOM_TYPE.get, symptom_detail),
+    EventCategory.HEALTH_EVENT: (SDK_TYPE_TO_HEALTH_EVENT_TYPE.get, health_event_detail),
+}
 
 MEAL_NUTRIENT_SERIES_TYPES = frozenset(
     {st for st in SeriesType if st.value.startswith("dietary_")} | {SeriesType.hydration}
@@ -121,7 +135,7 @@ def _event_record(
     provider: str,
     user_id: UUID,
 ) -> EventRecordCreate:
-    """The event record of one `records[]` item (a meal, a reproductive health entry), keyed by its id."""
+    """The event record of one `records[]` item (a meal, a symptom, ...), keyed by its id."""
     device_model, software_version, source_name = extract_device_info(record.source, provider)
     device_id, source_app_id, device_manufacturer = extract_device_ids(record.source)
     return EventRecordCreate(
@@ -175,12 +189,15 @@ class LoadDataResult(TypedDict):
     workouts_saved: int
     meals_saved: int  # meal correlations inserted
     reproductive_health_saved: int  # reproductive health entries inserted
+    symptoms_saved: int  # symptoms inserted
+    health_events_saved: int  # health events inserted
+    entries_inserted: dict[str, int]  # the three above per type of SDK_TYPE_TO_ENTRY_CATEGORY, named as in spans
     records_saved: int  # samples submitted
     records_inserted: int  # rows that did not exist
     records_updated: int  # rows refreshed in place
     records_replaced: int  # stored samples deleted by replaceRanges before the batch was written
     types: list[str]  # series types written
-    # Per type the device exports itself: record series, workouts, sleep, each reproductive health type.
+    # Per type the device exports itself: record series, workouts, sleep, each type of SDK_TYPE_TO_ENTRY_CATEGORY.
     spans: dict[str, tuple[datetime, datetime]]
     sleep_saved: int
     dropped: list[InvalidRecord]
@@ -442,23 +459,24 @@ class ImportService:
 
             yield record, detail
 
-    def _build_reproductive_health_bundles(
+    def _build_entry_bundles(
         self,
         records: list[MetricRecord],
+        category: EntryCategory,
         provider: str,
         user_id: str,
-    ) -> Generator[tuple[EventRecordCreate, ReproductiveHealthDetailCreate]]:
-        """One reproductive health event per record, keyed by its id so a resync updates it in place."""
+    ) -> Generator[tuple[EventRecordCreate, EventRecordDetailCreate]]:
+        """One event per record of the category, keyed by its id so a resync updates it in place."""
         user_uuid = UUID(user_id)
+        entry_type, build_detail = _ENTRY_BUILDERS[category]
 
         for rjson in records:
-            entry_type = reproductive_health_type(rjson.type)
-            if not rjson.id or entry_type is None:
+            if not rjson.id:
                 continue
 
             record_id = uuid4()
-            record = _event_record(rjson, record_id, EventCategory.REPRODUCTIVE_HEALTH, entry_type, provider, user_uuid)
-            yield record, reproductive_health_detail(rjson, record_id)
+            record = _event_record(rjson, record_id, category, entry_type(rjson.type or ""), provider, user_uuid)
+            yield record, build_detail(rjson, record_id)
 
     def _normalize_unit(
         self,
@@ -697,7 +715,8 @@ class ImportService:
         validation_ms = round((time.perf_counter() - started) * 1000, 1)
         workouts_saved = 0
         meals_saved = 0
-        reproductive_health_saved = 0
+        entries_saved: dict[EntryCategory, int] = {}
+        entries_inserted: Counter[str] = Counter()
         records_saved = 0
         records_inserted = 0
         records_updated = 0
@@ -713,13 +732,13 @@ class ImportService:
         correlation_records = [r for r in request.data.records if (r.type or "") in MEAL_CORRELATION_TYPES]
         meal_external_ids = {r.id for r in correlation_records if r.id}
         nutrient_records: dict[str, list[MetricRecord]] = {}
-        reproductive_records: list[MetricRecord] = []
+        entry_records: dict[EntryCategory, list[MetricRecord]] = {}
         records: list[MetricRecord] = []
         for rjson in request.data.records:
             if (rjson.type or "") in MEAL_CORRELATION_TYPES:
                 continue
-            if reproductive_health_type(rjson.type):
-                reproductive_records.append(rjson)
+            if entry_category := SDK_TYPE_TO_ENTRY_CATEGORY.get(rjson.type or ""):
+                entry_records.setdefault(entry_category, []).append(rjson)
                 continue
             if (
                 rjson.parentId is not None
@@ -741,17 +760,17 @@ class ImportService:
         if meal_bundles:
             meals_saved = self.event_record_service.upsert_meals(db_session, meal_bundles)
 
-        reproductive_bundles = list(
-            self._build_reproductive_health_bundles(reproductive_records, request.provider, user_id)
-        )
-        if reproductive_bundles:
-            reproductive_health_saved = self.event_record_service.upsert_reproductive_health(
-                db_session, reproductive_bundles
-            )
+        for category, category_records in entry_records.items():
+            bundles = list(self._build_entry_bundles(category_records, category, request.provider, user_id))
+            if not bundles:
+                continue
+            inserted_entries = self.event_record_service.upsert_entries(db_session, bundles, category)
+            entries_saved[category] = len(inserted_entries)
             # Under the device's own type: the export reports each of them on its own.
-            for rjson in reproductive_records:
-                if rjson.type and rjson.id:
-                    widen(rjson.type, rjson.startDate, rjson.endDate)
+            for rjson, (record, _) in zip((r for r in category_records if r.id), bundles, strict=True):
+                native_type = rjson.type or ""
+                widen(native_type, rjson.startDate, rjson.endDate)
+                entries_inserted[native_type] += record.id in inserted_entries
 
         # Before any sample is written, in their transaction, so the batch refills each range with what the device holds
         records_replaced, replaced_days = self._replace_ranges(
@@ -830,7 +849,10 @@ class ImportService:
         return {
             "workouts_saved": workouts_saved,
             "meals_saved": meals_saved,
-            "reproductive_health_saved": reproductive_health_saved,
+            "reproductive_health_saved": entries_saved.get(EventCategory.REPRODUCTIVE_HEALTH, 0),
+            "symptoms_saved": entries_saved.get(EventCategory.SYMPTOM, 0),
+            "health_events_saved": entries_saved.get(EventCategory.HEALTH_EVENT, 0),
+            "entries_inserted": dict(entries_inserted),
             "records_saved": records_saved,
             "records_inserted": records_inserted,
             "records_updated": records_updated,
@@ -905,6 +927,8 @@ class ImportService:
                 workouts_saved=saved_counts["workouts_saved"],
                 meals_saved=saved_counts["meals_saved"],
                 reproductive_health_saved=saved_counts["reproductive_health_saved"],
+                symptoms_saved=saved_counts["symptoms_saved"],
+                health_events_saved=saved_counts["health_events_saved"],
                 sleep_saved=saved_counts["sleep_saved"],
                 unsupported_types=saved_counts["unsupported_types"],
                 validation_ms=saved_counts["validation_ms"],
@@ -956,9 +980,12 @@ class ImportService:
                 records_updated=saved_counts["records_updated"],
                 types=saved_counts["types"],
                 spans=saved_counts["spans"],
+                entries_inserted=saved_counts["entries_inserted"],
                 workouts_saved=saved_counts["workouts_saved"],
                 meals_saved=saved_counts["meals_saved"],
                 reproductive_health_saved=saved_counts["reproductive_health_saved"],
+                symptoms_saved=saved_counts["symptoms_saved"],
+                health_events_saved=saved_counts["health_events_saved"],
                 sleep_saved=saved_counts["sleep_saved"],
             )
 

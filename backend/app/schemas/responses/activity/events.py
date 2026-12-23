@@ -1,15 +1,21 @@
+from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.schemas.enums import (
+    HEALTH_EVENT_VALUE_ENUMS,
     REPRODUCTIVE_HEALTH_VALUE_ENUMS,
+    SYMPTOM_VALUE_ENUMS,
     CervicalMucusSensation,
     EntrySource,
+    HealthEventType,
     ReproductiveHealthType,
+    SymptomSeverity,
+    SymptomType,
     WorkoutIntensity,
 )
 from app.schemas.model_crud.activities import SleepStage
@@ -107,10 +113,22 @@ def _values(enum: type[StrEnum]) -> str:
     return ", ".join(member.value for member in enum)
 
 
+def _values_by_type(enums: Mapping[Any, type[StrEnum]]) -> str:
+    return "; ".join(f"`{t}`: {_values(enum)}" for t, enum in enums.items())
+
+
 _REPRODUCTIVE_HEALTH_VALUE_DOC = (
-    "Normalized value, by `type`: "
-    + "; ".join(f"`{t}`: {_values(enum)}" for t, enum in REPRODUCTIVE_HEALTH_VALUE_ENUMS.items())
-    + ". Null for the other types, where the entry itself is the signal."
+    f"Normalized value, by `type`: {_values_by_type(REPRODUCTIVE_HEALTH_VALUE_ENUMS)}"
+    ". Null for the other types, where the entry itself is the signal."
+)
+_SYMPTOM_VALUE_DOC = (
+    f"How strong the symptom was: {_values(SymptomSeverity)}. Other values for {_values_by_type(SYMPTOM_VALUE_ENUMS)}. "
+    "`not_present` means the user logged that they do not have the symptom: do not count it as an occurrence. "
+    "Null when the phone sent a value Open Wearables does not know."
+)
+_HEALTH_EVENT_VALUE_DOC = (
+    f"Normalized value, by `type`: {_values_by_type(HEALTH_EVENT_VALUE_ENUMS)}"
+    ". Null for the other types, where the event itself is the signal."
 )
 
 
@@ -134,6 +152,47 @@ class ReproductiveHealthRecord(BaseModel):
     )
     cervical_mucus_sensation: str | None = Field(
         None, description=f"`cervical_mucus` only: {_values(CervicalMucusSensation)} (Health Connect only)"
+    )
+
+
+class SymptomRecord(BaseModel):
+    """One symptom entry, as the user logged it in Apple Health."""
+
+    id: UUID
+    type: SymptomType = Field(..., description="The symptom", example="headache")
+    start_time: datetime
+    end_time: datetime | None = Field(
+        ..., description="Equal to `start_time` for an entry at a single moment; null while ongoing"
+    )
+    zone_offset: str | None = None
+    source: SourceMetadata
+    value: str | None = Field(None, description=_SYMPTOM_VALUE_DOC, example="moderate")
+
+
+class HealthEventRecord(BaseModel):
+    """One health event from Apple Health: an alert, a stand hour, a mindful session, ..."""
+
+    id: UUID
+    type: HealthEventType = Field(..., description="What happened", example="high_heart_rate_event")
+    start_time: datetime
+    end_time: datetime | None = Field(
+        ..., description="Equal to `start_time` for an event at a single moment; null while ongoing"
+    )
+    zone_offset: str | None = None
+    source: SourceMetadata
+    value: str | None = Field(None, description=_HEALTH_EVENT_VALUE_DOC, example=None)
+    threshold: float | None = Field(
+        None,
+        description="Heart rate and cardio fitness alerts: the threshold that triggered it; null when not sent",
+        example=120.0,
+    )
+    threshold_unit: str | None = Field(
+        None, description="Unit of `threshold`, as HealthKit names it", example="count/min"
+    )
+    audio_level_db: float | None = Field(
+        None,
+        description="Audio exposure events: the sound level measured, in dBASPL (not the limit); null when not sent",
+        example=None,
     )
 
 

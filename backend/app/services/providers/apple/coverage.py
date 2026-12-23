@@ -1,8 +1,10 @@
+from app.constants.series_types.sdk.health_events import SDK_TYPE_TO_HEALTH_EVENT_TYPE
 from app.constants.series_types.sdk.metric_types import APPLE_METRIC_TYPE_TO_SERIES_TYPE
 from app.constants.series_types.sdk.reproductive_health import HEALTHKIT_REPRODUCTIVE_HEALTH_TYPES
+from app.constants.series_types.sdk.symptoms import SDK_TYPE_TO_SYMPTOM_TYPE
 from app.constants.series_types.sdk.workout_samples import WORKOUT_ROUTE_SERIES
 from app.constants.series_types.sdk.workout_statistics import WORKOUT_STATISTIC_TYPE_TO_SERIES_TYPE
-from app.schemas.enums import SeriesType
+from app.schemas.enums import HealthEventType, SeriesType, SymptomType
 from app.schemas.enums.health_score_category import HealthScoreCategory
 
 # Apple HealthKit emits only HKQuantityTypeIdentifier... metrics (HRV as SDNN, plus RMSSD on iOS 27+).
@@ -53,5 +55,9 @@ SLEEP_FIELDS: frozenset[str] = frozenset(
 MEAL_FIELDS: frozenset[str] = frozenset({"title", "meal_type", "nutrients"})
 
 REPRODUCTIVE_HEALTH_TYPES = HEALTHKIT_REPRODUCTIVE_HEALTH_TYPES
+
+SYMPTOM_TYPES: frozenset[SymptomType] = frozenset(SDK_TYPE_TO_SYMPTOM_TYPE.values())
+
+HEALTH_EVENT_TYPES: frozenset[HealthEventType] = frozenset(SDK_TYPE_TO_HEALTH_EVENT_TYPE.values())
 
 HEALTH_SCORES: frozenset[HealthScoreCategory] = frozenset()

@@ -42,6 +42,16 @@ class ReproductiveHealthEntryType(BaseModel):
     providers: list[str]
 
 
+class SymptomEntryType(BaseModel):
+    code: str
+    providers: list[str]
+
+
+class HealthEventEntryType(BaseModel):
+    code: str
+    providers: list[str]
+
+
 class HealthScore(BaseModel):
     code: str
     description: str = Field(default="", description=_DESCRIPTION_DOC)
@@ -56,4 +66,6 @@ class CoverageResponse(BaseModel):
     menstrual_cycle_fields: list[MenstrualCycleField]
     meal_fields: list[MealField]
     reproductive_health_types: list[ReproductiveHealthEntryType]
+    symptom_types: list[SymptomEntryType]
+    health_event_types: list[HealthEventEntryType]
     health_scores: list[HealthScore]

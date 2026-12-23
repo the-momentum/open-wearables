@@ -208,6 +208,35 @@ EXAMPLE_PAYLOADS: dict[str, dict] = {
             "cervical_mucus_sensation": None,
         },
     },
+    WebhookEventType.SYMPTOM_CREATED: {
+        "type": WebhookEventType.SYMPTOM_CREATED,
+        "data": {
+            "id": _RECORD_ID,
+            "user_id": _USER_ID,
+            "type": "headache",
+            "start_time": "2024-01-01T09:00:00+00:00",
+            "end_time": "2024-01-01T11:00:00+00:00",
+            "zone_offset": "+00:00",
+            "source": {"provider": "apple", "device": "iPhone 15"},
+            "value": "moderate",
+        },
+    },
+    WebhookEventType.HEALTH_EVENT_CREATED: {
+        "type": WebhookEventType.HEALTH_EVENT_CREATED,
+        "data": {
+            "id": _RECORD_ID,
+            "user_id": _USER_ID,
+            "type": "high_heart_rate_event",
+            "start_time": "2024-01-01T14:00:00+00:00",
+            "end_time": "2024-01-01T14:10:00+00:00",
+            "zone_offset": "+00:00",
+            "source": _SOURCE_APPLE,
+            "value": None,
+            "threshold": 120.0,
+            "threshold_unit": "count/min",
+            "audio_level_db": None,
+        },
+    },
     # ------------------------------------------------------------------
     # Timeseries — GROUP events
     # ------------------------------------------------------------------

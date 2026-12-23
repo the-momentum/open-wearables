@@ -4676,6 +4676,462 @@
         }
       }
     },
+    "/api/v1/users/{user_id}/events/symptoms": {
+      "get": {
+        "tags": [
+          "External: Events"
+        ],
+        "summary": "List Symptoms",
+        "description": "Returns symptoms the user, or an app, logged in Apple Health: headache, fatigue, mood changes, ...\n\n`value` says how strong the symptom was. `not_present` is an entry too: the user logged that they do\nnot have the symptom, so leave it out when you count occurrences. This is sensitive data: it reaches\nOpen Wearables only for the types your app requested and the user allowed on the phone.\n\nAn entry is returned when it overlaps the date range, so a symptom that started before `start_date`\nor ends after `end_date` is still included.",
+        "operationId": "list_symptoms_api_v1_users__user_id__events_symptoms_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days.",
+              "examples": [
+                "2023-11-07T05:31:56Z",
+                "2023-11-07"
+              ],
+              "format": "date-time",
+              "title": "Start Date"
+            },
+            "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days."
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days.",
+              "examples": [
+                "2023-11-07T05:31:56Z",
+                "2023-11-07"
+              ],
+              "format": "date-time",
+              "title": "End Date"
+            },
+            "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days."
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SymptomType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Return only entries of this type.",
+              "title": "Type"
+            },
+            "description": "Return only entries of this type."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProviderName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "device_model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device Model"
+            }
+          },
+          {
+            "name": "data_source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Data Source Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_SymptomRecord_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/events/health-events": {
+      "get": {
+        "tags": [
+          "External: Events"
+        ],
+        "summary": "List Health Events",
+        "description": "Returns health events from Apple Health.\n\nThese are alerts the iPhone or Apple Watch raised (high or low heart rate, irregular rhythm, possible\nhypertension or sleep apnea, low cardio fitness, walking steadiness, loud audio) and what it logged as\nan event of its own: stand hours, handwashing, toothbrushing and mindful sessions. They reach Open\nWearables only for the types your app requested and the user allowed on the phone.\n\nAn event is returned when it overlaps the date range, so a mindful session that started before\n`start_date` is still included.",
+        "operationId": "list_health_events_api_v1_users__user_id__events_health_events_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days.",
+              "examples": [
+                "2023-11-07T05:31:56Z",
+                "2023-11-07"
+              ],
+              "format": "date-time",
+              "title": "Start Date"
+            },
+            "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days."
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days.",
+              "examples": [
+                "2023-11-07T05:31:56Z",
+                "2023-11-07"
+              ],
+              "format": "date-time",
+              "title": "End Date"
+            },
+            "description": "ISO 8601 datetime (e.g. `2023-11-07T05:31:56Z`) or Unix timestamp in seconds. Date-only strings (e.g. `2023-11-07`) are also accepted and cover the whole day, so a date-only range includes both boundary days."
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HealthEventType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Return only entries of this type.",
+              "title": "Type"
+            },
+            "description": "Return only entries of this type."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProviderName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "device_model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device Model"
+            }
+          },
+          {
+            "name": "data_source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Data Source Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_HealthEventRecord_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/{user_id}/events/workouts/{workout_id}": {
       "delete": {
         "tags": [
@@ -5036,6 +5492,182 @@
         "summary": "Delete Reproductive Health Entry",
         "description": "Delete a reproductive health entry.",
         "operationId": "delete_reproductive_health_entry_api_v1_users__user_id__events_reproductive_health__entry_id__delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/events/symptoms/{entry_id}": {
+      "delete": {
+        "tags": [
+          "External: Events"
+        ],
+        "summary": "Delete Symptom",
+        "description": "Delete a symptom entry.",
+        "operationId": "delete_symptom_api_v1_users__user_id__events_symptoms__entry_id__delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Open-Wearables-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Open-Wearables-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/events/health-events/{entry_id}": {
+      "delete": {
+        "tags": [
+          "External: Events"
+        ],
+        "summary": "Delete Health Event",
+        "description": "Delete a health event.",
+        "operationId": "delete_health_event_api_v1_users__user_id__events_health_events__entry_id__delete",
         "security": [
           {
             "OAuth2PasswordBearer": []
@@ -17429,6 +18061,20 @@
             "type": "array",
             "title": "Reproductive Health Types"
           },
+          "symptom_types": {
+            "items": {
+              "$ref": "#/components/schemas/SymptomEntryType"
+            },
+            "type": "array",
+            "title": "Symptom Types"
+          },
+          "health_event_types": {
+            "items": {
+              "$ref": "#/components/schemas/HealthEventEntryType"
+            },
+            "type": "array",
+            "title": "Health Event Types"
+          },
           "health_scores": {
             "items": {
               "$ref": "#/components/schemas/HealthScore"
@@ -17446,6 +18092,8 @@
           "menstrual_cycle_fields",
           "meal_fields",
           "reproductive_health_types",
+          "symptom_types",
+          "health_event_types",
           "health_scores"
         ],
         "title": "CoverageResponse"
@@ -18437,6 +19085,153 @@
           "zones"
         ],
         "title": "HRZones"
+      },
+      "HealthEventEntryType": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "providers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Providers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "providers"
+        ],
+        "title": "HealthEventEntryType"
+      },
+      "HealthEventRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/HealthEventType",
+            "description": "What happened",
+            "example": "high_heart_rate_event"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time",
+            "description": "Equal to `start_time` for an event at a single moment; null while ongoing"
+          },
+          "zone_offset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone Offset"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceMetadata"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "Normalized value, by `type`: `stand_hour`: stood, idle; `walking_steadiness_event`: initial_low, initial_very_low, repeat_low, repeat_very_low; `low_cardio_fitness_event`: low_fitness; `environmental_audio_event`: momentary_limit; `headphone_audio_event`: seven_day_limit. Null for the other types, where the event itself is the signal."
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold",
+            "description": "Heart rate and cardio fitness alerts: the threshold that triggered it; null when not sent",
+            "example": 120.0
+          },
+          "threshold_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Unit",
+            "description": "Unit of `threshold`, as HealthKit names it",
+            "example": "count/min"
+          },
+          "audio_level_db": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Level Db",
+            "description": "Audio exposure events: the sound level measured, in dBASPL (not the limit); null when not sent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "start_time",
+          "end_time",
+          "source"
+        ],
+        "title": "HealthEventRecord",
+        "description": "One health event from Apple Health: an alert, a stand hour, a mindful session, ..."
+      },
+      "HealthEventType": {
+        "type": "string",
+        "enum": [
+          "high_heart_rate_event",
+          "low_heart_rate_event",
+          "irregular_heart_rhythm_event",
+          "hypertension_event",
+          "sleep_apnea_event",
+          "low_cardio_fitness_event",
+          "walking_steadiness_event",
+          "environmental_audio_event",
+          "headphone_audio_event",
+          "stand_hour",
+          "handwashing_event",
+          "toothbrushing_event",
+          "mindful_session"
+        ],
+        "title": "HealthEventType",
+        "description": "What a health event records: an alert the phone or watch raised, or a short activity it logged.\n\nStored in ``event_record.type`` (at most 32 characters)."
       },
       "HealthScore": {
         "properties": {
@@ -20463,6 +21258,30 @@
         ],
         "title": "PaginatedResponse[ActivitySummary]"
       },
+      "PaginatedResponse_HealthEventRecord_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/HealthEventRecord"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/TimeseriesMetadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "pagination",
+          "metadata"
+        ],
+        "title": "PaginatedResponse[HealthEventRecord]"
+      },
       "PaginatedResponse_HealthScoreResponse_": {
         "properties": {
           "data": {
@@ -20630,6 +21449,30 @@
           "metadata"
         ],
         "title": "PaginatedResponse[SleepSummary]"
+      },
+      "PaginatedResponse_SymptomRecord_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SymptomRecord"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/TimeseriesMetadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "pagination",
+          "metadata"
+        ],
+        "title": "PaginatedResponse[SymptomRecord]"
       },
       "PaginatedResponse_TimeSeriesSample_": {
         "properties": {
@@ -23471,6 +24314,142 @@
         "title": "StorageEstimate",
         "description": "Storage sizes across all database tables."
       },
+      "SymptomEntryType": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "providers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Providers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "providers"
+        ],
+        "title": "SymptomEntryType"
+      },
+      "SymptomRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/SymptomType",
+            "description": "The symptom",
+            "example": "headache"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time",
+            "description": "Equal to `start_time` for an entry at a single moment; null while ongoing"
+          },
+          "zone_offset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone Offset"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceMetadata"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "How strong the symptom was: unspecified, not_present, mild, moderate, severe. Other values for `appetite_changes`: unspecified, no_change, decreased, increased; `mood_changes`: present, not_present; `sleep_changes`: present, not_present. `not_present` means the user logged that they do not have the symptom: do not count it as an occurrence. Null when the phone sent a value Open Wearables does not know.",
+            "example": "moderate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "start_time",
+          "end_time",
+          "source"
+        ],
+        "title": "SymptomRecord",
+        "description": "One symptom entry, as the user logged it in Apple Health."
+      },
+      "SymptomType": {
+        "type": "string",
+        "enum": [
+          "abdominal_cramps",
+          "acne",
+          "appetite_changes",
+          "bladder_incontinence",
+          "bloating",
+          "breast_pain",
+          "chest_tightness_or_pain",
+          "chills",
+          "constipation",
+          "coughing",
+          "diarrhea",
+          "dizziness",
+          "dry_skin",
+          "fainting",
+          "fatigue",
+          "fever",
+          "generalized_body_ache",
+          "hair_loss",
+          "headache",
+          "heartburn",
+          "hot_flashes",
+          "loss_of_smell",
+          "loss_of_taste",
+          "lower_back_pain",
+          "memory_lapse",
+          "mood_changes",
+          "nausea",
+          "night_sweats",
+          "pelvic_pain",
+          "rapid_or_fluttering_heartbeat",
+          "runny_nose",
+          "shortness_of_breath",
+          "sinus_congestion",
+          "skipped_heartbeat",
+          "sleep_changes",
+          "sore_throat",
+          "vaginal_dryness",
+          "vomiting",
+          "wheezing"
+        ],
+        "title": "SymptomType",
+        "description": "What a symptom entry records, named after its HealthKit type.\n\nStored in ``event_record.type`` (at most 32 characters)."
+      },
       "Sync247Summary": {
         "properties": {
           "status": {
@@ -24935,6 +25914,18 @@
             "type": "integer",
             "title": "Reproductive Health Saved",
             "description": "Reproductive health entries saved",
+            "default": 0
+          },
+          "symptoms_saved": {
+            "type": "integer",
+            "title": "Symptoms Saved",
+            "description": "Symptoms saved",
+            "default": 0
+          },
+          "health_events_saved": {
+            "type": "integer",
+            "title": "Health Events Saved",
+            "description": "Health events saved",
             "default": 0
           },
           "sleep_saved": {

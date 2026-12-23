@@ -26,6 +26,7 @@ from .event_record_detail import (
     EventRecordDetailResponse,
     EventRecordDetailUpdate,
 )
+from .health_event import HealthEventDetailCreate
 from .health_score import (
     HealthScoreBase,
     HealthScoreCreate,
@@ -45,6 +46,7 @@ from .personal_record import (
 )
 from .reproductive_health import ReproductiveHealthDetailCreate
 from .sleep import SleepStage
+from .symptom import SymptomDetailCreate
 
 __all__ = [
     "CalendarPeriod",
@@ -84,6 +86,10 @@ __all__ = [
     "MealDetailCreate",
     # Reproductive health
     "ReproductiveHealthDetailCreate",
+    # Symptom
+    "SymptomDetailCreate",
+    # Health event
+    "HealthEventDetailCreate",
     # Sleep
     "SleepStage",
     # HealthScore

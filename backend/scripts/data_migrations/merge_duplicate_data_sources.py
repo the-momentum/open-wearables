@@ -38,6 +38,7 @@ from sqlalchemy.sql.elements import TextClause
 from app.constants.devices_map.device_types import DEVICE_MODEL_PLACEHOLDERS
 from app.database import engine
 from app.integrations.rollup_queue import requeue_dirty_days
+from app.models.event_record import TIME_KEYED_WHERE
 from app.services.data_migration_service import data_migration_service
 from app.utils.structured_logging import get_logger
 
@@ -186,7 +187,7 @@ _MERGE_STEPS = [
 # Duplicate events across a user's sources of one provider, ranked most specific source first.
 # Only users with several sources of a provider can have them. Groups spanning several device ids
 # are different devices' records, not copies, so they are left alone.
-_RANKED_DUPLICATES = """
+_RANKED_DUPLICATES = f"""
     WITH multi_source AS (
         SELECT user_id, provider FROM data_source GROUP BY user_id, provider HAVING count(*) > 1
     ),
@@ -205,8 +206,8 @@ _RANKED_DUPLICATES = """
         FROM event_record e
         JOIN data_source ds ON ds.id = e.data_source_id
         JOIN multi_source ms ON ms.user_id = ds.user_id AND ms.provider = ds.provider
-        -- Meals are unique by external_id, so several can share one interval
-        WHERE e.category <> 'meal' AND NOT EXISTS (
+        -- Meals, symptoms and the like are unique by external_id, so several can share one interval
+        WHERE e.{TIME_KEYED_WHERE} AND NOT EXISTS (
             SELECT 1 FROM multi_device m
             WHERE m.user_id = ds.user_id AND m.provider = ds.provider AND m.category = e.category
               AND m.start_datetime = e.start_datetime AND m.end_datetime = e.end_datetime

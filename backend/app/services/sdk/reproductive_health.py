@@ -37,21 +37,26 @@ def _bool(value: Any) -> bool | None:
     return None
 
 
+def normalized_value(record: MetricRecord, values: dict[str, dict[int, str]]) -> str | None:
+    """A record's number in its SDK type's value table.
+
+    A number a platform added after the table was written is None rather than dropping the
+    entry: when and that it happened still holds.
+    """
+    number = _int(record.value)
+    return values.get(record.type or "", {}).get(number) if number is not None else None
+
+
 def reproductive_health_type(sdk_type: str | None) -> ReproductiveHealthType | None:
     """The normalized type of an SDK record type, or None when it is not reproductive health data."""
     return SDK_TYPE_TO_REPRODUCTIVE_HEALTH_TYPE.get(sdk_type or "")
 
 
 def reproductive_health_detail(record: MetricRecord, record_id: UUID) -> ReproductiveHealthDetailCreate:
-    """The detail of one reproductive health record, normalized across platforms.
-
-    A number a platform added after this table was written leaves `value` null rather than
-    dropping the entry: when and that it happened still holds.
-    """
+    """The detail of one reproductive health record, normalized across platforms."""
     sdk_type = record.type or ""
     metadata = record.metadata if isinstance(record.metadata, dict) else {}
     number = _int(record.value)
-    value = SDK_REPRODUCTIVE_HEALTH_VALUES.get(sdk_type, {}).get(number) if number is not None else None
 
     cycle_start = protection_used = sensation = None
     match sdk_type:
@@ -67,7 +72,7 @@ def reproductive_health_detail(record: MetricRecord, record_id: UUID) -> Reprodu
 
     return ReproductiveHealthDetailCreate(
         record_id=record_id,
-        value=value,
+        value=normalized_value(record, SDK_REPRODUCTIVE_HEALTH_VALUES),
         cycle_start=cycle_start,
         protection_used=protection_used,
         cervical_mucus_sensation=sensation,

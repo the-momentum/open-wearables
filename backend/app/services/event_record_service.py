@@ -7,9 +7,11 @@ from sqlalchemy import event as sa_event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Query
 
+from app.constants.series_types.sdk.entry_categories import EntryCategory
 from app.database import DbSession
 from app.integrations.rollup_queue import mark_dirty_days
 from app.models import (
+    DETAIL_MODELS,
     DataSource,
     DetailType,
     EventRecord,
@@ -18,7 +20,6 @@ from app.models import (
     HealthScore,
     MealDetails,
     MenstrualCycleDetails,
-    ReproductiveHealthDetails,
     SeriesSample,
     SleepDetails,
     WorkoutDetails,
@@ -37,7 +38,6 @@ from app.repositories.event_record_repository import local_days
 from app.schemas.data_type_coverage import CoverageSpan
 from app.schemas.enums import (
     EventCategory,
-    ReproductiveHealthType,
     SeriesType,
     SourceSelection,
     get_series_type_unit,
@@ -48,15 +48,18 @@ from app.schemas.model_crud.activities import (
     EventRecordQueryParams,
     EventRecordResponse,
     EventRecordUpdate,
+    HealthEventDetailCreate,
     MealDetailCreate,
     MenstrualCycleDetailCreate,
     ReproductiveHealthDetailCreate,
     SleepInclude,
+    SymptomDetailCreate,
     WorkoutInclude,
 )
 from app.schemas.model_crud.activities.sleep import SleepStage
 from app.schemas.model_crud.activities.zones import HRZones, PowerZones
 from app.schemas.responses.activity import (
+    HealthEventRecord,
     Macros,
     Meal,
     MenstrualCycleRecord,
@@ -65,6 +68,7 @@ from app.schemas.responses.activity import (
     SleepSession,
     SleepStagesSummary,
     SleepTotals,
+    SymptomRecord,
     Workout,
     WorkoutTotals,
 )
@@ -77,8 +81,10 @@ from app.schemas.utils import (
 from app.schemas.utils import (
     SourceMetadata as DataSourceSchema,
 )
+from app.schemas.webhooks.event_types import WebhookEventType
 from app.services.outgoing_webhooks import svix as svix_service
 from app.services.outgoing_webhooks.events import (
+    on_health_entry_created,
     on_meal_created,
     on_menstrual_cycle_created,
     on_reproductive_health_created,
@@ -313,18 +319,19 @@ class EventRecordService(
         meals: list[tuple[EventRecordCreate, MealDetailCreate]],
     ) -> int:
         """Insert or refresh meals with their details; webhooks only for new ones. Returns the number inserted."""
-        return self._upsert_by_external_id(db_session, meals, EventCategory.MEAL)
+        return len(self._upsert_by_external_id(db_session, meals, EventCategory.MEAL))
 
-    def upsert_reproductive_health(
+    def upsert_entries(
         self,
         db_session: DbSession,
-        entries: list[tuple[EventRecordCreate, ReproductiveHealthDetailCreate]],
-    ) -> int:
-        """Insert or refresh reproductive health entries; webhooks only for new ones. Returns the number inserted.
+        entries: Sequence[tuple[EventRecordCreate, EventRecordDetailCreate]],
+        category: EntryCategory,
+    ) -> set[UUID]:
+        """Insert or refresh a phone's entries of one category; webhooks only for new ones. Returns the ids inserted.
 
         Refreshed entries take the new details whole: Health Connect edits records in place.
         """
-        return self._upsert_by_external_id(db_session, entries, EventCategory.REPRODUCTIVE_HEALTH, replace=True)
+        return self._upsert_by_external_id(db_session, entries, category, replace=True)
 
     def _upsert_by_external_id(
         self,
@@ -332,7 +339,7 @@ class EventRecordService(
         entries: Sequence[tuple[EventRecordCreate, EventRecordDetailCreate]],
         detail_type: DetailType,
         replace: bool = False,
-    ) -> int:
+    ) -> set[UUID]:
         stored = self.crud.bulk_upsert_by_external_id(db_session, [record for record, _ in entries])
         inserted: list[EventRecordDetailCreate] = []
         refreshed: list[EventRecordDetailCreate] = []
@@ -346,7 +353,7 @@ class EventRecordService(
             self.bulk_create_details(db_session, inserted, detail_type=detail_type)
         if refreshed:
             self.event_record_detail_repo.bulk_create(db_session, refreshed, detail_type=detail_type, replace=replace)
-        return len(inserted)
+        return {detail.record_id for detail in inserted}
 
     def create_or_merge_sleep(
         self,
@@ -818,6 +825,39 @@ class EventRecordService(
                     cycle_start=detail.cycle_start,
                     protection_used=detail.protection_used,
                     cervical_mucus_sensation=detail.cervical_mucus_sensation,
+                    sync=sync,
+                )
+            case EventCategory.SYMPTOM if isinstance(detail, SymptomDetailCreate):
+                on_health_entry_created(
+                    WebhookEventType.SYMPTOM_CREATED,
+                    record_id=record.id,
+                    user_id=data_source.user_id,
+                    provider=provider,
+                    device=device,
+                    entry_type=record.type,
+                    start_time=record.start_datetime.isoformat(),
+                    end_time=end.isoformat() if (end := _served_end(record.end_datetime)) else None,
+                    zone_offset=zone_offset,
+                    detail={"value": detail.value},
+                    sync=sync,
+                )
+            case EventCategory.HEALTH_EVENT if isinstance(detail, HealthEventDetailCreate):
+                on_health_entry_created(
+                    WebhookEventType.HEALTH_EVENT_CREATED,
+                    record_id=record.id,
+                    user_id=data_source.user_id,
+                    provider=provider,
+                    device=device,
+                    entry_type=record.type,
+                    start_time=record.start_datetime.isoformat(),
+                    end_time=end.isoformat() if (end := _served_end(record.end_datetime)) else None,
+                    zone_offset=zone_offset,
+                    detail={
+                        "value": detail.value,
+                        "threshold": as_float(detail.threshold),
+                        "threshold_unit": detail.threshold_unit,
+                        "audio_level_db": as_float(detail.audio_level_db),
+                    },
                     sync=sync,
                 )
 
@@ -1308,27 +1348,56 @@ class EventRecordService(
         user_id: UUID,
         params: EventRecordQueryParams,
     ) -> PaginatedResponse[ReproductiveHealthRecord]:
-        params.category = EventCategory.REPRODUCTIVE_HEALTH
-        # A period, pregnancy or contraceptive spans days or months: return it to every range it touches.
+        return self._get_entries(
+            db_session, user_id, params, EventCategory.REPRODUCTIVE_HEALTH, ReproductiveHealthRecord
+        )
+
+    def get_symptoms(
+        self,
+        db_session: DbSession,
+        user_id: UUID,
+        params: EventRecordQueryParams,
+    ) -> PaginatedResponse[SymptomRecord]:
+        return self._get_entries(db_session, user_id, params, EventCategory.SYMPTOM, SymptomRecord)
+
+    def get_health_events(
+        self,
+        db_session: DbSession,
+        user_id: UUID,
+        params: EventRecordQueryParams,
+    ) -> PaginatedResponse[HealthEventRecord]:
+        return self._get_entries(db_session, user_id, params, EventCategory.HEALTH_EVENT, HealthEventRecord)
+
+    def _get_entries[EntryT: (ReproductiveHealthRecord, SymptomRecord, HealthEventRecord)](
+        self,
+        db_session: DbSession,
+        user_id: UUID,
+        params: EventRecordQueryParams,
+        category: EntryCategory,
+        entry_model: type[EntryT],
+    ) -> PaginatedResponse[EntryT]:
+        """A page of single health store entries. Their detail columns are served under the same names."""
+        params.category = category
+        # A period, pregnancy or symptom spans days or months: return it to every range it touches.
         params.overlapping = True
         records, total_count = self._get_records_with_filters(db_session, params, str(user_id))
         records, has_more, next_cursor, previous_cursor = self._page(records, params)
 
+        (relation,) = EventRecord.detail_relationship(category)
+        columns = DETAIL_MODELS[category].__table__.columns.keys()
+        detail_fields = [name for name in columns if name in entry_model.model_fields]
         data = []
         for record, data_source in records:
-            details: ReproductiveHealthDetails | None = record.reproductive_health_detail
+            details = getattr(record, relation.key)
             data.append(
-                ReproductiveHealthRecord(
+                entry_model(
                     id=record.id,
-                    type=ReproductiveHealthType(record.type),
+                    type=record.type,
                     start_time=record.start_datetime,
                     end_time=_served_end(record.end_datetime),
                     zone_offset=record.zone_offset,
                     source=self._map_source(data_source),
-                    value=details.value if details else None,
-                    cycle_start=details.cycle_start if details else None,
-                    protection_used=details.protection_used if details else None,
-                    cervical_mucus_sensation=details.cervical_mucus_sensation if details else None,
+                    **{name: getattr(details, name) for name in detail_fields if details},
                 )
             )
 

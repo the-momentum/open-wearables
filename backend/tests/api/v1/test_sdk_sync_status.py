@@ -229,6 +229,28 @@ class TestSDKSyncState:
         assert _types(body)["reproductive_health"]["historicalSyncCompleted"] is True
 
     @pytest.mark.usefixtures("stored_runs")
+    @pytest.mark.parametrize(
+        ("category", "done", "in_flight"),
+        [("symptom", "Headache", "Fatigue"), ("health_event", "MindfulSession", "AudioExposureEvent")],
+    )
+    def test_symptoms_and_health_events_complete_once_each_type_has(
+        self, client: TestClient, db: Session, category: str, done: str, in_flight: str
+    ) -> None:
+        user = UserFactory()
+        run_key = _open_export(user.id, "s1", _at(30))
+        _report(run_key, f"HKCategoryTypeIdentifier{done}", SyncStatus.SUCCESS, DataTypeKind.EVENT)
+        _report(run_key, f"HKCategoryTypeIdentifier{in_flight}", SyncStatus.IN_PROGRESS, DataTypeKind.EVENT)
+        _hold(db, user.id, _at(5), _at(30), data_type=category, kind=DataTypeKind.EVENT)
+
+        held = _types(_get(client, user.id))[category]
+        assert held["historicalSyncCompleted"] is False
+        assert {f"HKCategoryTypeIdentifier{t}" for t in (done, in_flight)} <= set(held["sdkTypes"])
+
+        _report(run_key, f"HKCategoryTypeIdentifier{in_flight}", SyncStatus.SUCCESS, DataTypeKind.EVENT)
+
+        assert _types(_get(client, user.id))[category]["historicalSyncCompleted"] is True
+
+    @pytest.mark.usefixtures("stored_runs")
     def test_completed_export_marks_every_held_type_done(self, client: TestClient, db: Session) -> None:
         """The device sends no end event for a type it had nothing to send, so the run decides."""
         user = UserFactory()
@@ -351,6 +373,8 @@ class TestSDKSyncState:
             ("health_connect", "heart_rate", DataTypeKind.SERIES, ["HEART_RATE"]),
             ("health_connect", "workout", DataTypeKind.EVENT, ["WORKOUT"]),
             ("samsung", "reproductive_health", DataTypeKind.EVENT, []),
+            ("health_connect", "symptom", DataTypeKind.EVENT, []),
+            ("health_connect", "health_event", DataTypeKind.EVENT, []),
         ],
     )
     def test_each_type_names_the_device_types_behind_it(
