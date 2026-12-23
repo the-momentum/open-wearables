@@ -130,7 +130,7 @@ class TestCallbackRedirects:
                 autospec=True,
                 return_value=done,
             ),
-            patch("app.api.routes.v1.oauth.start_garmin_full_backfill.delay", autospec=True),
+            patch("app.services.providers.garmin.strategy.start_garmin_full_backfill.delay", autospec=True),
         ):
             response = client.get(
                 "/api/v1/oauth/garmin/callback", params={"state": "s", "code": "c"}, follow_redirects=False

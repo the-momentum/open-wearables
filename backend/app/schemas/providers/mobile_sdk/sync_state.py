@@ -21,6 +21,12 @@ class SDKDataTypeSyncState(BaseModel):
         examples=["heart_rate"],
     )
     kind: DataTypeKind = Field(description="`series` for time series samples, `event` for sleep and workouts.")
+    sdkTypes: list[str] = Field(
+        description="The provider's own type names whose data lands in this type, as the SDK reads and "
+        "reports them (e.g. `HKQuantityTypeIdentifierHeartRate`, `HEART_RATE`). Empty when only "
+        "derived from another type, e.g. workout statistics.",
+        examples=[["HKQuantityTypeIdentifierHeartRate"]],
+    )
     historicalSyncCompleted: bool | None = Field(
         description="Whether a historical export finished this type. When false, resume it backwards "
         "from `exportedRange.startDate`. Null when no historical export reported this type, e.g. on SDK "

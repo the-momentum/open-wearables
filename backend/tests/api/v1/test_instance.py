@@ -65,11 +65,14 @@ class TestInstanceSettings:
     def test_get_returns_empty_settings_before_setup(
         self, client: TestClient, db: Session, api_v1_prefix: str, auth_headers: dict[str, str]
     ) -> None:
+        UserFactory()  # its short id comes from a counter in the settings row, so the row exists unset
         response = client.get(f"{api_v1_prefix}/instance/settings", headers=auth_headers)
 
         assert response.status_code == 200
         assert response.json()["organization_name"] is None
-        assert db.get(InstanceSettings, 1) is None
+        settings = db.get(InstanceSettings, 1)
+        assert settings is not None
+        assert settings.updated_at is None
 
     def test_patch_creates_the_row_once_and_updates_only_sent_fields(
         self, client: TestClient, db: Session, api_v1_prefix: str, auth_headers: dict[str, str]
