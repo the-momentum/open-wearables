@@ -275,10 +275,25 @@ def create_celery() -> Celery:
             "args": (),
             "kwargs": {},
         },
+        # TODO: Remove with the task once the switch to the short key has shipped. Picks a lost run up again;
+        # a no-op once it is done.
+        "rewrite-series-short-ids": {
+            "task": CeleryTask.REWRITE_SERIES_SHORT_IDS,
+            "schedule": crontab(minute="*/15"),
+            "args": (),
+            "kwargs": {},
+        },
         # Safety net: picks the one-off aggregate backfill up again if a run was lost; a no-op once it is done.
         "run-aggregate-backfill": {
             "task": CeleryTask.RUN_AGGREGATE_BACKFILL,
             "schedule": crontab(minute="*/15"),
+            "args": (),
+            "kwargs": {},
+        },
+        # Encrypts the stored provider secrets once the wait after the upgrade is over (decrypts any before that)
+        "apply-provider-token-encryption": {
+            "task": CeleryTask.APPLY_PROVIDER_TOKEN_ENCRYPTION,
+            "schedule": crontab(minute="*/5"),
             "args": (),
             "kwargs": {},
         },

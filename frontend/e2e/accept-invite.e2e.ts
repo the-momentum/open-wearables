@@ -44,6 +44,13 @@ test('catches a short or mistyped password before the API is asked', async ({ pa
 	await expect(page.getByRole('alert')).toHaveText('The confirmation does not match the password.');
 });
 
+// MIN_PASSWORD_LENGTH on the backend can be above the portal's own 8.
+test("shows the backend's reason when it refuses the password", async ({ page }) => {
+	await join(page, 'invite-strict', 'long-enough');
+	await expect(page.getByRole('alert')).toHaveText('String should have at least 12 characters');
+	await expect(page.getByLabel('First name')).toHaveValue('Ada');
+});
+
 test('says why a link cannot be used, instead of showing the form again', async ({ page }) => {
 	// No token at all is known before anything is typed.
 	await page.goto('/accept-invite');
