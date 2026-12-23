@@ -154,6 +154,128 @@ class TestAppleXmlWorkoutEnergyUnits:
         assert metrics["energy_burned"] is None
 
 
+class TestAppleXmlWorkoutDistanceAndSteps:
+    @pytest.fixture
+    def service(self) -> XMLService:
+        return XMLService(Path("export.xml"))
+
+    @pytest.mark.parametrize(
+        ("stat_type", "unit", "reported", "expected"),
+        [
+            ("HKQuantityTypeIdentifierDistanceWalkingRunning", "km", "5.2", Decimal("5200")),
+            ("HKQuantityTypeIdentifierDistanceCycling", "mi", "1", Decimal("1609.344")),
+            ("HKQuantityTypeIdentifierDistanceSwimming", "m", "750", Decimal("750")),
+        ],
+    )
+    def test_converts_distance_to_meters(
+        self,
+        service: XMLService,
+        stat_type: str,
+        unit: str,
+        reported: str,
+        expected: Decimal,
+    ) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(metrics, {"type": stat_type, "sum": reported, "unit": unit})
+
+        assert metrics["distance"] == pytest.approx(expected, abs=Decimal("0.001"))
+
+    def test_sums_distance_across_statistics(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        for reported in ("2", "3"):
+            service._update_metrics_from_stat(
+                metrics, {"type": "HKQuantityTypeIdentifierDistanceWalkingRunning", "sum": reported, "unit": "km"}
+            )
+
+        assert metrics["distance"] == Decimal("5000")
+
+    def test_stores_steps_as_a_count(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierStepCount", "sum": "5000", "unit": "count"}
+        )
+
+        assert metrics["steps_count"] == 5000
+
+    @pytest.mark.parametrize("reported", ["NaN", "Infinity", "1e999999", "1e1000000"])
+    def test_leaves_out_an_unusable_step_sum(self, service: XMLService, reported: str) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierStepCount", "sum": reported, "unit": "count"}
+        )
+
+        assert metrics["steps_count"] is None
+
+    @pytest.mark.parametrize("reported", ["NaN", "Infinity", "1e999999", "1e1000000"])
+    def test_leaves_out_an_unusable_distance_sum(self, service: XMLService, reported: str) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierDistanceWalkingRunning", "sum": reported, "unit": "km"}
+        )
+
+        assert metrics.get("distance") is None
+
+    def test_leaves_out_steps_past_the_stored_column(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierStepCount", "sum": "3000000000", "unit": "count"}
+        )
+
+        assert metrics["steps_count"] is None
+
+    def test_leaves_out_a_distance_past_the_stored_column(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierDistanceWalkingRunning", "sum": "20000", "unit": "km"}
+        )
+
+        assert metrics.get("distance") is None
+
+    def test_sums_distance_and_steps_up_to_the_stored_range(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        for reported in ("5000", "4000"):
+            service._update_metrics_from_stat(
+                metrics, {"type": "HKQuantityTypeIdentifierDistanceWalkingRunning", "sum": reported, "unit": "km"}
+            )
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierStepCount", "sum": "2000", "unit": "count"}
+        )
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierStepCount", "sum": "3000", "unit": "count"}
+        )
+
+        assert metrics["distance"] == Decimal("9000000")
+        assert metrics["steps_count"] == 5000
+
+    def test_leaves_out_distance_in_an_unconvertible_unit(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierDistanceWalkingRunning", "sum": "5", "unit": "furlong"}
+        )
+
+        assert metrics.get("distance") is None
+
+    def test_a_heart_rate_statistic_is_not_stored_as_distance(self, service: XMLService) -> None:
+        metrics = service._init_metrics()
+
+        service._update_metrics_from_stat(
+            metrics, {"type": "HKQuantityTypeIdentifierHeartRate", "average": "120", "unit": "count/min"}
+        )
+
+        assert metrics["heart_rate_avg"] == Decimal("120")
+        assert metrics.get("distance") is None
+        assert metrics["steps_count"] is None
+
+
 EXPORT_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 <HealthData locale="pl_PL">
  <Record type="HKQuantityTypeIdentifierBloodGlucose" sourceName="Health" unit="mmol&lt;180.15588000005408&gt;/L"
@@ -164,6 +286,10 @@ EXPORT_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
   startDate="2025-03-01 10:00:00 +0100" endDate="2025-03-01 10:30:00 +0100">
   <WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned"
    startDate="2025-03-01 10:00:00 +0100" endDate="2025-03-01 10:30:00 +0100" sum="418.4" unit="kJ"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceWalkingRunning"
+   startDate="2025-03-01 10:00:00 +0100" endDate="2025-03-01 10:30:00 +0100" sum="5.2" unit="km"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierStepCount"
+   startDate="2025-03-01 10:00:00 +0100" endDate="2025-03-01 10:30:00 +0100" sum="5000" unit="count"/>
  </Workout>
 </HealthData>
 """
@@ -183,4 +309,6 @@ class TestAppleXmlParseUnits:
         assert len(workouts) == 1
         _, detail = workouts[0]
         assert detail.energy_burned == pytest.approx(Decimal("100"))
+        assert detail.distance == Decimal("5200")
+        assert detail.steps_count == 5000
         assert not service.stats.any_skipped()
