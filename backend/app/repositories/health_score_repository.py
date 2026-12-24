@@ -22,6 +22,22 @@ def _utc_midnight(moment: datetime) -> datetime:
 
 
 class HealthScoreRepository(CrudRepository[HealthScore, HealthScoreCreate, HealthScoreUpdate]):
+    def latest_sleep_score_for_sessions(
+        self, db_session: DbSession, user_id: UUID, provider: ProviderName, record_ids: list[UUID]
+    ) -> HealthScore | None:
+        return db_session.scalar(
+            select(HealthScore)
+            .where(
+                HealthScore.user_id == user_id,
+                HealthScore.provider == provider,
+                HealthScore.category == HealthScoreCategory.SLEEP,
+                HealthScore.event_record_id.in_(record_ids),
+                HealthScore.value.is_not(None),
+            )
+            .order_by(HealthScore.recorded_at.desc(), HealthScore.id.desc())
+            .limit(1)
+        )
+
     def get_by_all_components(self, db_session: DbSession, components: list[str]) -> list[HealthScore]:
         """Return health scores whose components JSONB contains all specified keys (?& operator)."""
         return db_session.query(HealthScore).filter(HealthScore.components.has_all(components)).all()

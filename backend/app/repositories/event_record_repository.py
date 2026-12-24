@@ -1646,7 +1646,39 @@ class EventRecordRepository(
         provider: str | None = None,
         source_app_id: str | None = None,
     ) -> EventRecord | None:
-        """Return the most-recent sleep session adjacent to [start_time, end_time].
+        """Lock only the most recent matching session for single-record updates."""
+        return self._adjacent_sleep_query(
+            db_session, user_id, start_time, end_time, threshold_minutes, source, provider, source_app_id
+        ).first()
+
+    def find_adjacent_sleep_records(
+        self,
+        db_session: DbSession,
+        user_id: UUID,
+        start_time: datetime,
+        end_time: datetime,
+        threshold_minutes: int,
+        source: str | None = None,
+        provider: str | None = None,
+        source_app_id: str | None = None,
+    ) -> list[EventRecord]:
+        """Lock all matching sessions that an SDK upload can bridge."""
+        return self._adjacent_sleep_query(
+            db_session, user_id, start_time, end_time, threshold_minutes, source, provider, source_app_id
+        ).all()
+
+    def _adjacent_sleep_query(
+        self,
+        db_session: DbSession,
+        user_id: UUID,
+        start_time: datetime,
+        end_time: datetime,
+        threshold_minutes: int,
+        source: str | None = None,
+        provider: str | None = None,
+        source_app_id: str | None = None,
+    ) -> Query[EventRecord]:
+        """Find sleep sessions adjacent to [start_time, end_time].
 
         A record is adjacent when its window overlaps or is within
         *threshold_minutes* of the candidate window.  The detail relationship
@@ -1685,7 +1717,6 @@ class EventRecordRepository(
             .filter(*filters)
             .order_by(self.model.start_datetime.desc())
             .with_for_update(of=self.model)
-            .first()
         )
 
     def claim_sleep_stored_without_id(self, db_session: DbSession, user_id: UUID, record: EventRecordCreate) -> None:
