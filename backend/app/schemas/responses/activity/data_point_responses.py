@@ -16,6 +16,11 @@ class SeriesStats(BaseModel):
     max: float | None = None
     sum: float | None = None
     last: float | None = None
+    # Sample standard deviation of the stored values over the period (sqrt(M2 / (count - 1))); null when
+    # any day in the period lacks stored M2 (a cross-source merged day, or a row from before M2 was stored),
+    # since the spread of the rest would not describe the whole period, or when the period has fewer than two
+    # samples. Descriptive spread of the stored series only: the std dev of the heart_rate series is not HRV.
+    std_dev: float | None = None
     count: int
 
 

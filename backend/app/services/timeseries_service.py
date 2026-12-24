@@ -1,3 +1,4 @@
+import math
 import threading
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -90,6 +91,8 @@ class _MergedDayRow:
     min: None = None
     max: None = None
     last: None = None
+    # A movement series merged across sources carries no M2: a cross-source std dev is not this feature.
+    m2: None = None
     computed_by: ComputedBy = ComputedBy.OPEN_WEARABLES
 
 
@@ -203,9 +206,32 @@ def _shift(period: date, kind: PeriodKind, periods: int) -> date:
     return period + timedelta(days=periods * (7 if kind is PeriodKind.WEEK else 1))
 
 
+def _combined_std_dev(rows: list[_DayRow]) -> float | None:
+    """Sample standard deviation over the period's samples, from each day's (count, mean, M2) merged by
+    Chan's parallel formula - exact, and O(days) rather than a re-read of every sample. None when any day
+    that has samples carries no M2 (a cross-source merged day, or a row from before the column existed):
+    dropping its spread would leave a std dev of the remaining days only, while the period's count still
+    includes it, so the number would describe a subset, not the period. None too when the period holds
+    fewer than two samples, where the sample standard deviation is undefined."""
+    count, mean, m2 = 0, 0.0, 0.0
+    for row in rows:
+        if not row.count:
+            continue
+        if row.m2 is None or row.avg is None:
+            return None
+        n_b, mean_b, m2_b = row.count, float(row.avg), float(row.m2)
+        delta = mean_b - mean
+        total = count + n_b
+        mean += delta * n_b / total
+        m2 += m2_b + delta * delta * count * n_b / total
+        count = total
+    return math.sqrt(m2 / (count - 1)) if count > 1 else None
+
+
 def _combine(rows: list[_DayRow]) -> SeriesStats:
     """One period's statistics from its days: sums add up, extremes stay extreme, the average is
-    the mean of the daily averages, and the last value is the latest day's."""
+    the mean of the daily averages, the standard deviation merges the daily M2s, and the last value
+    is the latest day's."""
 
     def values(column: str) -> list[float]:
         return [float(value) for row in rows if (value := getattr(row, column)) is not None]
@@ -217,6 +243,7 @@ def _combine(rows: list[_DayRow]) -> SeriesStats:
         max=max(maxs) if maxs else None,
         sum=sum(sums) if sums else None,
         last=lasts[-1] if lasts else None,
+        std_dev=_combined_std_dev(rows),
         count=sum(row.count for row in rows),
     )
 

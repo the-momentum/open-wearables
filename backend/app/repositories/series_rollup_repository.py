@@ -36,7 +36,7 @@ _DAY_STATS = text(f"""
     WITH g AS (
         SELECT s.series_type_definition_id, {_SAMPLE_DAY} AS day, min(s.recorded_at) AS first_at,
             sum(s.value) AS sum, avg(s.value) AS avg, min(s.value) AS min, max(s.value) AS max,
-            max(s.recorded_at) AS last_at, count(*) AS count
+            var_pop(s.value) * count(*) AS m2, max(s.recorded_at) AS last_at, count(*) AS count
         FROM series_sample s
         WHERE s.data_source_id = :source_id AND {every_series_type_sql("s")}
             AND s.recorded_at >= :lo AND s.recorded_at < :hi
@@ -192,6 +192,7 @@ class SeriesRollupRepository:
                     "zone_offset": period.zone_offset,
                     "computed_by": ComputedBy.OPEN_WEARABLES,
                     **_stats(row),
+                    "m2": row.m2,
                 }
             )
         if recomputed:

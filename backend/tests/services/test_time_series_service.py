@@ -10,6 +10,7 @@ Tests cover:
 """
 
 import importlib
+import statistics
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -1009,6 +1010,109 @@ class TestTimeSeriesServicePeriods:
         )
 
         assert [(s.timestamp.date(), s.value) for s in result.data] == [(date(2024, 3, 4), 3000)]
+
+    def _hr(self, source: DataSource, at: datetime, value: int) -> None:
+        DataPointSeriesFactory(
+            mapping=source,
+            series_type=SeriesTypeDefinitionFactory.get_or_create_heart_rate(),
+            recorded_at=at,
+            value=value,
+        )
+
+    def test_a_day_exposes_the_sample_standard_deviation_from_its_stored_m2(self, db: Session) -> None:
+        """std_dev is sqrt(M2 / (count - 1)) of the day's stored aggregate - no re-read of the samples."""
+        source = DataSourceFactory()
+        day = date(2024, 3, 1)
+        # Heart rates 60, 62, 64, 66: mean 63, M2 = 9 + 1 + 1 + 9 = 20.
+        self._day(
+            db,
+            source,
+            SeriesType.heart_rate,
+            day,
+            ComputedBy.OPEN_WEARABLES,
+            avg=Decimal("63"),
+            m2=Decimal("20"),
+            count=4,
+        )
+
+        sample = timeseries_service.get_timeseries(
+            db, source.user_id, [SeriesType.heart_rate], self._params(Resolution.ONE_DAY, day, date(2024, 3, 2))
+        ).data[0]
+
+        assert sample.stats is not None
+        assert sample.stats.std_dev == pytest.approx(statistics.stdev([60, 62, 64, 66]))
+
+    def test_std_dev_is_none_when_the_day_carries_no_m2(self, db: Session) -> None:
+        """A row from before M2 was stored (m2 null) reports no standard deviation, not zero."""
+        source = DataSourceFactory()
+        day = date(2024, 3, 1)
+        self._day(db, source, SeriesType.heart_rate, day, ComputedBy.OPEN_WEARABLES, avg=Decimal("70"), count=86400)
+
+        sample = timeseries_service.get_timeseries(
+            db, source.user_id, [SeriesType.heart_rate], self._params(Resolution.ONE_DAY, day, date(2024, 3, 2))
+        ).data[0]
+
+        assert sample.stats is not None
+        assert sample.stats.std_dev is None
+
+    def test_day_and_week_standard_deviation_are_counted_from_the_samples(self, db: Session) -> None:
+        """Counted from samples (rollup not caught up): each day's std dev is exact, and the week merges the
+        daily M2s by Chan's parallel formula into the std dev of the whole week's samples."""
+        source = DataSourceFactory()
+        monday = date(2024, 3, 4)
+        monday_values, tuesday_values = [60, 62, 64, 66], [70, 74]
+        for second, value in enumerate(monday_values):
+            self._hr(source, datetime(2024, 3, 4, 12, 0, second, tzinfo=timezone.utc), value)
+        for second, value in enumerate(tuesday_values):
+            self._hr(source, datetime(2024, 3, 5, 12, 0, second, tzinfo=timezone.utc), value)
+
+        days = timeseries_service.get_timeseries(
+            db, source.user_id, [SeriesType.heart_rate], self._params(Resolution.ONE_DAY, monday, date(2024, 3, 6))
+        ).data
+        week = timeseries_service.get_timeseries(
+            db, source.user_id, [SeriesType.heart_rate], self._params(Resolution.ONE_WEEK, monday, date(2024, 3, 11))
+        ).data
+
+        assert [s.stats.std_dev for s in days] == [
+            pytest.approx(statistics.stdev(monday_values)),
+            pytest.approx(statistics.stdev(tuesday_values)),
+        ]
+        assert week[0].stats is not None
+        assert week[0].stats.std_dev == pytest.approx(statistics.stdev(monday_values + tuesday_values))
+
+    def test_a_week_mixing_a_day_without_m2_reports_no_standard_deviation(self, db: Session) -> None:
+        """A week built from a legacy day (no stored M2) and a newer day (with M2): the week's std dev is
+        null, not the spread of the newer day alone. The newer day on its own still reports its std dev, and
+        the legacy day reports none - the count of every period still covers both days."""
+        source = DataSourceFactory()
+        monday, tuesday = date(2024, 3, 4), date(2024, 3, 5)
+        self._day(db, source, SeriesType.heart_rate, monday, ComputedBy.OPEN_WEARABLES, avg=Decimal("70"), count=100)
+        # Heart rates 60, 62, 64, 66: mean 63, M2 = 9 + 1 + 1 + 9 = 20.
+        self._day(
+            db,
+            source,
+            SeriesType.heart_rate,
+            tuesday,
+            ComputedBy.OPEN_WEARABLES,
+            avg=Decimal("63"),
+            m2=Decimal("20"),
+            count=4,
+        )
+
+        days = timeseries_service.get_timeseries(
+            db, source.user_id, [SeriesType.heart_rate], self._params(Resolution.ONE_DAY, monday, date(2024, 3, 6))
+        ).data
+        week = timeseries_service.get_timeseries(
+            db, source.user_id, [SeriesType.heart_rate], self._params(Resolution.ONE_WEEK, monday, date(2024, 3, 11))
+        ).data
+
+        assert [(s.stats.std_dev, s.stats.count) for s in days] == [
+            (None, 100),
+            (pytest.approx(statistics.stdev([60, 62, 64, 66])), 4),
+        ]
+        assert len(week) == 1
+        assert week[0].stats is not None
+        assert (week[0].stats.std_dev, week[0].stats.count) == (None, 104)
 
     def test_once_the_rollup_reached_the_history_the_samples_are_not_read(self, db: Session) -> None:
         source = DataSourceFactory()

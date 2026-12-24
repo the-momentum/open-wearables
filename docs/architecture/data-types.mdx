@@ -402,7 +402,7 @@ The `resolution` parameter for timeseries aggregation:
 | `5min` | Aggregated to 5-minute intervals |
 | `15min` | Aggregated to 15-minute intervals |
 | `1hour` | Aggregated to 1-hour intervals |
-| `1day` | One value per local day and source: the provider's own day value where it sent one (Garmin's daily steps, Oura's nightly SpO2), else ours rolled up from the samples. Carries `stats` (`avg`, `min`, `max`, `sum`, `last`, `count`) and `computed_by` |
+| `1day` | One value per local day and source: the provider's own day value where it sent one (Garmin's daily steps, Oura's nightly SpO2), else ours rolled up from the samples. Carries `stats` (`avg`, `min`, `max`, `sum`, `last`, `std_dev`, `count`) and `computed_by` |
 | `1week`, `1month` | The days above combined: Monday-to-Sunday local weeks, calendar months |
 
 Buckets up to `1hour` are grouped per data source, so two devices reporting the same minute stay
@@ -411,6 +411,14 @@ A provider's day value is not a point in an intraday series: resting heart rate,
 VO2 max and a provider's daily totals exist only at `1day` and coarser, where `raw` and the minute
 and hour buckets return nothing for them. Values stored before this release reach `1day` through a
 backfill that runs after the upgrade, and stay in `raw` until it has.
+
+`stats.std_dev` is the sample standard deviation of the stored values over the period: the spread of
+that day's, week's or month's own samples, merged from the days without re-reading the samples. It is
+null when the period has fewer than two samples, and null for any period that includes a day with no
+stored spread: a day merged across sources (`source_selection=reconcile`, below) or a day rolled up
+before this release added the statistic. It describes the stored series only, so the standard deviation
+of `heart_rate` is the variation of the heart-rate readings, not heart-rate variability (HRV), which is
+computed from inter-beat intervals and is not this value.
 
 With `source_selection=reconcile`, a movement series' day that several devices recorded (steps, distance,
 active energy, ...) is merged into one value, each moment counted once from the best-ranked device; see
