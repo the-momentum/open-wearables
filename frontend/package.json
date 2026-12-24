@@ -47,7 +47,7 @@
 	"dependencies": {
 		"@internationalized/date": "^3.12.4",
 		"@lucide/svelte": "^1.89.0",
-		"bits-ui": "^2.24.0",
+		"bits-ui": "^2.24.3",
 		"clsx": "^2.1.1",
 		"tailwind-merge": "^3.7.3"
 	},
