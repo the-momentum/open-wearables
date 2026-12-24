@@ -76,8 +76,8 @@ _SAMPLE_DAYS = text(f"""
     FROM unnest(CAST(:type_ids AS integer[]), CAST(:source_ids AS uuid[])) AS c(type_id, source_id)
     CROSS JOIN LATERAL (
         SELECT {sample_day_sql("s")} AS day, sum(s.value) AS sum, avg(s.value) AS avg, min(s.value) AS min,
-            max(s.value) AS max, count(*) AS count, (array_agg(s.value ORDER BY s.recorded_at DESC))[1] AS last,
-            min(s.zone_offset) AS zone_offset
+            max(s.value) AS max, var_pop(s.value) * count(*) AS m2, count(*) AS count,
+            (array_agg(s.value ORDER BY s.recorded_at DESC))[1] AS last, min(s.zone_offset) AS zone_offset
         {_SAMPLES_OF_PAIR}
         GROUP BY 1
     ) d
@@ -89,8 +89,8 @@ _SAMPLE_DAYS_OF = text(f"""
     FROM unnest(CAST(:type_ids AS integer[]), CAST(:source_ids AS uuid[])) AS c(type_id, source_id)
     CROSS JOIN LATERAL (
         SELECT {sample_day_sql("s")} AS day, sum(s.value) AS sum, avg(s.value) AS avg, min(s.value) AS min,
-            max(s.value) AS max, count(*) AS count, (array_agg(s.value ORDER BY s.recorded_at DESC))[1] AS last,
-            min(s.zone_offset) AS zone_offset
+            max(s.value) AS max, var_pop(s.value) * count(*) AS m2, count(*) AS count,
+            (array_agg(s.value ORDER BY s.recorded_at DESC))[1] AS last, min(s.zone_offset) AS zone_offset
         {_SAMPLES_OF_PAIR} AND {sample_day_sql("s")} = ANY(:days)
         GROUP BY 1
     ) d
@@ -125,6 +125,7 @@ class SampleDay:
     count: int
     last: Decimal | None
     zone_offset: str | None
+    m2: Decimal | None = None
     computed_by: ComputedBy = ComputedBy.OPEN_WEARABLES
 
 
@@ -144,6 +145,7 @@ def _sample_day(sample: Any) -> SampleDay:
         count=sample.count,
         last=sample.last,
         zone_offset=sample.zone_offset,
+        m2=sample.m2,
     )
 
 
