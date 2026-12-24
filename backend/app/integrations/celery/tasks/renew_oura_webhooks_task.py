@@ -6,6 +6,7 @@ all active subscriptions well before they expire.
 
 import asyncio
 
+import httpx
 from celery import Task, shared_task
 
 from app.constants.celery_tasks import CeleryTask
@@ -25,6 +26,14 @@ logger = get_logger(__name__)
 )
 def renew_oura_webhooks(self: Task) -> dict:
     """Renew all active Oura webhook subscriptions."""
+    if not oura_webhook_service.is_configured():
+        logger.info(
+            "Skipping Oura webhook renewal: Oura credentials are not configured",
+            action="renew_oura_webhooks_skipped",
+            reason="not_configured",
+        )
+        return {"renewed": 0, "errors": 0, "skipped": "not_configured"}
+
     try:
         results = asyncio.run(oura_webhook_service.renew_subscriptions())
         renewed = sum(1 for r in results if r.get("status") == "renewed")
@@ -38,6 +47,16 @@ def renew_oura_webhooks(self: Task) -> dict:
         return {"renewed": renewed, "errors": errors}
 
     except Exception as exc:
+        # Oura answers bad or rotated credentials with 401/403; retrying the same credentials cannot succeed,
+        # so instances with a stale Oura config would otherwise report four failures every month.
+        if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (401, 403):
+            logger.warning(
+                "Skipping Oura webhook renewal: Oura rejected the configured credentials",
+                action="renew_oura_webhooks_skipped",
+                reason="credentials_rejected",
+                status_code=exc.response.status_code,
+            )
+            return {"renewed": 0, "errors": 0, "skipped": "credentials_rejected"}
         logger.error(
             "Oura webhook renewal task failed, scheduling retry",
             error=str(exc),
