@@ -1080,6 +1080,40 @@ class TestTimeSeriesServicePeriods:
         assert week[0].stats is not None
         assert week[0].stats.std_dev == pytest.approx(statistics.stdev(monday_values + tuesday_values))
 
+    def test_a_week_mixing_a_day_without_m2_reports_no_standard_deviation(self, db: Session) -> None:
+        """A week built from a legacy day (no stored M2) and a newer day (with M2): the week's std dev is
+        null, not the spread of the newer day alone. The newer day on its own still reports its std dev, and
+        the legacy day reports none - the count of every period still covers both days."""
+        source = DataSourceFactory()
+        monday, tuesday = date(2024, 3, 4), date(2024, 3, 5)
+        self._day(db, source, SeriesType.heart_rate, monday, ComputedBy.OPEN_WEARABLES, avg=Decimal("70"), count=100)
+        # Heart rates 60, 62, 64, 66: mean 63, M2 = 9 + 1 + 1 + 9 = 20.
+        self._day(
+            db,
+            source,
+            SeriesType.heart_rate,
+            tuesday,
+            ComputedBy.OPEN_WEARABLES,
+            avg=Decimal("63"),
+            m2=Decimal("20"),
+            count=4,
+        )
+
+        days = timeseries_service.get_timeseries(
+            db, source.user_id, [SeriesType.heart_rate], self._params(Resolution.ONE_DAY, monday, date(2024, 3, 6))
+        ).data
+        week = timeseries_service.get_timeseries(
+            db, source.user_id, [SeriesType.heart_rate], self._params(Resolution.ONE_WEEK, monday, date(2024, 3, 11))
+        ).data
+
+        assert [(s.stats.std_dev, s.stats.count) for s in days] == [
+            (None, 100),
+            (pytest.approx(statistics.stdev([60, 62, 64, 66])), 4),
+        ]
+        assert len(week) == 1
+        assert week[0].stats is not None
+        assert (week[0].stats.std_dev, week[0].stats.count) == (None, 104)
+
     def test_once_the_rollup_reached_the_history_the_samples_are_not_read(self, db: Session) -> None:
         source = DataSourceFactory()
         self._steps(source, datetime(2024, 3, 2, 9, tzinfo=timezone.utc), 1000)

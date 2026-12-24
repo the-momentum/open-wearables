@@ -208,13 +208,17 @@ def _shift(period: date, kind: PeriodKind, periods: int) -> date:
 
 def _combined_std_dev(rows: list[_DayRow]) -> float | None:
     """Sample standard deviation over the period's samples, from each day's (count, mean, M2) merged by
-    Chan's parallel formula - exact, and O(days) rather than a re-read of every sample. None when no day
-    carries M2 (a cross-source merged day, or rows from before the column existed) or the period holds
+    Chan's parallel formula - exact, and O(days) rather than a re-read of every sample. None when any day
+    that has samples carries no M2 (a cross-source merged day, or a row from before the column existed):
+    dropping its spread would leave a std dev of the remaining days only, while the period's count still
+    includes it, so the number would describe a subset, not the period. None too when the period holds
     fewer than two samples, where the sample standard deviation is undefined."""
     count, mean, m2 = 0, 0.0, 0.0
     for row in rows:
-        if row.m2 is None or row.avg is None or not row.count:
+        if not row.count:
             continue
+        if row.m2 is None or row.avg is None:
+            return None
         n_b, mean_b, m2_b = row.count, float(row.avg), float(row.m2)
         delta = mean_b - mean
         total = count + n_b
