@@ -72,6 +72,10 @@ class OuraWebhookService(BaseWebhookService):
             raise ValueError("Oura client credentials not configured")
         return client_id, client_secret
 
+    def is_configured(self) -> bool:
+        """Whether app-level Oura credentials exist (renewal is a no-op without them)."""
+        return bool(settings.oura_client_id and settings.oura_client_secret)
+
     def _get_client_headers(self) -> dict[str, str]:
         """Build headers with Oura client credentials."""
         client_id, client_secret = self._get_oura_credentials()
