@@ -27,7 +27,7 @@ logger = get_logger(__name__)
 def renew_oura_webhooks(self: Task) -> dict:
     """Renew all active Oura webhook subscriptions."""
     if not oura_webhook_service.is_configured():
-        logger.info(
+        logger.warning(
             "Skipping Oura webhook renewal: Oura credentials are not configured",
             action="renew_oura_webhooks_skipped",
             reason="not_configured",
